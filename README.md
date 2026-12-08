@@ -3,7 +3,7 @@
 - **Web İndirme Sayfası**: https://furkzel.github.io/excellens/
 - **İndirilebilir Sürümler (GitHub Releases)**: https://github.com/furkzel/excellens/releases
 - **Kaynak Depo**: https://github.com/furkzel/excellens
-- **Lisans**: [MIT License](LICENSE)
+- **Lisans ve Haklar**: [Tüm Hakları Saklıdır (Personal / All Rights Reserved)](LICENSE)
 
 ExcelLens, finansal planlama ve veri mimarisi ekipleri için çevrimdışı yerel çalışma kitabı denetim aracıdır. Yalnızca **.xlsx** ve **.xlsm** dosyalarını salt okunur kabul eder. Şifreli dosyalar, eski `.xls` ve ikili `.xlsb` kapsam dışındadır.
 
