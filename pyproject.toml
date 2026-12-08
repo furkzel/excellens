@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "excellens"
+version = "2.0.0rc1"
+description = "Offline local spreadsheet audit, architecture discovery, and lossless SQLite export utility for .xlsx and .xlsm workbooks."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.12"
+dependencies = [
+    "defusedxml==0.7.1",
+]
+
+[project.optional-dependencies]
+xlsx = [
+    "openpyxl==3.1.5",
+    "et_xmlfile==2.0.0",
+]
+sql = [
+    "sqlglot==27.0.0",
+]
+all = [
+    "openpyxl==3.1.5",
+    "et_xmlfile==2.0.0",
+    "sqlglot==27.0.0",
+]
+
+[project.scripts]
+excellens = "main:main"
+
+[project.urls]
+Homepage = "https://furkzel.github.io/excellens/"
+Repository = "https://github.com/furkzel/excellens"
+Releases = "https://github.com/furkzel/excellens/releases"
+
+[tool.setuptools]
+py-modules = ["main", "check_environment"]
+
+[tool.setuptools.packages.find]
+include = ["src*"]

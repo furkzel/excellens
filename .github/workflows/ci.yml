@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install offline pinned wheels
+        shell: pwsh
+        run: |
+          python -m venv .venv
+          $py = (Resolve-Path '.\.venv\Scripts\python.exe').Path
+          $wh = (Resolve-Path '.\wheelhouse').Path
+          & $py -m pip --disable-pip-version-check install --no-index --only-binary=:all: --require-hashes --find-links "$wh" -r requirements.txt -r requirements-optional.txt -r requirements-sql.txt
+          & $py -m pip check
+      - name: Run environment check and full test suite
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path .\ci_out | Out-Null
+          .\.venv\Scripts\python.exe main.py --check --output .\ci_out
+          .\.venv\Scripts\python.exe -m unittest discover -s tests -v
+          Remove-Item -Recurse -Force .\ci_out -ErrorAction SilentlyContinue

@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ExcelLens V2.0-RC1 · Çevrimdışı Çalışma Kitabı Denetimi</title>
+<meta name="description" content="ExcelLens V2.0-RC1: Finansal planlama ve veri mimarisi ekipleri için çevrimdışı, salt okunur .xlsx/.xlsm denetim, ilişki keşfi ve canonical SQLite dağıtımı.">
+<style>
+  :root {
+    --bg: #f1f5f8;
+    --surface: #ffffff;
+    --ink: #142333;
+    --muted: #425b6b;
+    --navy: #102838;
+    --navy-2: #143447;
+    --teal: #187383;
+    --teal-dark: #0e5866;
+    --border: #d7e3e9;
+    --soft: #e9f1f4;
+    --warn-bg: #ffedcb;
+    --warn-fg: #502b07;
+    --warn-border: #ad5b1b;
+    --ok-bg: #e3f5ec;
+    --ok-fg: #124d2c;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15.5px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  a { color: var(--teal-dark); }
+  a:focus-visible, button:focus-visible { outline: 2px solid #067477; outline-offset: 2px; }
+  header.hero {
+    background: linear-gradient(135deg, var(--navy) 0%, #163d52 100%);
+    color: #fff;
+    padding: 2.5rem max(5%, 1.25rem) 2.2rem;
+    border-bottom: 4px solid var(--teal);
+  }
+  .hero-inner { max-width: 1120px; margin: 0 auto; }
+  .top-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: .8rem;
+    margin-bottom: 1.2rem;
+  }
+  .badge {
+    display: inline-block;
+    background: rgba(255,255,255,.14);
+    border: 1px solid rgba(255,255,255,.32);
+    color: #eaf6f8;
+    padding: .25rem .7rem;
+    border-radius: 999px;
+    font-size: .85rem;
+    font-weight: 600;
+  }
+  .lang-switch { display: inline-flex; gap: .35rem; }
+  .lang-btn {
+    background: rgba(255,255,255,.12);
+    color: #fff;
+    border: 1px solid rgba(255,255,255,.35);
+    padding: .3rem .75rem;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: .85rem;
+  }
+  .lang-btn.active { background: #fff; color: var(--navy); border-color: #fff; }
+  h1 { margin: 0 0 .5rem; font-size: clamp(1.85rem, 3.2vw, 2.55rem); line-height: 1.15; }
+  .subtitle { margin: 0 0 1.4rem; max-width: 780px; color: #dbe9ef; font-size: 1.05rem; }
+  .cta-row { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    text-decoration: none;
+    padding: .7rem 1.15rem;
+    border-radius: 7px;
+    font-weight: 600;
+    font-size: .95rem;
+    border: 1px solid transparent;
+    cursor: pointer;
+  }
+  .btn-primary { background: #2093a6; color: #fff; }
+  .btn-primary:hover { background: #1a7e8f; }
+  .btn-secondary { background: rgba(255,255,255,.12); color: #fff; border-color: rgba(255,255,255,.35); }
+  .btn-secondary:hover { background: rgba(255,255,255,.22); }
+  main { max-width: 1120px; margin: 0 auto; padding: 1.5rem 1.25rem 3.5rem; }
+  section.card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.3rem 1.4rem;
+    margin-bottom: 1.25rem;
+  }
+  h2 { margin: 0 0 .75rem; color: var(--navy); font-size: 1.3rem; }
+  h3 { margin: 1rem 0 .45rem; color: var(--navy-2); font-size: 1.02rem; }
+  .notice {
+    background: var(--warn-bg);
+    color: var(--warn-fg);
+    border-left: 4px solid var(--warn-border);
+    padding: .8rem 1rem;
+    border-radius: 6px;
+    margin-bottom: 1.25rem;
+  }
+  .hash-box {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .6rem;
+    background: var(--soft);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--teal);
+    border-radius: 6px;
+    padding: .75rem .95rem;
+    margin-top: 1rem;
+  }
+  .hash-box code { font-family: ui-monospace, Consolas, monospace; font-size: .88rem; word-break: break-all; }
+  .copy-btn {
+    background: var(--navy);
+    color: #fff;
+    border: none;
+    border-radius: 5px;
+    padding: .35rem .7rem;
+    font-size: .82rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .copy-btn:hover { background: var(--teal-dark); }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: .85rem;
+  }
+  .tile {
+    background: #f8fbfc;
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--teal);
+    border-radius: 8px;
+    padding: .85rem .95rem;
+  }
+  .tile strong { display: block; color: var(--navy); margin-bottom: .25rem; }
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: .75rem;
+    margin-bottom: 1rem;
+  }
+  .kpi {
+    background: var(--soft);
+    border-left: 3px solid var(--teal);
+    border-radius: 6px;
+    padding: .65rem .85rem;
+  }
+  .kpi span { display: block; font-size: .82rem; color: var(--muted); }
+  .kpi b { font-size: 1.15rem; color: var(--navy); }
+  .code-wrap { position: relative; margin: .7rem 0 1rem; }
+  pre {
+    margin: 0;
+    background: #0f212e;
+    color: #e9f2f6;
+    padding: 1rem 4.5rem 1rem 1rem;
+    border-radius: 8px;
+    overflow-x: auto;
+    font: 13.5px/1.5 ui-monospace, Consolas, monospace;
+  }
+  .code-wrap .copy-btn { position: absolute; top: .55rem; right: .55rem; background: #214559; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+  th, td { text-align: left; padding: .55rem .65rem; border-bottom: 1px solid var(--border); }
+  th { background: var(--navy-2); color: #fff; }
+  tbody tr:nth-child(even) { background: #f8fbfc; }
+  td.num { font-variant-numeric: tabular-nums; text-align: right; }
+  .pill {
+    display: inline-block;
+    padding: .12rem .5rem;
+    border-radius: 999px;
+    font-size: .78rem;
+    font-weight: 700;
+  }
+  .pill-ok { background: var(--ok-bg); color: var(--ok-fg); }
+  .pill-warn { background: var(--warn-bg); color: var(--warn-fg); }
+  .doc-links { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .5rem; }
+  .doc-links a {
+    background: var(--soft);
+    border: 1px solid var(--border);
+    padding: .4rem .8rem;
+    border-radius: 6px;
+    text-decoration: none;
+    font-weight: 600;
+    font-size: .9rem;
+  }
+  .doc-links a:hover { background: #dce9ef; }
+  footer {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 0 1.25rem 2.5rem;
+    color: var(--muted);
+    font-size: .88rem;
+  }
+  [data-lang="en"] { display: none; }
+  html.en [data-lang="tr"] { display: none; }
+  html.en [data-lang="en"] { display: block; }
+  html.en span[data-lang="en"], html.en a[data-lang="en"], html.en strong[data-lang="en"] { display: inline; }
+  span[data-lang="tr"], a[data-lang="tr"], strong[data-lang="tr"] { display: inline; }
+  html.en span[data-lang="tr"], html.en a[data-lang="tr"], html.en strong[data-lang="tr"] { display: none; }
+  @media print {
+    header.hero { background: #102838; -webkit-print-color-adjust: exact; }
+    .copy-btn, .lang-switch { display: none; }
+  }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="hero-inner">
+    <div class="top-bar">
+      <span class="badge">V2.0.0-RC1 · Offline Workplace Release Candidate · MIT</span>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button type="button" class="lang-btn active" id="btn-tr" onclick="setLang('tr')">TR</button>
+        <button type="button" class="lang-btn" id="btn-en" onclick="setLang('en')">EN</button>
+      </div>
+    </div>
+    <h1>ExcelLens</h1>
+    <p class="subtitle" data-lang="tr">
+      Finansal planlama ve veri mimarisi ekipleri için çevrimdışı, salt okunur <code>.xlsx</code> / <code>.xlsm</code> denetim, bağımlılık grafı, veri profili, bölge keşfi ve kayıpsız SQLite ihracı aracı.
+    </p>
+    <p class="subtitle" data-lang="en">
+      Offline, read-only <code>.xlsx</code> / <code>.xlsm</code> audit, dependency graph, data profiling, architecture discovery, and lossless canonical SQLite export utility for finance and data teams.
+    </p>
+    <div class="cta-row">
+      <a class="btn btn-primary" href="https://github.com/furkzel/excellens/releases/download/v2.0.0-rc1/ExcelLens-V2.0.0-RC1-Workplace-Pilot.zip">
+        <span data-lang="tr">RC1 Paketini İndir (.zip · 891 KB)</span>
+        <span data-lang="en">Download RC1 Bundle (.zip · 891 KB)</span>
+      </a>
+      <a class="btn btn-secondary" href="https://github.com/furkzel/excellens/releases/download/v2.0.0-rc1/ExcelLens-V2.0.0-RC1-Workplace-Pilot.zip.sha256">
+        SHA-256 (.sha256)
+      </a>
+      <a class="btn btn-secondary" href="https://github.com/furkzel/excellens/releases">
+        <span data-lang="tr">Tüm Sürümler</span>
+        <span data-lang="en">GitHub Releases</span>
+      </a>
+      <a class="btn btn-secondary" href="https://github.com/furkzel/excellens">
+        <span data-lang="tr">Kaynak Depo</span>
+        <span data-lang="en">Source Repo</span>
+      </a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="notice">
+    <span data-lang="tr">
+      <strong>Sürüm Durumu (`V2_FINAL_LOCAL_CANDIDATE_READY`):</strong> Windows 11 x64 + Python 3.13.17 üzerinde 97/97 test ve temiz çevrimdışı kurulum doğrulandı.
+      Sınırlamalar: Python 3.15 doğrulanmadı (<code>NOT VALIDATED ON PYTHON 3.15</code>), gerçek ikili VBA ayrıştırması test edilmedi (<code>NOT TESTED</code>), 500 MB tarama modları 600 sn bütçesi nedeniyle doğrulanmadı (yalnızca <code>metadata</code> doğrulandı), kurumsal IT ve gerçek veri kabulü ayrı kapılardır.
+    </span>
+    <span data-lang="en">
+      <strong>Release Status (`V2_FINAL_LOCAL_CANDIDATE_READY`):</strong> 97/97 tests and clean-room offline wheel installation verified on Windows 11 x64 + Python 3.13.17.
+      Scope restrictions: <code>NOT VALIDATED ON PYTHON 3.15</code>, real VBA binary parsing <code>NOT TESTED</code>, 500 MB scan modes <code>NOT VALIDATED AT 500 MB</code> within the 600s budget (500 MB <code>metadata</code> passed in 1.16s), and corporate IT/real-data acceptance remain separate gates.
+    </span>
+  </div>
+
+  <section class="card" id="download">
+    <h2 data-lang="tr">1. İndirilebilir Paket ve Bütünlük Doğrulama</h2>
+    <h2 data-lang="en">1. Downloadable Package &amp; Integrity Verification</h2>
+    <div class="kpi-row">
+      <div class="kpi"><span>Release Tag</span><b>v2.0.0-rc1</b></div>
+      <div class="kpi"><span>Python</span><b>3.12+ (3.13.17 tested)</b></div>
+      <div class="kpi"><span>Offline Wheels</span><b>defusedxml · openpyxl · sqlglot</b></div>
+      <div class="kpi"><span>Test Suite</span><b>97 / 97 PASS</b></div>
+    </div>
+    <p data-lang="tr">
+      Dağıtım paketi, kaynak kodu, tüm testleri, sentetik üreticileri ve kurumsal çevrimdışı kurulum için hash sabitlenmiş wheel’leri (<code>wheelhouse/</code>) içerir. Kurumda çalıştırmadan önce SHA-256 değerini doğrulayın:
+    </p>
+    <p data-lang="en">
+      The workplace distribution ZIP bundles source code, all 97 tests, synthetic generators, documentation, and hash-pinned offline wheels (<code>wheelhouse/</code>). Verify the SHA-256 digest before extracting:
+    </p>
+    <div class="hash-box">
+      <div>
+        <strong>SHA-256 (ExcelLens-V2.0.0-RC1-Workplace-Pilot.zip):</strong><br>
+        <code id="rc1-sha256">3354faa7f04f9addb133b03f89c03ebf41acb62961898b164f3f1b1b26a10b23</code>
+      </div>
+      <button type="button" class="copy-btn" onclick="copyText('rc1-sha256', this)">Copy SHA-256</button>
+    </div>
+  </section>
+
+  <section class="card" id="modes">
+    <h2 data-lang="tr">2. İzinli Analiz Seviyeleri ve Güvenlik İlkeleri</h2>
+    <h2 data-lang="en">2. Authorized Analysis Modes &amp; Security Guarantees</h2>
+    <div class="grid">
+      <div class="tile">
+        <strong>metadata</strong>
+        <span data-lang="tr">ZIP girişleri, sayfa görünürlüğü, bileşen envanteri. Çalışma sayfası içeriğini açmaz.</span>
+        <span data-lang="en">Package entries, sheet visibility, component inventory without opening worksheet parts.</span>
+      </div>
+      <div class="tile">
+        <strong>structure</strong>
+        <span data-lang="tr">Korumasız görünür sayfalar, formül envanteri, statik bağımlılık grafı, SQLGlot bağlantıları.</span>
+        <span data-lang="en">Visible unprotected sheets, formula inventory, static dependency DAG/SCC, SQLGlot query ASTs.</span>
+      </div>
+      <div class="tile">
+        <strong>profile</strong>
+        <span data-lang="tr">Welford 64-digit Decimal, tip-7 IQR, MAD, benzersizlik ve gizlilik eşikli özetler.</span>
+        <span data-lang="en">64-digit Decimal Welford variance, type-7 IQR, MAD, distinctness with small-group suppression.</span>
+      </div>
+      <div class="tile">
+        <strong>architecture</strong>
+        <span data-lang="tr">Çok bölgeli keşif, 6 kovalı kapsam muhasebesi, kavram/ilişki skorları ve SVG diyagramları.</span>
+        <span data-lang="en">Multi-region discovery, 6-bucket coverage accounting, FK/FD/inclusion candidates, accessible SVGs.</span>
+      </div>
+      <div class="tile">
+        <strong>export (+ --analytical-sql)</strong>
+        <span data-lang="tr">Açık izinle kayıpsız canonical SQLite, tam satır mutabakatı ve sorgulanabilir analitik projeksiyon.</span>
+        <span data-lang="en">Opt-in lossless canonical SQLite, roundtrip verification, and safe typed analytical SQL projection.</span>
+      </div>
+    </div>
+    <p style="margin-top:.9rem; color:var(--muted);" data-lang="tr">
+      Salt okunur kaynak erişimi + öncesi/sonrası SHA-256 doğrulama · ağ/alt-süreç/VBA çalıştırmama · DTD/XXE ve ZIP bomba sınırları · varsayılan <code>redacted</code> rapor politikası · harici CDN/betik içermeyen CSP korumalı HTML.
+    </p>
+    <p style="margin-top:.9rem; color:var(--muted);" data-lang="en">
+      Read-only source access + pre/post SHA-256 gate · zero network/subprocess/VBA/Excel execution · defused XML &amp; ZIP ratio limits · default <code>redacted</code> policy · strict CSP offline HTML and literal-string XLSX outputs.
+    </p>
+  </section>
+
+  <section class="card" id="quickstart">
+    <h2 data-lang="tr">3. Çevrimdışı Kurulum ve Hızlı Başlangıç (PowerShell)</h2>
+    <h2 data-lang="en">3. Offline Installation &amp; Quick Start (PowerShell)</h2>
+    <div class="code-wrap">
+      <button type="button" class="copy-btn" onclick="copyText('ps-install', this)">Copy</button>
+      <pre id="ps-install"># 1. Verify archive hash and extract to an approved local path
+Get-FileHash .\ExcelLens-V2.0.0-RC1-Workplace-Pilot.zip -Algorithm SHA256
+Expand-Archive .\ExcelLens-V2.0.0-RC1-Workplace-Pilot.zip -DestinationPath .\ExcelLens-App
+Set-Location .\ExcelLens-App
+
+# 2. Create clean venv and install strictly offline from pinned wheelhouse
+python -m venv .venv
+$Py = (Resolve-Path '.\.venv\Scripts\python.exe').Path
+$Wheels = (Resolve-Path '.\wheelhouse').Path
+&amp; $Py -m pip --disable-pip-version-check install --no-index --only-binary=:all: --require-hashes --find-links "$Wheels" -r requirements.txt -r requirements-optional.txt -r requirements-sql.txt
+
+# 3. Verify offline readiness &amp; run synthetic architecture + analytical SQL export
+New-Item -ItemType Directory -Force -Path .\out | Out-Null
+.\Run.cmd --check --output .\out
+&amp; $Py examples\generate_samples.py --output .\out --name "Sentetik Mimari.xlsx" --architecture-fixture
+.\Run.cmd ".\out\Sentetik Mimari.xlsx" --mode architecture --emit-plan --format both --output .\out
+.\Run.cmd ".\out\Sentetik Mimari.xlsx" --mode export --allow-data-export --analytical-sql --format both --output .\out</pre>
+    </div>
+  </section>
+
+  <section class="card" id="benchmarks">
+    <h2 data-lang="tr">4. Ölçülen Performans Matrisi (Windows 11 x64 · i5-12500H)</h2>
+    <h2 data-lang="en">4. Measured Benchmark Matrix (Windows 11 x64 · i5-12500H)</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Stage</th>
+            <th>Compressed / Expanded (B)</th>
+            <th>Mode</th>
+            <th>Rows / Cells</th>
+            <th>Wall (s)</th>
+            <th>Peak WS (B)</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>10 MB</td><td class="num">10,627,423 / 46,111,605</td><td>metadata</td><td class="num">—</td><td class="num">0.053</td><td class="num">33,574,912</td><td><span class="pill pill-ok">PASS</span></td></tr>
+          <tr><td>10 MB</td><td class="num">10,627,423 / 46,111,605</td><td>structure</td><td class="num">30,723 / 983,046</td><td class="num">18.219</td><td class="num">35,123,200</td><td><span class="pill pill-ok">PASS</span></td></tr>
+          <tr><td>10 MB</td><td class="num">10,627,423 / 46,111,605</td><td>profile</td><td class="num">30,723 / 983,046</td><td class="num">49.992</td><td class="num">36,143,104</td><td><span class="pill pill-ok">PASS</span></td></tr>
+          <tr><td>10 MB</td><td class="num">10,627,423 / 46,111,605</td><td>architecture</td><td class="num">30,723 / 983,046</td><td class="num">46.373</td><td class="num">39,268,352</td><td><span class="pill pill-ok">PASS</span></td></tr>
+          <tr><td>10 MB</td><td class="num">10,627,423 / 46,111,605</td><td>export</td><td class="num">30,723 / 983,046</td><td class="num">158.625</td><td class="num">44,707,840</td><td><span class="pill pill-ok">PASS</span></td></tr>
+          <tr><td>100 MB</td><td class="num">104,912,623 / 463,908,756</td><td>metadata</td><td class="num">—</td><td class="num">0.238</td><td class="num">33,501,184</td><td><span class="pill pill-ok">PASS</span></td></tr>
+          <tr><td>100 MB</td><td class="num">104,912,623 / 463,908,756</td><td>structure</td><td class="num">302,595 / 9,682,950</td><td class="num">374.187</td><td class="num">35,246,080</td><td><span class="pill pill-ok">PASS</span></td></tr>
+          <tr><td>100 MB</td><td class="num">104,912,623 / 463,908,756</td><td>profile</td><td class="num">302,595 / 9,682,950</td><td class="num">578.995</td><td class="num">36,249,600</td><td><span class="pill pill-ok">PASS</span></td></tr>
+          <tr><td>100 MB</td><td class="num">104,912,623 / 463,908,756</td><td>architecture</td><td class="num">302,595 / 9,682,950</td><td class="num">573.625</td><td class="num">39,739,392</td><td><span class="pill pill-ok">PASS</span></td></tr>
+          <tr><td>500 MB</td><td class="num">500,074,225 / 2,213,982,268</td><td>metadata</td><td class="num">1,442,159 body rows</td><td class="num">1.163</td><td class="num">33,525,760</td><td><span class="pill pill-ok">PASS</span></td></tr>
+          <tr><td>500 MB</td><td class="num">500,074,225 / 2,213,982,268</td><td>structure / profile / arch / export</td><td class="num">&ge;1.5M partial</td><td class="num">600.05 cap</td><td class="num">—</td><td><span class="pill pill-warn">NOT VALIDATED AT 500 MB</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card" id="docs">
+    <h2 data-lang="tr">5. Belgeler ve İnceleme Kayıtları</h2>
+    <h2 data-lang="en">5. Documentation &amp; Review Records</h2>
+    <div class="doc-links">
+      <a href="https://github.com/furkzel/excellens/blob/main/README.md">README</a>
+      <a href="https://github.com/furkzel/excellens/blob/main/docs/USER_GUIDE.md">USER_GUIDE.md</a>
+      <a href="https://github.com/furkzel/excellens/blob/main/docs/METHODOLOGY.md">METHODOLOGY.md</a>
+      <a href="https://github.com/furkzel/excellens/blob/main/docs/VERIFICATION.md">VERIFICATION.md</a>
+      <a href="https://github.com/furkzel/excellens/blob/main/docs/DEPENDENCIES.md">DEPENDENCIES.md</a>
+      <a href="https://github.com/furkzel/excellens/blob/main/docs/FINAL_REVIEW_REPORT.md">FINAL_REVIEW_REPORT.md</a>
+      <a href="https://github.com/furkzel/excellens/blob/main/CHANGELOG.md">CHANGELOG.md</a>
+      <a href="https://github.com/furkzel/excellens/blob/main/LICENSE">LICENSE (MIT)</a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  ExcelLens V2.0.0-RC1 · Offline Local Spreadsheet Audit &amp; Architecture Utility · MIT License ·
+  <a href="https://github.com/furkzel/excellens">github.com/furkzel/excellens</a>
+</footer>
+
+<script>
+function setLang(lang) {
+  var root = document.documentElement;
+  if (lang === 'en') {
+    root.classList.add('en');
+    root.lang = 'en';
+    document.getElementById('btn-en').classList.add('active');
+    document.getElementById('btn-tr').classList.remove('active');
+  } else {
+    root.classList.remove('en');
+    root.lang = 'tr';
+    document.getElementById('btn-tr').classList.add('active');
+    document.getElementById('btn-en').classList.remove('active');
+  }
+}
+function copyText(id, btn) {
+  var el = document.getElementById(id);
+  if (!el || !navigator.clipboard) return;
+  navigator.clipboard.writeText(el.textContent.trim()).then(function () {
+    var orig = btn.textContent;
+    btn.textContent = 'Copied';
+    setTimeout(function () { btn.textContent = orig; }, 1400);
+  });
+}
+</script>
+</body>
+</html>

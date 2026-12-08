@@ -1,0 +1,2 @@
+# Optional static SQL inventory. Install only when authorized by workplace IT.
+sqlglot==27.0.0 --hash=sha256:96722da415a607914b1c49acd8f4ffbe65e5c2feee9254a9edf63f70e0fe0208

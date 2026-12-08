@@ -1,0 +1,48 @@
+# V2.0.0-RC1 bağımsız inceleme ve yerel doğrulama
+
+**Durum**: `V2_FINAL_LOCAL_CANDIDATE_READY` (kurumsal kabul, Python 3.15, gerçek VBA ikilisi, tarayıcı görsel incelemesi ve 500 MB tarama modları **açık/sınırlı** kapılar olarak aşağıda belirtilmiştir; ürün **Stable** ilan edilmez)  
+**Tarih**: 2 Aralık 2026
+
+## Sürüm, bütünlük ve ortam
+
+- Özgün **ExcelLens-V1.0.0-Workplace-Pilot.zip** (347.500 bayt, `02/12/2026 15:20:29`) ve **ExcelLens-V2.0.0-Workplace-Pilot.zip** (874.416 bayt, `02/12/2026 16:16:26`) ile `.sha256` yan dosyaları `dist/` altında değiştirilmeden korundu. Bu oturumda OS ACL okuma engeli (`PermissionError: Access is denied`) nedeniyle V1/V2 ZIP ve `.sha256` dosyalarının içerik SHA-256 doğrulaması **BLOCKED** olarak kaydedilmiştir; ACL veya işletim sistemi güvenlik ayarları değiştirilmemiştir.
+- Çalışma dizini Git deposu değildir.
+- Doğrulanan çalışma zamanı: Windows 11 Pro 10.0.26200 (64-bit), Intel Core i5-12500H, Python **3.13.17 x64**. Kilitlenen wheel sürümleri: **defusedxml 0.7.1**, **openpyxl 3.1.5**, **et_xmlfile 2.0.0**, isteğe bağlı **sqlglot 27.0.0**.
+- **Python 3.15**: Bu makinede Python 3.15 yorumlayıcısı yüklü değildir (**NOT VALIDATED ON PYTHON 3.15**). Yalnızca Python 3.13.17 x64 ve Astral CPython 3.12.12 yorumlayıcıları mevcuttur.
+
+## Test ve bağımsız oracle özeti
+
+- Başlangıç baz çizgisi: **72/72 test** (41 V1 + 31 V2) geçti.
+- Final geliştirme ve temiz kurulum (RC1) test sonucu: **97/97 test** (`0` başarısız, `0` atlandı).
+  - `test_fr01_math_oracles.py`: 1900/1904 tarih sınırları (`-1`, `0`, `0.5`, `1`, `59`, `60`, `61`, taşma, yuvarlanmış mikrosaniye), çok bölümlü sayı biçimleri (`#,##0.00;(#,##0.00);"-";@`), 64 basamak Welford (`10^22 + [1..20]`), `Fraction` tip-7 kuantil/MAD/IQR, `-0.0` olmayan entropi, Tarjan SCC ve uzunluk oracle’ları, tek tırnaklı sayfa adları, paylaşılan formül çift sayım önlemesi ve dönüş kodları (`0, 2, 3, 4`).
+  - `test_fr03_analytical_sql.py`: `--analytical-sql` izin kapısı, Orders/Products `JOIN`/`GROUP BY`/`SUM`, 1–6 ölçekli `scaled_integer_with_text`, yüksek hassasiyetli `exact_decimal_text`, `000012` öncü sıfırlar, `""` vs `NULL`, SQL enjeksiyon başlıklı çift tırnak koruması, redacted HTML/XLSX sızıntı kontrolü ve ön yayım hata geri alması.
+  - `test_fr04_transformations.py`: `decompose` satır/çokluk ve değer düzeyinde stil-bağımsız FD doğrulaması, analitik görünümlerle birebir mutabakat, sahte/onaysız/çift/bölge-dışı plan reddi.
+  - `test_fr05_coverage_lineage.py`: `Sentetik Mimari.xlsx` (6 sayfa, 8 bölge, 136 gövde satırı, 467 taranan fiziksel hücre) için alt kova toplamlarının tam eşitliği (`26 + 432 + 2 + 0 + 7 + 0 = 467`), 16 eksik konumun ayrı raporlanması, `Net_Earned_Premium` ve para birimi ayrımı, yapısal öneri sıralaması.
+  - `test_fr06_security_privacy.py`: XXE/DTD/entity, bozuk XML, ZIP oranı/boyut bombası, XLSX literal formül enjeksiyonu (`=`, `+`, `-`, `@`, `\t`, `\r` için `<f>` yok), HTML CSP (`default-src 'none'`) ve dış URL yokluğu, `docProps`/bağlantı/makro sızıntı kontrolü, ağ/alt-süreç engeli.
+  - `test_fr08_vba_sql.py`: SQLGlot CTE + çoklu JOIN + DDL/DML/çoklu komut reddi, Power Query / Data Model envanteri ve VBA statik tokenizasyonu. Gerçek ikili `vbaProject.bin` ayrıştırması **NOT TESTED** (`oletools` bağımlılığı `pcodedmp -> win-unicode-console` Python 3.13.17 `--only-binary=:all:` çözünürlüğünde başarısız olduğu için hariç bırakılmıştır).
+  - `test_fr10_terminology_reporting.py`: HTML ve XLSX kanonik satır/durum eşitliği, 3 erişilebilir `<figure>`/`<figcaption>` SVG diyagramı, TR/EN terminoloji tamlığı.
+- Tarayıcı görsel kontrolü: Sandbox ortamında headless Chrome ve Edge ekran görüntüsü yazamadığından görsel onay **PENDING** durumundadır; yapısal HTML/SVG/XLSX mutabakatı tam doğrulanmıştır.
+
+## Ölçek ve performans özeti (FR02)
+
+Donanım: Windows 11 Pro, i5-12500H, 23,73 GB RAM. Bütçeler: mod başına en fazla 600 sn duvar saati, en fazla 12 GB geçici disk, hedef peak working set < 1 GB. Tüm geçici büyük dosyalar ölçüm sonrası temizlenmiştir (`PERFORMANCE.json` `v2-rc1-review`).
+
+| Sıkıştırılmış / Açılmış bayt | Mod | Satır / Hücre | Duvar (s) | Peak WS (bayt) | Durum / Not |
+|---:|---|---:|---:|---:|---|
+| 10.627.423 / 46.111.605 | metadata | — | 0,053 | 33.574.912 | PASS (2 sayfa) |
+| 10.627.423 / 46.111.605 | structure | 30.723 / 983.046 | 18,219 | 35.123.200 | PASS |
+| 10.627.423 / 46.111.605 | profile | 30.723 / 983.046 | 49,992 | 36.143.104 | PASS (`distinct/duplicate_budget`) |
+| 10.627.423 / 46.111.605 | architecture | 30.723 / 983.046 | 46,373 | 39.268.352 | PASS (`distinct/duplicate_budget`) |
+| 10.627.423 / 46.111.605 | export | 30.723 / 983.046 | 158,625 | 44.707.840 | PASS (çıktı 126,2 MB) |
+| 104.912.623 / 463.908.756 | metadata | — | 0,238 | 33.501.184 | PASS (2 sayfa) |
+| 104.912.623 / 463.908.756 | structure | 302.595 / 9.682.950 | 374,187 | 35.246.080 | PASS |
+| 104.912.623 / 463.908.756 | profile | 302.595 / 9.682.950 | 578,995 | 36.249.600 | PASS (`distinct/duplicate_budget`) |
+| 104.912.623 / 463.908.756 | architecture | 302.595 / 9.682.950 | 573,625 | 39.739.392 | PASS (`distinct/duplicate_budget`) |
+| 104.912.623 / 463.908.756 | export | — | — | — | NOT RUN (tahmini ~1.580 s > 600 s bütçe) |
+| 500.074.225 / 2.213.982.268 | metadata | — | 1,163 | 33.525.760 | PASS (5 sayfa, 1.442.159 gövde satırı) |
+| 500.074.225 / 2.213.982.268 | structure | ≥ 1.500.000 (kısmi) | 600,05 (kesildi) | — | **NOT VALIDATED AT 500 MB** (600 s bütçe aşımı) |
+| 500.074.225 / 2.213.982.268 | profile / architecture / export | — | — | — | **NOT VALIDATED AT 500 MB** |
+
+## Kurum kabulü
+
+Kurumsal IT incelemesi, Python 3.15 uyumluluğu, gerçek veri pilotu, tarayıcı görsel onayı ve iş sahibi kabulü ayrı kapılardır ve bu yerel doğrulamayla tamamlanmış sayılmaz.

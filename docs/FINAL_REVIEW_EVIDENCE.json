@@ -1,0 +1,44 @@
+{
+  "review_date": "2026-12-02",
+  "release_candidate": "ExcelLens-V2.0.0-RC1-Workplace-Pilot.zip",
+  "overall_status": "V2_FINAL_LOCAL_CANDIDATE_READY",
+  "stable_claimed": false,
+  "environment": {
+    "os": "Microsoft Windows 11 Pro 10.0.26200 (64-bit)",
+    "cpu": "12th Gen Intel(R) Core(TM) i5-12500H (12 cores, 16 logical)",
+    "ram_gb": 23.73,
+    "python_validated": "3.13.17 (64-bit)",
+    "python_3_15": "NOT VALIDATED ON PYTHON 3.15",
+    "git_repo": false
+  },
+  "preserved_artifacts": {
+    "v1_zip": {"name": "ExcelLens-V1.0.0-Workplace-Pilot.zip", "bytes": 347500, "sha256_verification": "BLOCKED_OS_ACL_READ_DENIED"},
+    "v2_zip": {"name": "ExcelLens-V2.0.0-Workplace-Pilot.zip", "bytes": 874416, "sha256_verification": "BLOCKED_OS_ACL_READ_DENIED"}
+  },
+  "tests": {
+    "baseline": {"total": 72, "passed": 72, "failed": 0, "skipped": 0},
+    "final_dev": {"total": 97, "passed": 97, "failed": 0, "skipped": 0}
+  },
+  "gates": {
+    "FR01_math_and_code": "PASS",
+    "FR02_performance_10mb_all_modes": "PASS",
+    "FR02_performance_100mb_analysis": "PASS",
+    "FR02_performance_100mb_export": "NOT_RUN_WITHIN_600S_BUDGET",
+    "FR02_performance_500mb_metadata": "PASS",
+    "FR02_performance_500mb_scan_modes": "NOT VALIDATED AT 500 MB",
+    "FR03_analytical_sql": "PASS",
+    "FR04_approved_transformations": "PASS",
+    "FR05_coverage_and_lineage": "PASS",
+    "FR06_security_and_privacy": "PASS",
+    "FR07_python_3_13_17": "PASS",
+    "FR07_python_3_15": "NOT VALIDATED ON PYTHON 3.15",
+    "FR08_sqlglot": "PASS",
+    "FR08_vba_real_binary": "NOT TESTED",
+    "FR09_reporting_structure_and_parity": "PASS",
+    "FR09_browser_visual_screenshot": "PENDING",
+    "FR10_terminology_and_ranking": "PASS",
+    "FR11_rc1_cleanroom_verification": "PASS",
+    "FR12_handover_docs": "PASS",
+    "corporate_it_real_data_owner": "BLOCKED_EXTERNAL"
+  }
+}
