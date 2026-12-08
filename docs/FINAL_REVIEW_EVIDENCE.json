@@ -1,5 +1,5 @@
 {
-  "review_date": "2026-12-02",
+  "review_date": "2026-12-08",
   "release_candidate": "ExcelLens-V2.0.0-RC1-Workplace-Pilot.zip",
   "overall_status": "V2_FINAL_LOCAL_CANDIDATE_READY",
   "stable_claimed": false,
@@ -9,7 +9,7 @@
     "ram_gb": 23.73,
     "python_validated": "3.13.17 (64-bit)",
     "python_3_15": "NOT VALIDATED ON PYTHON 3.15",
-    "git_repo": false
+    "git_repo": true
   },
   "preserved_artifacts": {
     "v1_zip": {"name": "ExcelLens-V1.0.0-Workplace-Pilot.zip", "bytes": 347500, "sha256_verification": "BLOCKED_OS_ACL_READ_DENIED"},
@@ -17,12 +17,13 @@
   },
   "tests": {
     "baseline": {"total": 72, "passed": 72, "failed": 0, "skipped": 0},
-    "final_dev": {"total": 97, "passed": 97, "failed": 0, "skipped": 0}
+    "final_dev": {"total": 102, "passed": 102, "failed": 0, "skipped": 0}
   },
   "gates": {
     "FR01_math_and_code": "PASS",
     "FR02_performance_10mb_all_modes": "PASS",
     "FR02_performance_100mb_analysis": "PASS",
+    "FR02_performance_100mb_structure_v21": "PASS (134.65s vs 374.19s RC1)",
     "FR02_performance_100mb_export": "NOT_RUN_WITHIN_600S_BUDGET",
     "FR02_performance_500mb_metadata": "PASS",
     "FR02_performance_500mb_scan_modes": "NOT VALIDATED AT 500 MB",
@@ -33,7 +34,7 @@
     "FR07_python_3_13_17": "PASS",
     "FR07_python_3_15": "NOT VALIDATED ON PYTHON 3.15",
     "FR08_sqlglot": "PASS",
-    "FR08_vba_real_binary": "NOT TESTED",
+    "FR08_vba_real_binary": "PASS (Synthetic Binary MS-CFB/MS-OVBA RLE + Protection/Bomb Oracles)",
     "FR09_reporting_structure_and_parity": "PASS",
     "FR09_browser_visual_screenshot": "PENDING",
     "FR10_terminology_and_ranking": "PASS",

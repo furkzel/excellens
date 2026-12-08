@@ -11,7 +11,8 @@ ExcelLens, finansal planlama ve veri mimarisi ekipleri için çevrimdışı yere
 - **structure**: görünür/korumasız sayfa yapısı, formüller, statik bağımlılıklar, saptanan makro ve bağlantılar.
 - **profile**: eşikli veri kalitesi ve sayısal istatistikler.
 - **architecture**: çok bölgeli keşif, kapsam muhasebesi, kavram/ilişki analizi, SVG mimari diyagramları ve isteğe bağlı onay planı.
-- **export**: açık izinle canonical SQLite (`extracted/tables.sqlite`) ve ayrı **--analytical-sql** seçeneğiyle sorgulanabilir analitik SQLite (`analytics/analytical.sqlite`).
+- **export**: açık izinle canonical SQLite (`extracted/tables.sqlite`) ve ayrı **--analytical-sql** seçeneğiyle sorgulanabilir analitik SQLite (`analytics/analytical.sqlite`). Gizli sayfa/satır/sütun içeren dosyalarda yalnızca görünür korumasız hücrelerin ortak metinlerini kapsamak için isteğe bağlı **--allow-visible-shared-strings** bayrağı kullanılabilir.
+- **Dahili statik VBA denetimi**: Harici `oletools` gerektirmeden saf Python MS-CFB / MS-OVBA RLE okuyucu (`src/vba_reader.py`) ile korumasız `.xlsm` `vbaProject.bin` modüllerini salt okunur denetler; parola korumalı projeleri fail-closed reddeder.
 
 ---
 

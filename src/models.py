@@ -54,6 +54,7 @@ class Policy:
     lexicon: dict | None = None
     resource_profile: str = "standard"
     progress: Callable[[int], None] | None = None
+    allow_visible_shared_strings: bool = False
 
     @property
     def structure(self):

@@ -16,6 +16,7 @@ from .security import AuditError, Package
 from . import security
 from .intelligence import Discovery, Study
 from .optimizer import discover_relationships
+from .vba_reader import extract_vba_modules
 
 KPI = {
     "Actual": r"actual|actuals|gerçekleşen|gerceklesen|fiili",
@@ -213,72 +214,46 @@ def audit_vba(reader):
     if len(parts) != 1 or inventory != 1:
         reason = "vba_unavailable"
     else:
+        reason = "vba_unavailable"
         try:
-            with quiet_optional_parser():
-                import olefile
-                from oletools.olevba import VBA_Parser
-        except ImportError:
-            reason = "vba_dependency"
-        else:
-            reason = "vba_unavailable"
-            try:
-                binary = reader.package.binary(parts[0])
-                if not binary.startswith(bytes.fromhex("d0cf11e0a1b11ae1")):
-                    raise AuditError("vba_unavailable", 3)
-                with quiet_optional_parser(), olefile.OleFileIO(BytesIO(binary)) as ole:
-                    projects = [p for p in ole.listdir(streams=True, storages=False)
-                                if p[-1].casefold() == "project"]
-                    if len(projects) != 1 or ole.get_size(projects[0]) > 65536:
-                        raise AuditError("vba_unavailable", 3)
-                    project = ole.openstream(projects[0]).read()
-                    if (b"\x00" in project or not re.search(rb"(?mi)^\s*(?:Module|Class|Document)=", project)
-                        or re.search(rb"(?mi)^\s*(?:DPB|CMG|GC)\s*=", project)):
-                        raise AuditError("vba_protection_unknown", 3)
-                    streams = ole.listdir(streams=True, storages=False)
-                    if len(streams) > 128 or any(ole.get_size(p) > 32768 for p in streams):
-                        raise AuditError("optional_limit", 3)
-                counts = Counter()
-                size = 0
-                visible = {sheet.name.casefold():sheet.alias for sheet in reader.sheets if reader.accessible(sheet)}
-                targets = set()
-                with quiet_optional_parser():
-                    parser = VBA_Parser("project.bin", data=binary, relaxed=False,
-                                        encoding="utf-8", disable_pcode=True)
-                    try:
-                        for _, _, _, source in parser.extract_macros():
-                            size += len(source)
-                            counts["vba_modules"] += 1
-                            if size > reader.package.limits.optional_bytes or counts["vba_modules"] > 512:
-                                raise AuditError("optional_limit", 3)
-                            procedures, calls, sheets, clean = vba_static_targets(source, visible)
-                            counts["vba_procedures"] += procedures
-                            counts["vba_static_calls"] += calls
-                            targets.update(sheets)
-                            for label, pattern in {
-                                "vba_refresh": r"\bRefresh(?:All)?\b",
-                                "vba_export": r"\b(?:ExportAsFixedFormat|SaveAs)\b",
-                                "vba_write": r"\b(?:Write|Print)\s*#|\.Value2?\s*=",
-                                "vba_call": r"\bCall\b|\.Run\b|\bShell\b",
-                            }.items():
-                                counts[label] += bool(re.search(pattern, clean, re.I))
-                    finally:
-                        parser.close()
-                if not counts["vba_modules"]:
-                    raise AuditError("vba_unavailable", 3)
-                for label in ("vba_modules", "vba_procedures", "vba_static_calls", "vba_refresh", "vba_export",
-                              "vba_write", "vba_call"):
-                    result.add("Macros", "Workbook", label, counts[label], "inferred",
-                               counts["vba_modules"], "static_vba")
-                for alias in sorted(targets):
-                    result.add("Macros", alias, "vba_target_sheet", state="candidate",
-                               note="visible_literal_sheet_reference")
-                return
-            except AuditError as exc:
-                if exc.status != 3:
-                    raise
-                reason = exc.code
-            except Exception:
-                reason = "vba_parse_failed"
+            binary = reader.package.binary(parts[0])
+            modules = extract_vba_modules(binary, reader.package.limits.optional_bytes)
+            counts = Counter()
+            size = 0
+            visible = {sheet.name.casefold(): sheet.alias for sheet in reader.sheets if reader.accessible(sheet)}
+            targets = set()
+            for _, source in modules:
+                size += len(source)
+                counts["vba_modules"] += 1
+                if size > reader.package.limits.optional_bytes or counts["vba_modules"] > 512:
+                    raise AuditError("optional_limit", 3)
+                procedures, calls, sheets, clean = vba_static_targets(source, visible)
+                counts["vba_procedures"] += procedures
+                counts["vba_static_calls"] += calls
+                targets.update(sheets)
+                for label, pattern in {
+                    "vba_refresh": r"\bRefresh(?:All)?\b",
+                    "vba_export": r"\b(?:ExportAsFixedFormat|SaveAs)\b",
+                    "vba_write": r"\b(?:Write|Print)\s*#|\.Value2?\s*=",
+                    "vba_call": r"\bCall\b|\.Run\b|\bShell\b",
+                }.items():
+                    counts[label] += bool(re.search(pattern, clean, re.I))
+            if not counts["vba_modules"]:
+                raise AuditError("vba_unavailable", 3)
+            for label in ("vba_modules", "vba_procedures", "vba_static_calls", "vba_refresh", "vba_export",
+                          "vba_write", "vba_call"):
+                result.add("Macros", "Workbook", label, counts[label], "inferred",
+                           counts["vba_modules"], "static_vba")
+            for alias in sorted(targets):
+                result.add("Macros", alias, "vba_target_sheet", state="candidate",
+                           note="visible_literal_sheet_reference")
+            return
+        except AuditError as exc:
+            if exc.status != 3:
+                raise
+            reason = exc.code
+        except Exception:
+            reason = "vba_parse_failed"
     result.add("Macros", "Workbook", "vba", inventory, "detected_not_parsed", inventory, reason)
     result.partial.add(reason)
 
@@ -527,6 +502,10 @@ def analyze(stream, policy, limits):
                 result.add("Summary", "Workbook", "scanned_cells", reader.scanned_cells,
                            "partial" if reader.read_limit else "exact", reader.scanned_cells)
                 result.add("Audit Limits", "Workbook", "scratch_bytes", reader.strings.disk, n=1)
+                if reader.strings_scoped_count is not None:
+                    result.add("Audit Limits", "Workbook", "shared_strings_scoped",
+                               reader.strings_scoped_count, "exact",
+                               reader.strings_scoped_count, "visible_cells_only")
             elif policy.structure and reader.workbook_protected:
                 result.partial.add("workbook_restricted")
                 result.export_blocks.add("workbook_restricted")

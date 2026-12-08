@@ -57,6 +57,7 @@ def check(directory=None, show_path=False):
         "features": {"zip_inventory": True, "safe_xml": secure_xml,
                      "html": True, "xlsx": xlsx_available(),
                      "architecture": secure_xml, "canonical_export": secure_xml and util.find_spec("sqlite3") is not None,
+                     "vba_static_builtin": True,
                      "vba_optional": bool(packages["oletools"] and packages["olefile"]),
                      "sql_optional": bool(packages["sqlglot"])},
     }

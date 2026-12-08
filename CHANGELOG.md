@@ -1,5 +1,13 @@
 # Değişiklikler
 
+## 2.0.0-RC1 (Sertleştirme Güncellemesi)
+
+- **XML Akış İyileştirmesi (`src/security.py`, `src/extractor.py`)**: `DefusedXMLParser` güvenlik geri çağrıları (DTD/entity/harici referans engeli) korunarak doğrudan expat ön denetim ve kayıt akışı eklendi; `cell()` içinde stil/tip çözümlemesi tek geçişe indirildi.
+- **CLI Kullanılabilirlik ve Sıfır-Sızıntı Tanılama (`main.py`, `src/security.py`, `src/exporter.py`)**: Etkileşimli terminal menüsüne PowerShell sürükle-bırak yol temizliği (`& '...'` / tek tırnak / kaçışlı tırnak) eklendi; `incomplete_export` ve kısmi sonuçlarda değer/dosya adı sızdırmadan yalnızca sabit neden kodları ve takma adlar (`[shared_strings_restricted, S001/T002:hidden_intersection]`) raporlandı.
+- **Granüler `--allow-visible-shared-strings` Kapsamı (`main.py`, `src/models.py`, `src/extractor.py`, `src/analyzer.py`, `src/reporter.py`)**: Varsayılan fail-closed davranış korunarak, yalnızca açık yetkiyle `profile`/`architecture`/`export` modlarında gizli sayfa/satır/sütunlara dokunmadan yalnızca görünür korumasız hücrelerin indekslediği `sharedStrings` girişlerinin okunması sağlandı (`shared_strings_scoped_visible_only`).
+- **Dahili Saf-Python MS-CFB / MS-OVBA Statik VBA Okuyucu (`src/vba_reader.py`, `src/analyzer.py`, `check_environment.py`)**: `oletools`/`win-unicode-console` wheel engeli kaldırılarak gerçek `.xlsm` ikili `vbaProject.bin` dosyalarının (`VBA/dir` TLV + MS-OVBA RLE) harici bağımlılık olmadan statik denetimi eklendi; korumalı (`DPB=`/`CMG=`/`GC=`) ve bozuk/bomba akışlar fail-closed reddedilir.
+- **Doğrulama**: Sentetik ikili MS-CFB/RLE VBA ve sertleştirme testleri eklendi; test paketi **102/102 PASS** (`0` hata, `0` atlama).
+
 ## 2.0.0-RC1
 
 - **FR01 Düzeltmeleri**: 1900/1904 tarih seri sınırları (negatif seriler, 1900 `[0,1)` sahte gün ayrımı, yuvarlanmış mikrosaniye), çok bölümlü sayı biçimi (`positive;negative;zero;text`) ayrıştırması, 64 basamaklı Welford hassasiyeti ve boş kuantil koruması, `-0.0` entropi normalleştirmesi, tam sayı anahtar/FK kontrolleri, tek tırnaklı sayfa adı çözümü (`unquote_sheet`), paylaşılan formül çift sayım düzeltmesi ve graf kenar tekilleştirme.

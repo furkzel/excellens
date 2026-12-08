@@ -233,8 +233,8 @@
     </p>
     <div class="cta-row">
       <a class="btn btn-primary" href="https://github.com/furkzel/excellens/releases/download/v2.0.0-rc1/ExcelLens-V2.0.0-RC1-Workplace-Pilot.zip">
-        <span data-lang="tr">RC1 Paketini İndir (.zip · 891 KB)</span>
-        <span data-lang="en">Download RC1 Bundle (.zip · 891 KB)</span>
+        <span data-lang="tr">RC1 Paketini İndir (.zip · 909 KB)</span>
+        <span data-lang="en">Download RC1 Bundle (.zip · 909 KB)</span>
       </a>
       <a class="btn btn-secondary" href="https://github.com/furkzel/excellens/releases/download/v2.0.0-rc1/ExcelLens-V2.0.0-RC1-Workplace-Pilot.zip.sha256">
         SHA-256 (.sha256)
@@ -254,12 +254,12 @@
 <main>
   <div class="notice">
     <span data-lang="tr">
-      <strong>Sürüm Durumu (`V2_FINAL_LOCAL_CANDIDATE_READY`):</strong> Windows 11 x64 + Python 3.13.17 üzerinde 97/97 test ve temiz çevrimdışı kurulum doğrulandı.
-      Sınırlamalar: Python 3.15 doğrulanmadı (<code>NOT VALIDATED ON PYTHON 3.15</code>), gerçek ikili VBA ayrıştırması test edilmedi (<code>NOT TESTED</code>), 500 MB tarama modları 600 sn bütçesi nedeniyle doğrulanmadı (yalnızca <code>metadata</code> doğrulandı), kurumsal IT ve gerçek veri kabulü ayrı kapılardır.
+      <strong>Sürüm Durumu (`V2_FINAL_LOCAL_CANDIDATE_READY`):</strong> Windows 11 x64 + Python 3.13.17 üzerinde 102/102 test, dahili saf-Python MS-CFB/MS-OVBA statik VBA okuyucu ve temiz çevrimdışı kurulum doğrulandı.
+      Sınırlamalar: Python 3.15 doğrulanmadı (<code>NOT VALIDATED ON PYTHON 3.15</code>), 500 MB tarama modları 600 sn bütçesi nedeniyle doğrulanmadı (yalnızca <code>metadata</code> doğrulandı), kurumsal IT ve gerçek veri kabulü ayrı kapılardır.
     </span>
     <span data-lang="en">
-      <strong>Release Status (`V2_FINAL_LOCAL_CANDIDATE_READY`):</strong> 97/97 tests and clean-room offline wheel installation verified on Windows 11 x64 + Python 3.13.17.
-      Scope restrictions: <code>NOT VALIDATED ON PYTHON 3.15</code>, real VBA binary parsing <code>NOT TESTED</code>, 500 MB scan modes <code>NOT VALIDATED AT 500 MB</code> within the 600s budget (500 MB <code>metadata</code> passed in 1.16s), and corporate IT/real-data acceptance remain separate gates.
+      <strong>Release Status (`V2_FINAL_LOCAL_CANDIDATE_READY`):</strong> 102/102 tests, built-in pure-Python MS-CFB/MS-OVBA static VBA reader, and clean-room offline wheel installation verified on Windows 11 x64 + Python 3.13.17.
+      Scope restrictions: <code>NOT VALIDATED ON PYTHON 3.15</code>, 500 MB scan modes <code>NOT VALIDATED AT 500 MB</code> within the 600s budget (500 MB <code>metadata</code> passed in 1.16s), and corporate IT/real-data acceptance remain separate gates.
     </span>
   </div>
 
@@ -270,18 +270,18 @@
       <div class="kpi"><span>Release Tag</span><b>v2.0.0-rc1</b></div>
       <div class="kpi"><span>Python</span><b>3.12+ (3.13.17 tested)</b></div>
       <div class="kpi"><span>Offline Wheels</span><b>defusedxml · openpyxl · sqlglot</b></div>
-      <div class="kpi"><span>Test Suite</span><b>97 / 97 PASS</b></div>
+      <div class="kpi"><span>Test Suite</span><b>102 / 102 PASS</b></div>
     </div>
     <p data-lang="tr">
       Dağıtım paketi, kaynak kodu, tüm testleri, sentetik üreticileri ve kurumsal çevrimdışı kurulum için hash sabitlenmiş wheel’leri (<code>wheelhouse/</code>) içerir. Kurumda çalıştırmadan önce SHA-256 değerini doğrulayın:
     </p>
     <p data-lang="en">
-      The workplace distribution ZIP bundles source code, all 97 tests, synthetic generators, documentation, and hash-pinned offline wheels (<code>wheelhouse/</code>). Verify the SHA-256 digest before extracting:
+      The workplace distribution ZIP bundles source code, all 102 tests, synthetic generators, documentation, and hash-pinned offline wheels (<code>wheelhouse/</code>). Verify the SHA-256 digest before extracting:
     </p>
     <div class="hash-box">
       <div>
         <strong>SHA-256 (ExcelLens-V2.0.0-RC1-Workplace-Pilot.zip):</strong><br>
-        <code id="rc1-sha256">2a3f7c3974e9592dda96ba2a609d872a73d47e6b4cd8cf351e265559657e17db</code>
+        <code id="rc1-sha256">4f5f4763a33d2910d438d18aa9570909fe12a593241263850308ff5e5c5251e7</code>
       </div>
       <button type="button" class="copy-btn" onclick="copyText('rc1-sha256', this)">Copy SHA-256</button>
     </div>
@@ -367,13 +367,13 @@ New-Item -ItemType Directory -Force -Path .\out | Out-Null
           </tr>
         </thead>
         <tbody>
-          <tr><td>10 MB</td><td class="num">10,627,423 / 46,111,605</td><td>metadata</td><td class="num">—</td><td class="num">0.053</td><td class="num">33,574,912</td><td><span class="pill pill-ok">PASS</span></td></tr>
-          <tr><td>10 MB</td><td class="num">10,627,423 / 46,111,605</td><td>structure</td><td class="num">30,723 / 983,046</td><td class="num">18.219</td><td class="num">35,123,200</td><td><span class="pill pill-ok">PASS</span></td></tr>
-          <tr><td>10 MB</td><td class="num">10,627,423 / 46,111,605</td><td>profile</td><td class="num">30,723 / 983,046</td><td class="num">49.992</td><td class="num">36,143,104</td><td><span class="pill pill-ok">PASS</span></td></tr>
-          <tr><td>10 MB</td><td class="num">10,627,423 / 46,111,605</td><td>architecture</td><td class="num">30,723 / 983,046</td><td class="num">46.373</td><td class="num">39,268,352</td><td><span class="pill pill-ok">PASS</span></td></tr>
-          <tr><td>10 MB</td><td class="num">10,627,423 / 46,111,605</td><td>export</td><td class="num">30,723 / 983,046</td><td class="num">158.625</td><td class="num">44,707,840</td><td><span class="pill pill-ok">PASS</span></td></tr>
-          <tr><td>100 MB</td><td class="num">104,912,623 / 463,908,756</td><td>metadata</td><td class="num">—</td><td class="num">0.238</td><td class="num">33,501,184</td><td><span class="pill pill-ok">PASS</span></td></tr>
-          <tr><td>100 MB</td><td class="num">104,912,623 / 463,908,756</td><td>structure</td><td class="num">302,595 / 9,682,950</td><td class="num">374.187</td><td class="num">35,246,080</td><td><span class="pill pill-ok">PASS</span></td></tr>
+          <tr><td>10 MB</td><td class="num">10,627,423 / 46,111,605</td><td>metadata</td><td class="num">—</td><td class="num">0.040</td><td class="num">33,763,328</td><td><span class="pill pill-ok">PASS</span></td></tr>
+          <tr><td>10 MB</td><td class="num">10,627,423 / 46,111,605</td><td>structure</td><td class="num">30,723 / 983,046</td><td class="num">35.864</td><td class="num">34,693,120</td><td><span class="pill pill-ok">PASS</span></td></tr>
+          <tr><td>10 MB</td><td class="num">10,627,423 / 46,111,605</td><td>profile</td><td class="num">30,723 / 983,046</td><td class="num">32.458</td><td class="num">36,040,704</td><td><span class="pill pill-ok">PASS</span></td></tr>
+          <tr><td>10 MB</td><td class="num">10,627,423 / 46,111,605</td><td>architecture</td><td class="num">30,723 / 983,046</td><td class="num">57.754</td><td class="num">39,337,984</td><td><span class="pill pill-ok">PASS</span></td></tr>
+          <tr><td>10 MB</td><td class="num">10,627,423 / 46,111,605</td><td>export</td><td class="num">30,723 / 983,046</td><td class="num">168.659</td><td class="num">44,306,432</td><td><span class="pill pill-ok">PASS</span></td></tr>
+          <tr><td>100 MB</td><td class="num">104,912,623 / 463,908,756</td><td>metadata</td><td class="num">—</td><td class="num">0.223</td><td class="num">33,927,168</td><td><span class="pill pill-ok">PASS</span></td></tr>
+          <tr><td>100 MB</td><td class="num">104,912,623 / 463,908,756</td><td>structure</td><td class="num">302,595 / 9,682,950</td><td class="num">134.649</td><td class="num">34,717,696</td><td><span class="pill pill-ok">PASS</span></td></tr>
           <tr><td>100 MB</td><td class="num">104,912,623 / 463,908,756</td><td>profile</td><td class="num">302,595 / 9,682,950</td><td class="num">578.995</td><td class="num">36,249,600</td><td><span class="pill pill-ok">PASS</span></td></tr>
           <tr><td>100 MB</td><td class="num">104,912,623 / 463,908,756</td><td>architecture</td><td class="num">302,595 / 9,682,950</td><td class="num">573.625</td><td class="num">39,739,392</td><td><span class="pill pill-ok">PASS</span></td></tr>
           <tr><td>500 MB</td><td class="num">500,074,225 / 2,213,982,268</td><td>metadata</td><td class="num">1,442,159 body rows</td><td class="num">1.163</td><td class="num">33,525,760</td><td><span class="pill pill-ok">PASS</span></td></tr>

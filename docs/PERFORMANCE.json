@@ -942,5 +942,139 @@
         }
       ]
     }
+  },
+  "v2-1-hardening": {
+    "date": "2026-12-08",
+    "machine": "Microsoft Windows 11 Pro 10.0.26200 (64-bit), 12th Gen Intel Core i5-12500H, Python 3.13.17",
+    "stage_1_10mb": {
+      "fixture": {
+        "target_bytes": 10485760,
+        "compressed_bytes": 10627423,
+        "expanded_bytes": 46111605,
+        "sheets": 2,
+        "body_rows": 30719,
+        "columns": 32,
+        "generated_formulas": 2,
+        "sha256": "44792a4ccd2c760db65963cf6141bee1b90b334592ccaa195f12f740db144478"
+      },
+      "runs": [
+        {
+          "mode": "metadata",
+          "wall_seconds": 0.040433,
+          "analysis_seconds": 0.002781,
+          "publish_and_verify_seconds": 0.015853,
+          "peak_working_set_bytes": 33763328,
+          "report_bytes": 16439,
+          "output_dir_bytes": 16439,
+          "partial": []
+        },
+        {
+          "mode": "structure",
+          "row_count": 30723,
+          "cell_count": 983046,
+          "formula_count": 2,
+          "wall_seconds": 35.86371,
+          "analysis_seconds": 35.807671,
+          "publish_and_verify_seconds": 0.046317,
+          "peak_working_set_bytes": 34693120,
+          "report_bytes": 21525,
+          "output_dir_bytes": 21525,
+          "scratch_bytes": 0,
+          "partial": []
+        },
+        {
+          "mode": "profile",
+          "row_count": 30723,
+          "cell_count": 983046,
+          "formula_count": 2,
+          "wall_seconds": 32.457778,
+          "analysis_seconds": 32.412575,
+          "publish_and_verify_seconds": 0.017704,
+          "peak_working_set_bytes": 36040704,
+          "report_bytes": 40273,
+          "output_dir_bytes": 40273,
+          "scratch_bytes": 0,
+          "partial": [
+            "distinct_budget",
+            "duplicate_budget"
+          ]
+        },
+        {
+          "mode": "architecture",
+          "row_count": 30723,
+          "cell_count": 983046,
+          "formula_count": 2,
+          "wall_seconds": 57.754197,
+          "analysis_seconds": 57.659806,
+          "publish_and_verify_seconds": 0.083272,
+          "peak_working_set_bytes": 39337984,
+          "report_bytes": 75527,
+          "output_dir_bytes": 75527,
+          "scratch_bytes": 0,
+          "partial": [
+            "distinct_budget",
+            "duplicate_budget"
+          ]
+        },
+        {
+          "mode": "export",
+          "row_count": 30723,
+          "cell_count": 983046,
+          "formula_count": 2,
+          "wall_seconds": 168.658953,
+          "analysis_seconds": 59.673834,
+          "publish_and_verify_seconds": 108.956579,
+          "peak_working_set_bytes": 44306432,
+          "report_bytes": 75716,
+          "output_dir_bytes": 126222275,
+          "scratch_bytes": 0,
+          "partial": [
+            "distinct_budget",
+            "duplicate_budget"
+          ]
+        }
+      ]
+    },
+    "stage_2_100mb": {
+      "fixture": {
+        "target_bytes": 104857600,
+        "compressed_bytes": 104912623,
+        "expanded_bytes": 463908756,
+        "sheets": 2,
+        "body_rows": 302591,
+        "columns": 32,
+        "generated_formulas": 2,
+        "generation_seconds": 37.94137,
+        "sha256": "a327fceb15b0de895415ce5c0234a495b7e4c825240ccb5ac27854487991cfba"
+      },
+      "runs": [
+        {
+          "mode": "metadata",
+          "wall_seconds": 0.223045,
+          "analysis_seconds": 0.003001,
+          "publish_and_verify_seconds": 0.102459,
+          "peak_working_set_bytes": 33927168,
+          "report_bytes": 16441,
+          "output_dir_bytes": 16441,
+          "scratch_bytes": null,
+          "partial": []
+        },
+        {
+          "mode": "structure",
+          "row_count": 302595,
+          "cell_count": 9682950,
+          "formula_count": 2,
+          "wall_seconds": 134.648793,
+          "analysis_seconds": 134.441141,
+          "publish_and_verify_seconds": 0.11355,
+          "peak_working_set_bytes": 34717696,
+          "report_bytes": 21549,
+          "output_dir_bytes": 21549,
+          "scratch_bytes": 0,
+          "partial": []
+        }
+      ]
+    },
+    "stage_3_500mb_note": "500 MB scan modes (structure/profile/architecture/export on ~2.21 GB XML) remain NOT VALIDATED AT 500 MB within the 600s per-mode budget."
   }
 }

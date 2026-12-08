@@ -18,3 +18,4 @@
 *.sqlite-journal
 ExcelLens_Master_Prompt_*.md
 ExcelLens_Final_Review_Handover.md
+/handover/

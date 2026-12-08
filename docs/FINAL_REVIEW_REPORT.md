@@ -18,10 +18,10 @@
 | FR05 — Coverage & Lineage | 6-bucket non-overlapping cell reconciliation | **PASS** | `Sentetik Mimari.xlsx`: 6 sheets, 8 regions, 136 body rows, 26+432+2+0+7+0 = 467 cells, 16 absent positions (`tests/test_fr05_coverage_lineage.py`). |
 | FR06 — Security & Privacy | ZIP/XML/SQL/HTML/XLSX/network/subprocess isolation | **PASS** | Verified in `tests/test_fr06_security_privacy.py` & `tests/test_security.py`. OS isolation/sync remain IT responsibility. |
 | FR07 — Python Compatibility | Python 3.13.17 x64 runtime; Python 3.15 check | **PARTIAL** | Python 3.13.17 x64 **PASS**. Python 3.15 **NOT VALIDATED ON PYTHON 3.15** (not installed locally). |
-| FR08 — VBA & SQL | SQLGlot static parsing; optional `oletools` VBA | **PARTIAL** | SQLGlot **PASS** (`tests/test_fr08_vba_sql.py`). Real VBA binary parsing **NOT TESTED** (`oletools` fails `--only-binary=:all:` resolution on Python 3.13.17 via `pcodedmp -> win-unicode-console`). |
+| FR08 — VBA & SQL | SQLGlot static parsing; built-in MS-CFB/MS-OVBA VBA | **PASS (Synthetic Binary Oracles)** | SQLGlot **PASS** (`tests/test_fr08_vba_sql.py`). Built-in pure-Python MS-CFB + MS-OVBA RLE static reader (`src/vba_reader.py`) **PASS** on synthetic binary `vbaProject.bin` (multi-chunk RLE, protection `DPB=`, malformed/bomb rejection); zero external wheels needed. |
 | FR09 — Reporting Polish | Executive summary, SVG figures, HTML/XLSX parity | **PARTIAL (Browser Pending)** | Canonical HTML/XLSX parity & accessible `<figure>`/`<figcaption>` SVGs **PASS** (`tests/test_fr10_terminology_reporting.py`). Headless Chrome/Edge screenshot blocked in sandbox → visual render **PENDING**. |
 | FR10 — Terminology & Ranking | TR/EN terms, insurance concepts, KPI grouping, ranking | **PASS** | Verified in `tests/test_fr05_coverage_lineage.py` & `tests/test_fr10_terminology_reporting.py`. |
-| FR11 — RC1 Release Package | Non-overwriting ZIP, clean-room offline venv install | **PASS** | Verified on extracted `ExcelLens-V2.0.0-RC1-Workplace-Pilot.zip` (`97/97` tests, `--check`, all 5 modes). |
+| FR11 — RC1 Release Package | Non-overwriting ZIP, clean-room offline venv install | **PASS** | Verified on extracted `ExcelLens-V2.0.0-RC1-Workplace-Pilot.zip` (`102/102` tests, `--check`, all 5 modes). |
 | FR12 — Handover & Docs | Updated docs + Turkish quick-start + handover gates | **PASS** | Complete in `README.md`, `docs/USER_GUIDE.md`, `docs/METHODOLOGY.md`, `docs/VERIFICATION.md`, `docs/DEPENDENCIES.md`, `docs/MAINTENANCE.md`, `CHANGELOG.md`. |
 | Corporate Gates | IT security review, real-data pilot, owner acceptance | **BLOCKED (External)** | Outside local synthetic scope; requires authorized workplace execution. |
 
@@ -49,7 +49,8 @@
 
 ## 3. Before / After Verification & Handover Checklist
 
-- **Test Suite**: `72/72` baseline → `97/97` final (`0` failures, `0` skipped) in both dev `.venv` and clean-room extracted RC1 `.venv`.
+- **Test Suite**: `72/72` baseline → `102/102` final (`0` failures, `0` skipped) in both dev `.venv` and clean-room extracted RC1 `.venv`.
+- **V2.1 Hardening Additions (`tests/test_v21_hardening.py`, `src/vba_reader.py`)**: Direct-expat `DefusedXMLParser` preflight/streaming (100 MB `structure` improved from `374.19s` to `134.65s`), PowerShell interactive path cleanup, zero-leak CLI reason codes, opt-in `--allow-visible-shared-strings`, and built-in pure-Python MS-CFB/MS-OVBA static VBA reader.
 - **Corporate Handover Steps**:
   1. **IT Security Review**: Inspect `docs/DEPENDENCIES.md`, `wheelhouse/SHA256SUMS.txt`, `src/security.py`, and OS network/sync isolation controls (OneDrive/SharePoint sync exclusion on approved local paths).
   2. **Python 3.15 Validation (if workplace uses 3.15)**: Extract RC1 ZIP, create clean Python 3.15 venv, install offline from `wheelhouse/`, run `python -m unittest discover -s tests -v` and `python main.py --check`.

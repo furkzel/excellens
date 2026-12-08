@@ -22,9 +22,10 @@ except ImportError:
 
 
 class AuditError(Exception):
-    def __init__(self, code, status=4):
+    def __init__(self, code, status=4, details=()):
         self.code = code
         self.status = status
+        self.details = tuple(details)
         super().__init__(code)
 
 
@@ -182,6 +183,10 @@ class BoundedReader:
         return block
 
 
+def _to_raw(name):
+    return name[1:] if name.startswith("{") else name
+
+
 class XmlRecords:
     """Build subtrees only for selected records and cap text inside callbacks."""
     def __init__(self, package, roots, retain, track, conditional=None, track_conditional=None):
@@ -195,12 +200,23 @@ class XmlRecords:
         self.retain_depths = {len(path)+1 for path in retain}
         self.track_depths = {len(path)+1 for path in track}
         self.depths = self.retain_depths | self.track_depths
+        self.max_interesting_depth = max(self.depths, default=0)
         self.stack = []
         self.names = []
         self.pending = []
         self.record = self.nodes = self.chars = self.progress = 0
         self.root_seen = False
         self.distinct_names = set()
+        self._fix = {}
+        self._raw_roots = {_to_raw(t) for t in roots}
+        self._raw_retain = {tuple(_to_raw(s) for s in p) for p in retain}
+        self._raw_track = {tuple(_to_raw(s) for s in p) for p in track}
+        self._raw_cond = {tuple(_to_raw(s) for s in p): fn for p, fn in self.conditional.items()}
+        self._raw_track_cond = {tuple(_to_raw(s) for s in p): fn for p, fn in self.track_conditional.items()}
+        self._clark_by_raw_path = {tuple(_to_raw(s) for s in p): p for p in (*retain, *track)}
+        self._depth = 0
+        self._char_stack = []
+        self._tracked_at = {}
 
     def note_name(self, name):
         if name in self.distinct_names:
@@ -211,10 +227,155 @@ class XmlRecords:
 
     def start_ns(self, prefix, uri):
         self.note_name(prefix or "")
-        self.note_name(uri)
+        self.note_name(uri or "")
 
     def end_ns(self, prefix):
         pass
+
+    def start_expat_preflight(self, tag, attr_list):
+        self.progress += 1
+        self.package.nodes += 1
+        depth = self._depth + 1
+        self._depth = depth
+        if depth > self.limits.xml_depth or self.package.nodes > self.limits.xml_nodes:
+            raise AuditError("xml_limit")
+        fix = self._fix
+        clark_tag = fix.get(tag)
+        if clark_tag is None:
+            clark_tag = "{" + tag if "}" in tag else tag
+            self.note_name(clark_tag)
+            fix[tag] = clark_tag
+        if not self.root_seen:
+            self.root_seen = True
+            if tag not in self._raw_roots:
+                raise AuditError("xml_root", 2)
+        if attr_list:
+            size = 0
+            for i in range(0, len(attr_list), 2):
+                k = attr_list[i]
+                ck = fix.get(k)
+                if ck is None:
+                    ck = "{" + k if "}" in k else k
+                    self.note_name(ck)
+                    fix[k] = ck
+                size += len(ck) + len(attr_list[i + 1])
+            if size > self.limits.record_chars:
+                raise AuditError("xml_record_limit")
+        self._char_stack.append(0)
+        if depth <= self.max_interesting_depth:
+            self.names.append(tag)
+            if depth in self.track_depths:
+                path = tuple(self.names[1:])
+                if path in self._raw_track:
+                    clark_attrs = ({fix[attr_list[i]]: attr_list[i + 1] for i in range(0, len(attr_list), 2)}
+                                   if attr_list else {})
+                    filter_track = self._raw_track_cond.get(path)
+                    if filter_track is None or filter_track(clark_attrs):
+                        self._tracked_at[depth] = (self._clark_by_raw_path[path], Element(clark_tag, clark_attrs))
+
+    def data_expat_preflight(self, text):
+        self.progress += 1
+        if self._char_stack:
+            total = self._char_stack[-1] + len(text)
+            if total > self.limits.record_chars:
+                raise AuditError("xml_record_limit")
+            self._char_stack[-1] = total
+
+    def end_expat_preflight(self, tag):
+        self.progress += 1
+        depth = self._depth
+        self._depth = depth - 1
+        self._char_stack.pop()
+        if depth <= self.max_interesting_depth:
+            if depth in self._tracked_at:
+                self.pending.append(self._tracked_at.pop(depth))
+            self.names.pop()
+
+    def start_expat(self, tag, attr_list):
+        self.progress += 1
+        self.package.nodes += 1
+        depth = len(self.stack) + 1
+        if depth > self.limits.xml_depth or self.package.nodes > self.limits.xml_nodes:
+            raise AuditError("xml_limit")
+        fix = self._fix
+        clark_tag = fix.get(tag)
+        if clark_tag is None:
+            clark_tag = "{" + tag if "}" in tag else tag
+            self.note_name(clark_tag)
+            fix[tag] = clark_tag
+        if not self.root_seen:
+            self.root_seen = True
+            if tag not in self._raw_roots:
+                raise AuditError("xml_root", 2)
+        self.names.append(tag)
+        size = 0
+        if attr_list:
+            for i in range(0, len(attr_list), 2):
+                k = attr_list[i]
+                ck = fix.get(k)
+                if ck is None:
+                    ck = "{" + k if "}" in k else k
+                    self.note_name(ck)
+                    fix[k] = ck
+                size += len(ck) + len(attr_list[i + 1])
+            if size > self.limits.record_chars:
+                raise AuditError("xml_record_limit")
+        path = None
+        clark_attrs = None
+        if not self.record:
+            if depth in self.depths:
+                path = tuple(self.names[1:])
+                if path in self._raw_retain:
+                    allowed = self._raw_cond.get(path)
+                    if allowed is None:
+                        self.record = depth
+                        self.nodes = self.chars = 0
+                    else:
+                        clark_attrs = ({fix[attr_list[i]]: attr_list[i + 1] for i in range(0, len(attr_list), 2)}
+                                       if attr_list else {})
+                        if allowed(clark_attrs):
+                            self.record = depth
+                            self.nodes = self.chars = 0
+        elif depth in self.track_depths:
+            path = tuple(self.names[1:])
+        element = None
+        if self.record:
+            if clark_attrs is None:
+                clark_attrs = ({fix[attr_list[i]]: attr_list[i + 1] for i in range(0, len(attr_list), 2)}
+                               if attr_list else {})
+            element = Element(clark_tag, clark_attrs)
+        elif path in self._raw_track:
+            if clark_attrs is None:
+                clark_attrs = ({fix[attr_list[i]]: attr_list[i + 1] for i in range(0, len(attr_list), 2)}
+                               if attr_list else {})
+            filter_track = self._raw_track_cond.get(path)
+            if filter_track is None or filter_track(clark_attrs):
+                element = Element(clark_tag, clark_attrs)
+        if self.record:
+            self.nodes += 1
+            self.chars += size
+            if self.nodes > self.limits.record_nodes or self.chars > self.limits.record_chars:
+                raise AuditError("xml_record_limit")
+            if depth > self.record:
+                self.stack[-1][0].append(element)
+        self.stack.append([element, [], 0, path])
+
+    def end_expat(self, tag):
+        self.progress += 1
+        depth = len(self.stack)
+        element, text, _, path = self.stack.pop()
+        if element is not None and text:
+            element.text = "".join(text)
+        if element is not None:
+            if depth == self.record:
+                clark_path = self._clark_by_raw_path.get(path)
+                if clark_path is not None:
+                    self.pending.append((clark_path, element))
+            elif path in self._raw_track:
+                self.pending.append((self._clark_by_raw_path[path], element))
+        self.names.pop()
+        if depth == self.record:
+            self.record = 0
 
     def start(self, tag, attributes):
         self.progress += 1
@@ -409,6 +570,18 @@ class Package:
         target = XmlRecords(self, root_tags, retain, track, conditional, track_conditional)
         parser = DefusedXMLParser(target=target, forbid_dtd=True,
                                   forbid_entities=True, forbid_external=True)
+        expat = getattr(parser, "parser", None)
+        if expat is not None:
+            if not retain:
+                expat.StartElementHandler = target.start_expat_preflight
+                expat.EndElementHandler = target.end_expat_preflight
+                expat.CharacterDataHandler = target.data_expat_preflight
+            else:
+                expat.StartElementHandler = target.start_expat
+                expat.EndElementHandler = target.end_expat
+                expat.CharacterDataHandler = target.data
+            expat.StartNamespaceDeclHandler = target.start_ns
+            expat.EndNamespaceDeclHandler = None
         stalled = 0
         try:
             with self.open(part) as stream:

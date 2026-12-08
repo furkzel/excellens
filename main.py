@@ -48,6 +48,7 @@ V2_TEXT = {
         "prompt_policy": "Rapor politikası redacted/internal [redacted]",
         "prompt_internal": "İzinli adları yerel rapora yazmayı onaylamak için INTERNAL yazın",
         "prompt_export": "İzinli ham veriyi yerel dizine yazmayı onaylamak için EXPORT yazın",
+        "allow_visible_shared_strings": "Gizli/korumalı alanlar varken yalnızca görünür korumasız hücrelerin referans verdiği ortak metinleri kapsamla",
     },
     "en": {
         "resource_profile": "Resource budget profile", "report_policy": "Report name-disclosure policy",
@@ -79,6 +80,7 @@ V2_TEXT = {
         "prompt_policy": "Report policy redacted/internal [redacted]",
         "prompt_internal": "Type INTERNAL to authorize local source names",
         "prompt_export": "Type EXPORT to authorize writing raw canonical data locally",
+        "allow_visible_shared_strings": "Scope sharedStrings to indices referenced only by visible unprotected cells when hidden/protected areas exist",
     },
 }
 
@@ -189,6 +191,18 @@ class PrivateParser(argparse.ArgumentParser):
         self.exit(2, self.messages["arguments"] + "\n")
 
 
+def clean_interactive_path(raw):
+    """Strip PowerShell drag-and-drop '&' prefix and surrounding quotes safely."""
+    text = raw.strip()
+    if text.startswith("&") and len(text) > 1 and text[1].isspace():
+        text = text[1:].strip()
+    if len(text) >= 2 and text[0] == "'" and text[-1] == "'":
+        text = text[1:-1].replace("''", "'")
+    elif len(text) >= 2 and text[0] == '"' and text[-1] == '"':
+        text = text[1:-1]
+    return text.strip()
+
+
 def parser_for(lang):
     msg = TEXT[lang]
     parser = PrivateParser(prog="ExcelLens", description=msg["description"])
@@ -215,6 +229,8 @@ def parser_for(lang):
     parser.add_argument("--plan", type=Path, help=msg["plan"])
     parser.add_argument("--region", action="append", default=[], help=msg["region"])
     parser.add_argument("--terminology", type=Path, help=msg["terminology"])
+    parser.add_argument("--allow-visible-shared-strings", action="store_true",
+                        help=msg["allow_visible_shared_strings"])
     return parser
 
 
@@ -235,7 +251,8 @@ def analyze_path(source, output, mode, requested, lang, limits, allow_temp=False
         label = "Fiziksel hücre konumu" if lang == "tr" else "Physical cell positions"
         print(f"{label} {cells:,}", file=sys.stderr, flush=True)
     policy = Policy(mode, output if allow_temp else None, settings.report_policy if settings else "redacted",
-                    lexicon, resource_name, progress)
+                    lexicon, resource_name, progress,
+                    bool(settings and settings.allow_visible_shared_strings))
     try:
         if not stat.S_ISREG(source.stat().st_mode):
             raise AuditError("source_unavailable", 2)
@@ -296,7 +313,7 @@ def analyze_path(source, output, mode, requested, lang, limits, allow_temp=False
             raise
     print(f'{msg["done"]} {target.name}')
     if result.partial:
-        print(msg["partial_result"], file=sys.stderr)
+        print(f'{msg["partial_result"]} [{", ".join(sorted(result.partial))}]', file=sys.stderr)
         return 3
     return 0
 
@@ -313,9 +330,9 @@ def main(argv=None):
             if input(messages["prompt_check"] + " > ").strip() == "2":
                 argv = ["--check"]
             else:
-                source = input(messages["prompt_input"] + " > ").strip().strip('"')
+                source = clean_interactive_path(input(messages["prompt_input"] + " > "))
                 mode = input("metadata/structure/profile/architecture/export [metadata] > ").strip() or "metadata"
-                output = input(messages["prompt_output"] + " > ").strip().strip('"')
+                output = clean_interactive_path(input(messages["prompt_output"] + " > "))
                 fmt = input(messages["prompt_format"] + " [html] > ").strip() or "html"
                 if not source or not output:
                     raise AuditError("arguments", 2)
@@ -348,7 +365,8 @@ def main(argv=None):
             raise AuditError("export_permission", 2)
         if (args.mode != "export" and (args.allow_data_export or args.allow_formula_data
                                         or args.plan or args.region or args.analytical_sql)
-                or args.emit_plan and args.mode != "architecture"):
+                or args.emit_plan and args.mode != "architecture"
+                or args.allow_visible_shared_strings and args.mode not in ("profile", "architecture", "export")):
             raise AuditError("arguments", 2)
         if len(set(args.region)) != len(args.region) or any(not REGION_ID.fullmatch(key) for key in args.region):
             raise AuditError("invalid_plan_mapping", 2)
@@ -366,7 +384,11 @@ def main(argv=None):
         print(messages["interrupted"], file=sys.stderr)
         return 130
     except AuditError as exc:
-        print(messages.get(exc.code, messages["arguments"] + f" ({exc.code})"), file=sys.stderr)
+        base_msg = messages.get(exc.code, messages["arguments"] + f" ({exc.code})")
+        if exc.details:
+            print(f"{base_msg} [{', '.join(exc.details)}]", file=sys.stderr)
+        else:
+            print(base_msg, file=sys.stderr)
         return exc.status
     except (BadZipFile, CompressionError, struct.error):
         print(messages["bad_zip"], file=sys.stderr)

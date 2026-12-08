@@ -50,6 +50,7 @@ MAX_ROW = 1_048_576
 MAX_COL = 16_384
 BOOK_FLAGS = {"lockStructure", "lockWindows", "lockRevision"}
 SHEET_FLAGS = {"sheet", "objects", "scenarios"}
+_UNSET = object()
 
 
 def q(ns, key):
@@ -146,12 +147,14 @@ class Table:
 
 class Strings:
     """Memory cap with optional SQLite spill in the approved profile directory."""
-    def __init__(self, limits, scratch, stack, result):
+    def __init__(self, limits, scratch, stack, result, scoped=False):
         self.limits = limits
         self.scratch = scratch
         self.stack = stack
         self.result = result
+        self.scoped = scoped
         self.memory = []
+        self.sparse = {} if scoped else None
         self.size = self.count = 0
         self.db = None
         self.pending = []
@@ -160,27 +163,37 @@ class Strings:
         self.available = True
         self.disk = 0
 
+    def _spill_to_sqlite(self):
+        if self.scratch is None:
+            self.memory.clear()
+            if self.sparse is not None:
+                self.sparse.clear()
+            self.available = False
+            self.result.partial.add("shared_string_budget")
+            return False
+        if disk_usage(self.scratch).free < min(16 * 1024**2, self.limits.disk_bytes):
+            raise AuditError("temp_storage", 5)
+        dirname = self.stack.enter_context(TemporaryDirectory(dir=self.scratch, prefix=".strings-"))
+        self.db = sqlite3.connect(Path(dirname) / "index.sqlite")
+        self.stack.callback(self.db.close)
+        self.db.execute("PRAGMA journal_mode=MEMORY")
+        self.db.execute("PRAGMA temp_store=MEMORY")
+        self.db.execute("PRAGMA cache_size=-2048")
+        page = self.db.execute("PRAGMA page_size").fetchone()[0]
+        self.db.execute(f"PRAGMA max_page_count={max(2, self.limits.disk_bytes // page)}")
+        self.db.execute("CREATE TABLE strings (idx INTEGER PRIMARY KEY, value TEXT)")
+        initial = self.sparse.items() if self.scoped else enumerate(self.memory)
+        self.db.executemany("INSERT INTO strings VALUES (?, ?)", initial)
+        self.memory.clear()
+        if self.sparse is not None:
+            self.sparse.clear()
+        return True
+
     def add(self, value):
         self.size += 80 + 4 * len(value)
         if self.db is None and self.size > self.limits.strings_bytes:
-            if self.scratch is None:
-                self.memory.clear()
-                self.available = False
-                self.result.partial.add("shared_string_budget")
+            if not self._spill_to_sqlite():
                 return
-            if disk_usage(self.scratch).free < min(16 * 1024**2, self.limits.disk_bytes):
-                raise AuditError("temp_storage", 5)
-            dirname = self.stack.enter_context(TemporaryDirectory(dir=self.scratch, prefix=".strings-"))
-            self.db = sqlite3.connect(Path(dirname) / "index.sqlite")
-            self.stack.callback(self.db.close)
-            self.db.execute("PRAGMA journal_mode=MEMORY")
-            self.db.execute("PRAGMA temp_store=MEMORY")
-            self.db.execute("PRAGMA cache_size=-2048")
-            page = self.db.execute("PRAGMA page_size").fetchone()[0]
-            self.db.execute(f"PRAGMA max_page_count={max(2, self.limits.disk_bytes // page)}")
-            self.db.execute("CREATE TABLE strings (idx INTEGER PRIMARY KEY, value TEXT)")
-            self.db.executemany("INSERT INTO strings VALUES (?, ?)", enumerate(self.memory))
-            self.memory.clear()
         if self.db is None:
             self.memory.append(value)
         else:
@@ -189,6 +202,21 @@ class Strings:
             if len(self.pending) >= 512 or self.pending_chars >= 262144:
                 self.flush()
         self.count += 1
+
+    def add_at(self, idx, value):
+        self.size += 80 + 4 * len(value)
+        if self.db is None and self.size > self.limits.strings_bytes:
+            if not self._spill_to_sqlite():
+                return
+        if self.db is None:
+            self.sparse[idx] = value
+        else:
+            self.pending.append((idx, value))
+            self.pending_chars += len(value)
+            if len(self.pending) >= 512 or self.pending_chars >= 262144:
+                self.flush()
+        if idx >= self.count:
+            self.count = idx + 1
 
     def finish(self):
         if self.db is not None:
@@ -206,11 +234,14 @@ class Strings:
         if not self.available or key is None or not 0 <= key < self.count:
             return None
         if self.db is None:
-            return self.memory[key]
+            return self.sparse.get(key) if self.scoped else self.memory[key]
         if key in self.cache:
             self.cache.move_to_end(key)
             return self.cache[key]
-        value = self.db.execute("SELECT value FROM strings WHERE idx=?", (key,)).fetchone()[0]
+        row = self.db.execute("SELECT value FROM strings WHERE idx=?", (key,)).fetchone()
+        if row is None:
+            return None
+        value = row[0]
         if len(value) <= 2048:
             self.cache[key] = value
             if len(self.cache) > 256:
@@ -309,6 +340,7 @@ class WorkbookReader:
         self.formats = []
         self.table_cache = {}
         self.strings = Strings(package.limits, policy.scratch, stack, result)
+        self.strings_scoped_count = None
         self.scanned_rows = self.scanned_cells = 0
         self.read_limit = False
         self.connection_targets = {}
@@ -528,24 +560,101 @@ class WorkbookReader:
                 self.formats.append((fmt_id, custom.get(fmt_id)))
         self.counts["cell_styles"] = len(self.styles)
 
+    def _collect_visible_string_indices(self):
+        """Scan only visible, unprotected sheets/rows/columns to whitelist shared string indices."""
+        allowed = set()
+        seen_cells = 0
+        tags_by_ns = {}
+        for sheet in self.sheets:
+            if not self.accessible(sheet):
+                continue
+            hidden_cols = {c for lo, hi in sheet.hidden_columns for c in range(lo, hi + 1)}
+            last = 0
+            for path, e in self.spreadsheet(
+                sheet.part, "worksheet", retain=("sheetData/row",),
+                conditional={"sheetData/row": lambda attrs: not hidden(attrs)},
+            ):
+                row = integer(e.get("r"), 1, MAX_ROW) if "r" in e.attrib else last + 1
+                if row is None or not last < row <= MAX_ROW:
+                    raise AuditError("row_order", 2)
+                last = row
+                if hidden(e.attrib):
+                    continue
+                ns = path[-1][1:].split("}", 1)[0]
+                tags = tags_by_ns.get(ns)
+                if tags is None:
+                    tags = (q(ns, "c"), q(ns, "v"))
+                    tags_by_ns[ns] = tags
+                c_tag, v_tag = tags
+                previous = 0
+                for child in e:
+                    if child.tag != c_tag:
+                        continue
+                    if seen_cells >= self.package.limits.cells:
+                        return None
+                    location = coord(child.get("r")) if "r" in child.attrib else (row, previous + 1)
+                    if not location or location[0] != row or not previous < location[1] <= MAX_COL:
+                        raise AuditError("cell_order", 2)
+                    previous = location[1]
+                    seen_cells += 1
+                    if previous not in hidden_cols and child.get("t") == "s":
+                        v = child.find(v_tag)
+                        if v is not None and v.text is not None:
+                            idx = integer(v.text)
+                            if idx is not None:
+                                allowed.add(idx)
+        return allowed
+
     def load_strings(self):
         parts = self.linked("sharedStrings", "shared_strings")
         if not parts:
             return
         if len(parts) != 1:
             raise AuditError("relationship_id")
-        if any(s.protected or s.visibility != "visible" or s.kind not in ("worksheet", "chartsheet")
-               or s.hidden_rows or s.hidden_columns
-               for s in self.sheets):
+        restricted_pool = any(
+            s.protected or s.visibility != "visible" or s.kind not in ("worksheet", "chartsheet")
+            or s.hidden_rows or s.hidden_columns
+            for s in self.sheets
+        )
+        if restricted_pool and not self.policy.allow_visible_shared_strings:
             self.strings.available = False
             self.result.partial.add("shared_strings_restricted")
             return
         try:
-            for path, e in self.spreadsheet(parts[0], "sst", retain=("si",)):
-                self.strings.add(rich_text(e, path[-1][1:].split("}", 1)[0]))
-                if not self.strings.available:
-                    break
-            self.strings.finish()
+            if restricted_pool:
+                allowed = self._collect_visible_string_indices()
+                if allowed is None:
+                    self.strings.available = False
+                    self.result.partial.add("shared_strings_restricted")
+                    return
+                self.strings = Strings(self.package.limits, self.policy.scratch, self.stack, self.result, scoped=True)
+                si_counter = -1
+                accepted = []
+
+                def allow_si(_attrs):
+                    nonlocal si_counter
+                    si_counter += 1
+                    if si_counter in allowed:
+                        accepted.append(si_counter)
+                        return True
+                    return False
+
+                pos = 0
+                for path, e in self.spreadsheet(parts[0], "sst", retain=("si",), conditional={"si": allow_si}):
+                    idx = accepted[pos]
+                    pos += 1
+                    self.strings.add_at(idx, rich_text(e, path[-1][1:].split("}", 1)[0]))
+                    if not self.strings.available:
+                        break
+                self.strings.finish()
+                self.strings_scoped_count = len(allowed)
+                self.result.partial.add("shared_strings_scoped_visible_only")
+            else:
+                for path, e in self.spreadsheet(parts[0], "sst", retain=("si",)):
+                    self.strings.add(rich_text(e, path[-1][1:].split("}", 1)[0]))
+                    if not self.strings.available:
+                        break
+                self.strings.finish()
         except (OSError, sqlite3.Error):
             raise AuditError("temp_storage", 5) from None
 
@@ -662,24 +771,26 @@ class WorkbookReader:
             elif t == is_tag and inline is None:
                 inline = sub
         raw = v.text if v is not None else None
+        source_type = element.get("t", "n")
         meta = (f.text or "", f.get("t", "normal"), f.get("si"), f.get("ref"),
-                v is not None and (raw is not None or element.get("t") == "str")) if f is not None else (
+                v is not None and (raw is not None or source_type == "str")) if f is not None else (
                     None, None, None, None, False)
         if not self.policy.values:
             return Cell(row, col, "unread", None, None, *meta)
-        kind, value = self.value(ns, element, raw, v is not None, inline)
-        source_type = element.get("t", "n")
+        raw_s = element.get("s")
+        style = 0 if raw_s is None or raw_s == "0" else integer(raw_s)
+        kind, value = self.value(ns, element, raw, v is not None, inline, source_type, style)
         if not self.policy.architecture:
             return Cell(row, col, kind, value, raw if source_type == "n" else None, *meta)
-        style = integer(element.get("s", "0"))
         fmt_id, code = (self.formats[style] if style is not None and style < len(self.formats) else
                         (0, None) if style == 0 and not self.formats else (None, None))
         return Cell(row, col, kind, value, raw if source_type == "n" else None, *meta,
                     source_type, (raw or "") if v is not None else None, style, fmt_id, code,
                     tuple(sorted(f.attrib.items())) if f is not None else ())
 
-    def value(self, ns, element, raw, value_present, inline=None):
-        source = element.get("t", "n")
+    def value(self, ns, element, raw, value_present, inline=None, source=None, style=_UNSET):
+        if source is None:
+            source = element.get("t", "n")
         if source == "inlineStr":
             if inline is None:
                 inline = element.find(q(ns, "is"))
@@ -708,7 +819,9 @@ class WorkbookReader:
             return "unsupported", None
         if not value.is_finite() or abs(value.adjusted()) > 308:
             return "unsupported", None
-        style = integer(element.get("s", "0"))
+        if style is _UNSET:
+            raw_s = element.get("s")
+            style = 0 if raw_s is None or raw_s == "0" else integer(raw_s)
         if style == 0 and not self.styles:
             kind = "number"
         else:

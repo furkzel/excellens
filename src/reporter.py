@@ -157,6 +157,9 @@ TR.update({
     "heuristic_not_probability": "Sezgisel skor (olasılık değildir)",
     "different_type_grain_or_context": "Farklı tip, tane (grain) veya bağlam",
     "no_cross_currency_equivalence": "Para birimleri arası denklik varsayılmaz",
+    "shared_strings_scoped": "Görünür hücrelere kısıtlı ortak metin sayısı",
+    "shared_strings_scoped_visible_only": "Ortak metin havuzu yalnızca görünür korumasız hücrelerle sınırlandı",
+    "visible_cells_only": "Yalnızca görünür korumasız hücreler",
 })
 
 METHODS = {

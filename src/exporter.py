@@ -174,14 +174,14 @@ def region_records(reader, selected, enabled):
         if not regions:
             continue
         if not reader.accessible(sheet):
-            raise AuditError("incomplete_export")
+            raise AuditError("incomplete_export", details=(f"{sheet.alias}:sheet_inaccessible",))
         positions = {region.alias: region.first for region in regions}
         for row in reader.rows(sheet):
             if reader.read_limit:
-                raise AuditError("incomplete_export")
+                raise AuditError("incomplete_export", details=("cell_budget",))
             for region in regions:
                 if row.restricted and region.header <= row.number <= region.last:
-                    raise AuditError("incomplete_export")
+                    raise AuditError("incomplete_export", details=(f"{region.alias}:hidden_row_in_region",))
                 expected = positions[region.alias]
                 while expected < row.number and expected <= region.last:
                     yield region.alias, expected, 0, "[]"
@@ -193,7 +193,7 @@ def region_records(reader, selected, enabled):
                     expected += 1
                 positions[region.alias] = expected
         if reader.read_limit:
-            raise AuditError("incomplete_export")
+            raise AuditError("incomplete_export", details=("cell_budget",))
         for region in regions:
             for expected in range(positions[region.alias], region.last+1):
                 yield region.alias, expected, 0, "[]"
@@ -816,13 +816,40 @@ def build_analytical_projection(stage, database, selected, sheets, date1904, ope
     return {"status": "verified", "tables": verified_tables, "models": model_analytical}
 
 
+_EXPORT_BLOCKING_PARTIALS = {
+    "cell_budget", "shared_strings_restricted", "hidden_cells_skipped",
+    "workbook_restricted", "xml_dependency", "unknown_cell_types",
+    "hidden_scope", "worksheet_unavailable", "table_unavailable",
+    "region_budget", "architecture_region_budget",
+}
+
+
+def _incomplete_export_reasons(result, selected, chosen):
+    reasons = set(result.export_blocks)
+    reasons.update(result.partial & _EXPORT_BLOCKING_PARTIALS)
+    found = {r.alias for r in selected}
+    for alias in chosen or ():
+        if alias not in found:
+            reasons.add(f"unknown_region:{alias}")
+    if not selected:
+        reasons.add("no_resolved_regions")
+    for region in selected:
+        if not region.rows:
+            reasons.add(f"{region.alias}:empty_region")
+        for flag in region.flags:
+            reasons.add(f"{region.alias}:{flag}")
+        if not region.resolved and not region.flags:
+            reasons.add(f"{region.alias}:unresolved_region")
+    return tuple(sorted(reasons))
+
+
 def extract(stage, stream, policy, limits, result, source_hash, chosen, plan, formula_data, analytical_sql=False):
     selected = [r for r in result.regions if (r.alias in chosen if chosen else r.resolved and r.rows)]
     if (not selected or chosen and {r.alias for r in selected} != set(chosen)
             or result.export_blocks or "cell_budget" in result.partial):
-        raise AuditError("incomplete_export")
+        raise AuditError("incomplete_export", details=_incomplete_export_reasons(result, selected, chosen))
     if any(not region.resolved or not region.rows or "uninterpreted_value" in region.flags for region in selected):
-        raise AuditError("incomplete_export")
+        raise AuditError("incomplete_export", details=_incomplete_export_reasons(result, selected, chosen))
     if any(region.formula_count for region in selected) and not formula_data:
         raise AuditError("formula_export_permission", 2)
     if sum(region.rows for region in selected) > limits.export_rows:

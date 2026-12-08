@@ -132,7 +132,7 @@ class ExtractionTests(TestCase):
             write_sample(source, extras=True)
             with patch.dict(sys.modules, {"olefile": None, "sqlglot": None}):
                 result = self.exercise(source, "structure")
-            self.assertIn("vba_dependency", result.partial)
+            self.assertIn("vba_unavailable", result.partial)
             self.assertIn("sql_dependency", result.partial)
             self.assertTrue(any(m.label == "sql_summary" and m.state == "detected_not_parsed"
                                 for m in result.rows["Connections"]))
