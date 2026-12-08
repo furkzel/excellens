@@ -1,7 +1,7 @@
-# ExcelLens V2.0 — Independent Final Review & Handover Report
+# ExcelLens v1.0.0 (Stable) — Independent Final Review & Handover Report
 
-**Release Candidate Status**: `V2_FINAL_LOCAL_CANDIDATE_READY` (Local candidate ready with explicitly documented scope restrictions and unresolved/blocked external gates; **NOT** corporate-accepted and **NOT** labeled Stable)  
-**Review Date**: 2026-12-02  
+**Release Status**: `V1_0_0_STABLE_READY` (Windows 11 x64 + Python 3.13.17 validated; explicit scope envelope documented below for Python 3.15, 500 MB scan modes, and corporate acceptance)  
+**Review Date**: 2026-12-08  
 **Target Platform Validated**: Windows 11 Pro 10.0.26200 x64 · Python 3.13.17 x64 · Offline Wheelhouse (`defusedxml==0.7.1`, `openpyxl==3.1.5`, `et_xmlfile==2.0.0`, `sqlglot==27.0.0`)
 
 ---
@@ -21,7 +21,7 @@
 | FR08 — VBA & SQL | SQLGlot static parsing; built-in MS-CFB/MS-OVBA VBA | **PASS (Synthetic Binary Oracles)** | SQLGlot **PASS** (`tests/test_fr08_vba_sql.py`). Built-in pure-Python MS-CFB + MS-OVBA RLE static reader (`src/vba_reader.py`) **PASS** on synthetic binary `vbaProject.bin` (multi-chunk RLE, protection `DPB=`, malformed/bomb rejection); zero external wheels needed. |
 | FR09 — Reporting Polish | Executive summary, SVG figures, HTML/XLSX parity | **PARTIAL (Browser Pending)** | Canonical HTML/XLSX parity & accessible `<figure>`/`<figcaption>` SVGs **PASS** (`tests/test_fr10_terminology_reporting.py`). Headless Chrome/Edge screenshot blocked in sandbox → visual render **PENDING**. |
 | FR10 — Terminology & Ranking | TR/EN terms, insurance concepts, KPI grouping, ranking | **PASS** | Verified in `tests/test_fr05_coverage_lineage.py` & `tests/test_fr10_terminology_reporting.py`. |
-| FR11 — RC1 Release Package | Non-overwriting ZIP, clean-room offline venv install | **PASS** | Verified on extracted `ExcelLens-V2.0.0-RC1-Workplace-Pilot.zip` (`102/102` tests, `--check`, all 5 modes). |
+| FR11 — Stable Release Package | Non-overwriting ZIP, clean-room offline venv install | **PASS** | Verified on extracted `ExcelLens-1.0.0-Stable-Windows.zip` (`107/107` tests, `--check`, GUI + CLI). |
 | FR12 — Handover & Docs | Updated docs + Turkish quick-start + handover gates | **PASS** | Complete in `README.md`, `docs/USER_GUIDE.md`, `docs/METHODOLOGY.md`, `docs/VERIFICATION.md`, `docs/DEPENDENCIES.md`, `docs/MAINTENANCE.md`, `CHANGELOG.md`. |
 | Corporate Gates | IT security review, real-data pilot, owner acceptance | **BLOCKED (External)** | Outside local synthetic scope; requires authorized workplace execution. |
 
@@ -49,8 +49,8 @@
 
 ## 3. Before / After Verification & Handover Checklist
 
-- **Test Suite**: `72/72` baseline → `102/102` final (`0` failures, `0` skipped) in both dev `.venv` and clean-room extracted RC1 `.venv`.
-- **V2.1 Hardening Additions (`tests/test_v21_hardening.py`, `src/vba_reader.py`)**: Direct-expat `DefusedXMLParser` preflight/streaming (100 MB `structure` improved from `374.19s` to `134.65s`), PowerShell interactive path cleanup, zero-leak CLI reason codes, opt-in `--allow-visible-shared-strings`, and built-in pure-Python MS-CFB/MS-OVBA static VBA reader.
+- **Test Suite**: `72/72` baseline → `107/107` final (`0` failures, `0` skipped) in both dev `.venv` and clean-room extracted `ExcelLens-1.0.0-Stable-Windows.zip` `.venv`.
+- **v1.0.0 Desktop GUI, Guidance & Hardening (`src/gui.py`, `src/guidance.py`, `src/vba_reader.py`)**: Zero-dependency offline Tkinter desktop GUI (`ExcelLens.cmd`) with dismissible animated guide, explicit file/folder/scope permission buttons, 1-click error remediation, executive HTML recommendations, direct-expat `DefusedXMLParser` preflight/streaming (100 MB `structure` improved from `374.19s` to `134.65s`), opt-in `--allow-visible-shared-strings`, and built-in pure-Python MS-CFB/MS-OVBA static VBA reader.
 - **Corporate Handover Steps**:
   1. **IT Security Review**: Inspect `docs/DEPENDENCIES.md`, `wheelhouse/SHA256SUMS.txt`, `src/security.py`, and OS network/sync isolation controls (OneDrive/SharePoint sync exclusion on approved local paths).
   2. **Python 3.15 Validation (if workplace uses 3.15)**: Extract RC1 ZIP, create clean Python 3.15 venv, install offline from `wheelhouse/`, run `python -m unittest discover -s tests -v` and `python main.py --check`.

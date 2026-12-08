@@ -2,6 +2,10 @@
 setlocal
 set "PYTHONUTF8=1"
 set "PYTHONDONTWRITEBYTECODE=1"
+if "%~1"=="" (
+    call "%~dp0ExcelLens.cmd"
+    exit /b %errorlevel%
+)
 if exist "%~dp0.venv\Scripts\python.exe" goto venv
 goto python
 :venv

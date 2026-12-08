@@ -2,19 +2,20 @@
 
 | Dosya | Sorumluluk |
 |---|---|
-| main.py, Run.cmd | Etkileşimli terminal, CLI, çıkış kodları ve kaynak hash kontrolü |
+| main.py, Run.cmd, ExcelLens.cmd | Masaüstü GUI başlatıcı, CLI, çıkış kodları ve kaynak hash kontrolü |
+| src/gui.py, src/guidance.py | Çevrimdışı Tkinter arayüzü, animasyonlu rehber, izin onayları ve öneri/çözüm motoru |
 | check_environment.py | Yerel Python, paket özellikleri, maskeleme ve yazma denemesi |
 | src/security.py | ZIP, yol ve XML sınırları |
 | src/extractor.py | OpenXML bileşenleri, erişim ön koşulları, hücre ve satır okuyucu |
 | src/formulas.py, src/profiling.py | Statik bağımlılıklar, formül ve veri istatistikleri |
-| src/analyzer.py, src/models.py | İzinli iş akışı ve ortak rapor modeli |
+| src/analyzer.py, src/models.py, src/vba_reader.py | İzinli iş akışı, ortak rapor modeli ve dahili MS-CFB/MS-OVBA statik VBA okuyucu |
 | src/reporter.py | HTML ve XLSX, güvenli literal, atomik yayın |
 | src/intelligence.py, src/optimizer.py | Bölge ve semantik keşif, typed ilişkiler ve plan adayları |
 | src/exporter.py | Plan şeması, canonical SQLite, tam mutabakat ve çıktı manifesti |
 | tests/, examples/ | Sentetik kabul senaryoları ve testler |
-| tools/ | Sentetik performans ölçümü ve yeniden üretilebilir pilot ZIP |
+| tools/ | Sentetik performans ölçümü ve yeniden üretilebilir dağıtım ZIP |
 
-RC1 üreticisi **dist/ExcelLens-V2.0.0-RC1-Workplace-Pilot.zip** adını kullanır ve önceki V1/V2 pilot ZIP’lerinin üzerine yazmayı açıkça reddeder. V1/V2 arşivleri özgün dosyalarıyla korunur. Bağımlılık kilidi, wheel adı ve SHA-256 manifestini birlikte güncelleyin. SQLGlot kendi isteğe bağlı gereksinim dosyasından kurulur.
+Paket üreticisi **dist/ExcelLens-1.0.0-Stable-Windows.zip** adını kullanır ve önceki V1/V2 pilot ZIP’lerinin üzerine yazmayı açıkça reddeder. V1/V2 arşivleri özgün dosyalarıyla korunur. Bağımlılık kilidi, wheel adı ve SHA-256 manifestini birlikte güncelleyin. SQLGlot kendi isteğe bağlı gereksinim dosyasından kurulur.
 
 ## Sürüm ve bağımlılık değişiklikleri
 

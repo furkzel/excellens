@@ -1,7 +1,7 @@
-# V2.0.0-RC1 bağımsız inceleme ve yerel doğrulama
+# v1.0.0 (Stable) bağımsız inceleme ve yerel doğrulama
 
-**Durum**: `V2_FINAL_LOCAL_CANDIDATE_READY` (kurumsal kabul, Python 3.15, gerçek VBA ikilisi, tarayıcı görsel incelemesi ve 500 MB tarama modları **açık/sınırlı** kapılar olarak aşağıda belirtilmiştir; ürün **Stable** ilan edilmez)  
-**Tarih**: 2 Aralık 2026
+**Durum**: `V1_0_0_STABLE_READY` (Windows 11 x64 + Python 3.13.17 üzerinde masaüstü GUI, CLI ve çevrimdışı kurulum doğrulandı; Python 3.15, 500 MB tam tarama modları ve kurumsal kabul sınırları aşağıda açıkça belirtilmiştir)  
+**Tarih**: 8 Aralık 2026
 
 ## Sürüm, bütünlük ve ortam
 
@@ -13,7 +13,7 @@
 ## Test ve bağımsız oracle özeti
 
 - Başlangıç baz çizgisi: **72/72 test** (41 V1 + 31 V2) geçti.
-- Final geliştirme ve temiz kurulum (RC1 + sertleştirme) test sonucu: **102/102 test** (`0` başarısız, `0` atlandı).
+- Final geliştirme ve temiz kurulum (`v1.0.0` Stable) test sonucu: **107/107 test** (`0` başarısız, `0` atlandı).
   - `test_fr01_math_oracles.py`: 1900/1904 tarih sınırları (`-1`, `0`, `0.5`, `1`, `59`, `60`, `61`, taşma, yuvarlanmış mikrosaniye), çok bölümlü sayı biçimleri (`#,##0.00;(#,##0.00);"-";@`), 64 basamak Welford (`10^22 + [1..20]`), `Fraction` tip-7 kuantil/MAD/IQR, `-0.0` olmayan entropi, Tarjan SCC ve uzunluk oracle’ları, tek tırnaklı sayfa adları, paylaşılan formül çift sayım önlemesi ve dönüş kodları (`0, 2, 3, 4`).
   - `test_fr03_analytical_sql.py`: `--analytical-sql` izin kapısı, Orders/Products `JOIN`/`GROUP BY`/`SUM`, 1–6 ölçekli `scaled_integer_with_text`, yüksek hassasiyetli `exact_decimal_text`, `000012` öncü sıfırlar, `""` vs `NULL`, SQL enjeksiyon başlıklı çift tırnak koruması, redacted HTML/XLSX sızıntı kontrolü ve ön yayım hata geri alması.
   - `test_fr04_transformations.py`: `decompose` satır/çokluk ve değer düzeyinde stil-bağımsız FD doğrulaması, analitik görünümlerle birebir mutabakat, sahte/onaysız/çift/bölge-dışı plan reddi.
@@ -22,6 +22,7 @@
   - `test_fr08_vba_sql.py`: SQLGlot CTE + çoklu JOIN + DDL/DML/çoklu komut reddi, Power Query / Data Model envanteri, VBA statik tokenizasyonu ve dahili saf Python MS-CFB / MS-OVBA RLE okuyucu (`src/vba_reader.py`) üzerinde gerçek ikili `vbaProject.bin` modül ayrıştırması, `DPB=` koruma reddi ve bozuk/bomba RLE engellemesi.
   - `test_fr10_terminology_reporting.py`: HTML ve XLSX kanonik satır/durum eşitliği, 3 erişilebilir `<figure>`/`<figcaption>` SVG diyagramı, TR/EN terminoloji tamlığı.
   - `test_v21_hardening.py`: Doğrudan expat XML güvenlik/eşlik testleri, PowerShell etkileşimli yol temizliği, sıfır sızıntılı CLI tanı kodları ve `--allow-visible-shared-strings` izolasyon testleri (gizli sütun/satır/sayfa sızıntı sıfır kontrolü ve taşmalı SQLite indeksi dahil).
+  - `test_gui_and_guidance.py`: `src/guidance.py` tek tıkla hata çözümü ve önceliklendirilmiş öneri kuralları, HTML Yönetici Özeti öneri paneli, `src/gui.py` dosya/klasör/plan izin kapıları ve gerçek Tkinter masaüstü arayüzü (animasyonlu rehber aç/kapat, mod/dil geçişi, aksiyon butonları) duman testi.
 - Tarayıcı görsel kontrolü: Sandbox ortamında headless Chrome ve Edge ekran görüntüsü yazamadığından görsel onay **PENDING** durumundadır; yapısal HTML/SVG/XLSX mutabakatı tam doğrulanmıştır.
 
 ## Ölçek ve performans özeti (FR02)

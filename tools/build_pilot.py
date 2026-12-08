@@ -7,18 +7,19 @@ from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
-BASENAME = "ExcelLens-V2.0.0-RC1-Workplace-Pilot.zip"
+BASENAME = "ExcelLens-1.0.0-Stable-Windows.zip"
 V1 = "ExcelLens-V1.0.0-Workplace-Pilot.zip"
 V2 = "ExcelLens-V2.0.0-Workplace-Pilot.zip"
 V1_SHA256 = "ef0d8d9275188109b096c92609923c1a8319df03fbccd2ffcc74ad2e7cf1ab60"
 MANIFEST = "MANIFEST.sha256"
 FILES = (
-    "main.py", "Run.cmd", "check_environment.py", "LICENSE", "pyproject.toml",
+    "main.py", "Run.cmd", "ExcelLens.cmd", "check_environment.py", "LICENSE", "pyproject.toml",
     "requirements.txt", "requirements-optional.txt", "requirements-sql.txt",
     "README.md", "CHANGELOG.md", ".gitignore",
     "src/__init__.py", "src/models.py", "src/security.py", "src/extractor.py",
     "src/formulas.py", "src/profiling.py", "src/analyzer.py", "src/reporter.py",
     "src/intelligence.py", "src/optimizer.py", "src/exporter.py", "src/vba_reader.py",
+    "src/guidance.py", "src/gui.py",
     "examples/generate_samples.py", "tests/test_extraction.py", "tests/test_analysis.py",
     "tests/test_security.py", "tests/test_reporting.py", "tests/test_cli.py",
     "tests/test_architecture.py", "tests/test_export.py",
@@ -26,6 +27,7 @@ FILES = (
     "tests/test_fr04_transformations.py", "tests/test_fr05_coverage_lineage.py",
     "tests/test_fr06_security_privacy.py", "tests/test_fr08_vba_sql.py",
     "tests/test_fr10_terminology_reporting.py", "tests/test_v21_hardening.py",
+    "tests/test_gui_and_guidance.py",
     "docs/USER_GUIDE.md", "docs/METHODOLOGY.md", "docs/MAINTENANCE.md", "docs/VERIFICATION.md",
     "docs/DEPENDENCIES.md", "docs/PERFORMANCE.json",
     "docs/FINAL_REVIEW_REPORT.md", "docs/FINAL_REVIEW_EVIDENCE.json",

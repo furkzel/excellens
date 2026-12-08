@@ -1,5 +1,11 @@
 # Değişiklikler
 
+## 1.0.0 (Stable — Masaüstü Arayüz, Rehber Motoru ve Nihai Sürüm)
+
+- **Modern Çevrimdışı Masaüstü Arayüz (`src/gui.py`, `ExcelLens.cmd`, `Run.cmd`)**: Terminal bağımlılığını ortadan kaldıran yüksek DPI uyumlu yerel arayüz eklendi. Kapatılıp açılabilen animasyonlu 4 adımlı rehber, açık dosya salt-okunur ve hedef klasör yazma izin onay butonları, moda göre dinamikleşen izin paneli, bölge seçici, model planı onaylayıcı ve canlı ilerleme çubuğu sunar.
+- **Akıllı Hata Çözümleme ve Önceliklendirilmiş Öneriler (`src/guidance.py`, `src/reporter.py`)**: `incomplete_export`, `shared_strings_restricted`, `formula_export_permission`, `local_required` ve `plan_approval` dahil tüm engeller için değer sızdırmayan Türkçe/İngilizce açıklamalar ve arayüzde tek tıkla uygulanabilen çözüm butonları eklendi; HTML Yönetici Özeti paneline *Önerilen Eylemler ve Yol Haritası* eklendi.
+- **Nihai Paket ve Sürüm Hizalama**: Dağıtım paketi `ExcelLens-1.0.0-Stable-Windows.zip` olarak güncellendi; `docs/index.html` kapsamlı dokümantasyonla yenilendi.
+
 ## 2.0.0-RC1 (Sertleştirme Güncellemesi)
 
 - **XML Akış İyileştirmesi (`src/security.py`, `src/extractor.py`)**: `DefusedXMLParser` güvenlik geri çağrıları (DTD/entity/harici referans engeli) korunarak doğrudan expat ön denetim ve kayıt akışı eklendi; `cell()` içinde stil/tip çözümlemesi tek geçişe indirildi.

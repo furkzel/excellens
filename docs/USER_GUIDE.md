@@ -2,11 +2,11 @@
 
 ## Hızlı Kurulum Betiği (PowerShell — IT Onaylı Çevrimdışı Kurulum)
 
-Kurumunuzun onayladığı yerel çalışma klasörüne ZIP paketini indirdikten/aktardıktan sonra aşağıdaki standart adımlarla birkaç saniyede kurulum yapıp sentetik deneme çalıştırabilirsiniz:
+Kurumunuzun onayladığı yerel çalışma klasörüne ZIP paketini indirdikten/aktardıktan sonra aşağıdaki standart adımlarla birkaç saniyede kurulum yapıp masaüstü arayüzü veya sentetik denemeyi başlatabilirsiniz:
 
 ~~~powershell
 # 1. ZIP SHA-256 doğrulaması ve onaylı yerel klasöre açma
-$Zip = '.\ExcelLens-V2.0.0-RC1-Workplace-Pilot.zip'
+$Zip = '.\ExcelLens-1.0.0-Stable-Windows.zip'
 (Get-FileHash $Zip -Algorithm SHA256).Hash
 Get-Content "$Zip.sha256"
 Expand-Archive $Zip -DestinationPath .\ExcelLens-App
@@ -18,12 +18,11 @@ $Py = (Resolve-Path '.\.venv\Scripts\python.exe').Path
 $Wh = (Resolve-Path '.\wheelhouse').Path
 & $Py -m pip --disable-pip-version-check install --no-index --only-binary=:all: --require-hashes --find-links "$Wh" -r requirements.txt -r requirements-optional.txt -r requirements-sql.txt
 
-# 3. Çıktı/veri klasörlerini hazırlama, ortam testi (--check) ve ilk sentetik çalıştırma
-New-Item -ItemType Directory -Force -Path .\out | Out-Null
-.\Run.cmd --check --output .\out
-& $Py examples\generate_samples.py --output .\out --name "Sentetik Bütçe.xlsx"
-.\Run.cmd ".\out\Sentetik Bütçe.xlsx" --mode structure --format html --output .\out
+# 3. Masaüstü arayüzü açma (veya CLI ile doğrulama)
+.\ExcelLens.cmd
 ~~~
+
+> **Masaüstü Arayüz Kullanımı:** `ExcelLens.cmd` (veya argümansız `Run.cmd`) konsol açmadan modern arayüzü başlatır. Üstteki kapatılabilir animasyonlu rehber sırasıyla dosya salt-okunur onayını, yerel çıktı klasörü yazma onayını, mod/kapsam izinlerini ve önerilen sonraki adımları yönlendirir. Hata veya kısmi kapsam durumunda sağ paneldeki tek tıkla çözüm butonlarını kullanabilirsiniz. Terminal sihirbazı için `.\Run.cmd --cli` kullanın.
 
 > **Kurum Politikası Notu:** Bu yazılımın telif, lisanslama ve kod imzalama hakları kişisel olarak yazara aittir (`LICENSE`). Şirket bilgisayarlarında yürütülebilir dosya/betik indirme kısıtları varsa paketleri doğrudan kurumsal IT onaylı iç depo, artifact sunucusu veya yetkili iç transfer kanalı üzerinden alın; kurumsal güvenlik/indirme filtrelerini aşmak için dosya uzantısı değiştirme gibi yöntemler kullanmayın.
 

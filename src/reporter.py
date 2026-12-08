@@ -9,6 +9,7 @@ import os
 import re
 
 from . import __version__
+from .guidance import build_recommendations
 from .models import AnalysisResult, Metric, SECTIONS, ARCH_SECTIONS
 from .security import AuditError, local_path
 
@@ -228,6 +229,12 @@ summary{cursor:pointer;font-weight:600;margin:.6rem 0}.kpis{display:grid;grid-te
 .kpis div{background:#e9f1f4;padding:.6rem .8rem;border-left:3px solid #187383;border-radius:4px}
 .kpis b{display:block;font-size:1.2rem;color:#102838}
 .exec-panel{border-left:4px solid #143447}.lim-box{background:#f5f8fa;border:1px solid #d5e2e8;border-radius:6px;padding:.7rem .9rem;margin:.7rem 0}
+.rec-list{list-style:none;padding:0;margin:.6rem 0;display:grid;gap:.55rem}
+.rec-item{background:#f8fbfc;border:1px solid #d5e2e8;border-left:3px solid #187383;border-radius:6px;padding:.55rem .8rem}
+.rec-item[data-prio="high"]{border-left-color:#b43c24;background:#fff8f6}
+.rec-item[data-prio="ready"]{border-left-color:#157347;background:#f3fbf6}
+.rec-item[data-prio="medium"]{border-left-color:#b96b17;background:#fffbf3}
+.rec-badge{display:inline-block;font-size:.75rem;font-weight:700;text-transform:uppercase;padding:.1rem .45rem;border-radius:999px;background:#e0eaee;color:#102838;margin-right:.45rem}
 figure{margin:.8rem 0}figcaption{font-size:.9rem;color:#374f5e;margin-top:.35rem}
 svg{max-width:100%;height:auto;display:block;margin:.4rem 0}
 .notice{background:#ffedcb;color:#502b07;padding:.6rem .9rem;border-left:3px solid #ad5b1b;border-radius:4px}
@@ -437,6 +444,23 @@ def write_exec_summary(output, result, lang, advanced):
                 "A selected-region pass is not full workbook reconstruction."
             )
         output.write(f'<div class="lim-box"><strong>{escape(cov_title)}:</strong> {escape(cov_line)}</div>')
+    recs = build_recommendations(result, lang)
+    if recs:
+        rec_title = "Önerilen Eylemler ve Yol Haritası" if lang == "tr" else "Actionable Recommendations & Roadmap"
+        prio_labels = {
+            "tr": {"high": "Öncelikli", "ready": "Hazır", "medium": "İyileştirme", "info": "Bilgi"},
+            "en": {"high": "Priority", "ready": "Ready", "medium": "Improve", "info": "Info"},
+        }[lang]
+        output.write(f'<h3>{escape(rec_title)}</h3><ul class="rec-list">')
+        for rec in recs:
+            badge = prio_labels.get(rec["priority"], rec["priority"])
+            output.write(
+                f'<li class="rec-item" data-prio="{escape(rec["priority"], quote=True)}">'
+                f'<span class="rec-badge">{escape(badge)}</span>'
+                f'<strong>{escape(rec["category"])} — {escape(rec["title"])}:</strong> '
+                f'{escape(rec["detail"])} <em>{escape(rec["next_step"])}</em></li>'
+            )
+        output.write("</ul>")
     output.write("</section>")
 
 

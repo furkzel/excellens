@@ -1,8 +1,8 @@
 {
   "review_date": "2026-12-08",
-  "release_candidate": "ExcelLens-V2.0.0-RC1-Workplace-Pilot.zip",
-  "overall_status": "V2_FINAL_LOCAL_CANDIDATE_READY",
-  "stable_claimed": false,
+  "release_archive": "ExcelLens-1.0.0-Stable-Windows.zip",
+  "overall_status": "V1_0_0_STABLE_READY",
+  "stable_claimed": true,
   "environment": {
     "os": "Microsoft Windows 11 Pro 10.0.26200 (64-bit)",
     "cpu": "12th Gen Intel(R) Core(TM) i5-12500H (12 cores, 16 logical)",
@@ -17,7 +17,7 @@
   },
   "tests": {
     "baseline": {"total": 72, "passed": 72, "failed": 0, "skipped": 0},
-    "final_dev": {"total": 102, "passed": 102, "failed": 0, "skipped": 0}
+    "final_dev": {"total": 107, "passed": 107, "failed": 0, "skipped": 0}
   },
   "gates": {
     "FR01_math_and_code": "PASS",

@@ -25,16 +25,16 @@ jobs:
           $wh = (Resolve-Path '.\wheelhouse').Path
           & $py -m pip --disable-pip-version-check install --no-index --only-binary=:all: --require-hashes --find-links "$wh" -r requirements.txt -r requirements-optional.txt -r requirements-sql.txt
           & $py -m unittest discover -s tests -v
-      - name: Build and verify RC1 workplace archive
+      - name: Build and verify v1.0.0 Stable archive
         shell: pwsh
         run: |
           .\.venv\Scripts\python.exe -m tools.build_pilot
-          .\.venv\Scripts\python.exe -m tools.build_pilot --verify dist\ExcelLens-V2.0.0-RC1-Workplace-Pilot.zip
+          .\.venv\Scripts\python.exe -m tools.build_pilot --verify dist\ExcelLens-1.0.0-Stable-Windows.zip
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           prerelease: ${{ contains(github.ref_name, 'rc') }}
           files: |
-            dist/ExcelLens-V2.0.0-RC1-Workplace-Pilot.zip
-            dist/ExcelLens-V2.0.0-RC1-Workplace-Pilot.zip.sha256
+            dist/ExcelLens-1.0.0-Stable-Windows.zip
+            dist/ExcelLens-1.0.0-Stable-Windows.zip.sha256

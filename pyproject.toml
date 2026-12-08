@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "excellens"
-version = "2.0.0rc1"
+version = "1.0.0"
 description = "Offline local spreadsheet audit, architecture discovery, and lossless SQLite export utility for .xlsx and .xlsm workbooks."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -35,6 +35,9 @@ all = [
 
 [project.scripts]
 excellens = "main:main"
+
+[project.gui-scripts]
+excellens-gui = "src.gui:launch"
 
 [project.urls]
 Homepage = "https://furkzel.github.io/excellens/"

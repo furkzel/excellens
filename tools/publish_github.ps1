@@ -1,7 +1,7 @@
-# ExcelLens V2.0-RC1 — Automated Test, Rebuild, GitHub Push, Release & Pages Publish Script
+﻿# ExcelLens v1.0.0 Stable — Automated Test, Rebuild, GitHub Push, Release & Pages Publish Script
 param(
     [string]$RemoteUrl = "https://github.com/furkzel/excellens.git",
-    [string]$Tag = "v2.0.0-rc1",
+    [string]$Tag = "v1.0.0",
     [string]$Branch = "main"
 )
 
@@ -18,24 +18,24 @@ Write-Host "=== 1. Running full unit test suite ===" -ForegroundColor Cyan
 & $Py -m unittest discover -s tests -v
 if ($LASTEXITCODE -ne 0) { throw "Unit tests failed with exit code $LASTEXITCODE" }
 
-Write-Host "=== 2. Building & verifying RC1 workplace ZIP ===" -ForegroundColor Cyan
+Write-Host "=== 2. Building & verifying v1.0.0 Stable ZIP ===" -ForegroundColor Cyan
 & $Py -m tools.build_pilot
 if ($LASTEXITCODE -ne 0) { throw "build_pilot failed" }
-$ZipPath = Join-Path $Root "dist\ExcelLens-V2.0.0-RC1-Workplace-Pilot.zip"
+$ZipPath = Join-Path $Root "dist\ExcelLens-1.0.0-Stable-Windows.zip"
 $ShaPath = "$ZipPath.sha256"
 & $Py -m tools.build_pilot --verify $ZipPath
 if ($LASTEXITCODE -ne 0) { throw "build_pilot --verify failed" }
 
 $Sha256 = (Get-Content $ShaPath -Raw).Trim().Split()[0]
-Write-Host "RC1 SHA-256: $Sha256" -ForegroundColor Green
+Write-Host "Release SHA-256: $Sha256" -ForegroundColor Green
 
 Write-Host "=== 3. Syncing SHA-256 into docs/index.html ===" -ForegroundColor Cyan
 $IndexPath = Join-Path $Root "docs\index.html"
 $Html = Get-Content $IndexPath -Raw -Encoding UTF8
 $UpdatedHtml = [regex]::Replace(
     $Html,
-    '<code id="rc1-sha256">[^<]*</code>',
-    "<code id=`"rc1-sha256`">$Sha256</code>"
+    '<code id="release-sha256">[^<]*</code>',
+    "<code id=`"release-sha256`">$Sha256</code>"
 )
 if ($UpdatedHtml -ne $Html) {
     Set-Content -Path $IndexPath -Value $UpdatedHtml -Encoding UTF8 -NoNewline
@@ -79,9 +79,9 @@ if (Get-Command gh -ErrorAction SilentlyContinue) {
     } else {
         gh release create $Tag $ZipPath $ShaPath `
             --repo furkzel/excellens `
-            --prerelease `
-            --title "ExcelLens V2.0.0-RC1 (Workplace Pilot)" `
-            --notes "Offline workplace release candidate (V2_FINAL_LOCAL_CANDIDATE_READY). 97/97 tests verified on Windows 11 x64 + Python 3.13.17. SHA-256: $Sha256. See docs/VERIFICATION.md and docs/FINAL_REVIEW_REPORT.md for verified scope and documented restrictions."
+            --latest `
+            --title "ExcelLens v1.0.0 (Stable)" `
+            --notes "Offline desktop GUI & CLI ExcelLens v1.0.0 Stable release. Verified on Windows 11 x64 + Python 3.13.17. SHA-256: $Sha256. See docs/VERIFICATION.md and docs/FINAL_REVIEW_REPORT.md for verified scope and documented restrictions."
     }
 
     try {

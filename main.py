@@ -49,6 +49,8 @@ V2_TEXT = {
         "prompt_internal": "İzinli adları yerel rapora yazmayı onaylamak için INTERNAL yazın",
         "prompt_export": "İzinli ham veriyi yerel dizine yazmayı onaylamak için EXPORT yazın",
         "allow_visible_shared_strings": "Gizli/korumalı alanlar varken yalnızca görünür korumasız hücrelerin referans verdiği ortak metinleri kapsamla",
+        "gui": "Modern masaüstü grafik arayüzünü başlat",
+        "cli": "Etkileşimli terminal sihirbazını zorla",
     },
     "en": {
         "resource_profile": "Resource budget profile", "report_policy": "Report name-disclosure policy",
@@ -81,6 +83,8 @@ V2_TEXT = {
         "prompt_internal": "Type INTERNAL to authorize local source names",
         "prompt_export": "Type EXPORT to authorize writing raw canonical data locally",
         "allow_visible_shared_strings": "Scope sharedStrings to indices referenced only by visible unprotected cells when hidden/protected areas exist",
+        "gui": "Launch the offline desktop GUI",
+        "cli": "Force the interactive terminal prompt",
     },
 }
 
@@ -231,10 +235,13 @@ def parser_for(lang):
     parser.add_argument("--terminology", type=Path, help=msg["terminology"])
     parser.add_argument("--allow-visible-shared-strings", action="store_true",
                         help=msg["allow_visible_shared_strings"])
+    parser.add_argument("--gui", action="store_true", help=msg["gui"])
+    parser.add_argument("--cli", action="store_true", help=msg["cli"])
     return parser
 
 
-def analyze_path(source, output, mode, requested, lang, limits, allow_temp=False, settings=None):
+def analyze_path(source, output, mode, requested, lang, limits, allow_temp=False, settings=None,
+                 result_hook=None, progress_hook=None):
     msg = TEXT[lang]
     if source.suffix.lower() not in (".xlsx", ".xlsm"):
         raise AuditError("source_suffix", 2)
@@ -250,6 +257,8 @@ def analyze_path(source, output, mode, requested, lang, limits, allow_temp=False
     def progress(cells):
         label = "Fiziksel hücre konumu" if lang == "tr" else "Physical cell positions"
         print(f"{label} {cells:,}", file=sys.stderr, flush=True)
+        if progress_hook is not None:
+            progress_hook(cells)
     policy = Policy(mode, output if allow_temp else None, settings.report_policy if settings else "redacted",
                     lexicon, resource_name, progress,
                     bool(settings and settings.allow_visible_shared_strings))
@@ -312,10 +321,62 @@ def analyze_path(source, output, mode, requested, lang, limits, allow_temp=False
                 verify()
             raise
     print(f'{msg["done"]} {target.name}')
+    if result_hook is not None:
+        result_hook(result, target)
     if result.partial:
         print(f'{msg["partial_result"]} [{", ".join(sorted(result.partial))}]', file=sys.stderr)
         return 3
     return 0
+
+
+def _validated_run_params(args):
+    if args.source is None:
+        raise AuditError("arguments", 2)
+    if args.output is None:
+        raise AuditError("output_required", 2)
+    if args.report_policy == "internal" and not args.allow_internal_names:
+        raise AuditError("internal_permission", 2)
+    if args.mode == "export" and not args.allow_data_export:
+        raise AuditError("export_permission", 2)
+    if (args.mode != "export" and (args.allow_data_export or args.allow_formula_data
+                                    or args.plan or args.region or args.analytical_sql)
+            or args.emit_plan and args.mode != "architecture"
+            or args.allow_visible_shared_strings and args.mode not in ("profile", "architecture", "export")):
+        raise AuditError("arguments", 2)
+    if len(set(args.region)) != len(args.region) or any(not REGION_ID.fullmatch(key) for key in args.region):
+        raise AuditError("invalid_plan_mapping", 2)
+    base = Limits.for_profile(args.resource_profile)
+    max_cells = base.cells if args.max_cells is None else args.max_cells
+    max_expanded = base.expanded_bytes // 1024**2 if args.max_expanded_mib is None else args.max_expanded_mib
+    max_ratio = base.ratio if args.max_ratio is None else args.max_ratio
+    max_ceiling = 4096 if args.resource_profile == "standard" else 12288
+    if not (1 <= max_cells <= base.cells and 1 <= max_expanded <= max_ceiling and 1 <= max_ratio <= 1000):
+        raise AuditError("arguments", 2)
+    return replace(base, cells=max_cells, expanded_bytes=max_expanded * 1024**2, ratio=max_ratio)
+
+
+def run_audit_for_gui(argv, progress_hook=None):
+    """Run the full CLI validation and audit pipeline in-process and return (status, result, target, error)."""
+    lang = "en" if "--lang=en" in argv or any(a == "--lang" and b == "en" for a, b in zip(argv, argv[1:])) else "tr"
+    captured = {}
+    try:
+        args = parser_for(lang).parse_args(list(argv))
+        limits = _validated_run_params(args)
+        status = analyze_path(
+            args.source, args.output, args.mode, args.format, args.lang,
+            limits, args.allow_temp_data, args,
+            result_hook=lambda res, tgt: captured.update({"result": res, "target": tgt}),
+            progress_hook=progress_hook,
+        )
+        return status, captured.get("result"), captured.get("target"), None
+    except AuditError as exc:
+        return exc.status, None, None, exc
+    except (BadZipFile, CompressionError, struct.error):
+        return 2, None, None, AuditError("bad_zip", 2)
+    except OSError:
+        return 5, None, None, AuditError("io", 5)
+    except Exception:
+        return 5, None, None, AuditError("unexpected", 5)
 
 
 def main(argv=None):
@@ -323,6 +384,9 @@ def main(argv=None):
     lang = "en" if "--lang=en" in argv or any(a == "--lang" and b == "en" for a, b in zip(argv, argv[1:])) else "tr"
     messages = TEXT[lang]
     try:
+        force_cli = argv == ["--cli"]
+        if force_cli:
+            argv = []
         if not argv:
             if not sys.stdin.isatty():
                 raise AuditError("arguments", 2)
@@ -347,6 +411,11 @@ def main(argv=None):
                 argv.extend(["--", source])
         args = parser_for(lang).parse_args(argv)
         messages = TEXT[args.lang]
+        if args.gui:
+            if args.source is not None or args.check:
+                raise AuditError("arguments", 2)
+            from src.gui import launch
+            return launch(lang=args.lang)
         if args.check:
             if args.source is not None:
                 raise AuditError("arguments", 2)
@@ -355,29 +424,7 @@ def main(argv=None):
             if environment["output_write"] == "unavailable":
                 return 5
             return 0 if environment["features"]["safe_xml"] else 3
-        if args.source is None:
-            raise AuditError("arguments", 2)
-        if args.output is None:
-            raise AuditError("output_required", 2)
-        if args.report_policy == "internal" and not args.allow_internal_names:
-            raise AuditError("internal_permission", 2)
-        if args.mode == "export" and not args.allow_data_export:
-            raise AuditError("export_permission", 2)
-        if (args.mode != "export" and (args.allow_data_export or args.allow_formula_data
-                                        or args.plan or args.region or args.analytical_sql)
-                or args.emit_plan and args.mode != "architecture"
-                or args.allow_visible_shared_strings and args.mode not in ("profile", "architecture", "export")):
-            raise AuditError("arguments", 2)
-        if len(set(args.region)) != len(args.region) or any(not REGION_ID.fullmatch(key) for key in args.region):
-            raise AuditError("invalid_plan_mapping", 2)
-        base = Limits.for_profile(args.resource_profile)
-        max_cells = base.cells if args.max_cells is None else args.max_cells
-        max_expanded = base.expanded_bytes//1024**2 if args.max_expanded_mib is None else args.max_expanded_mib
-        max_ratio = base.ratio if args.max_ratio is None else args.max_ratio
-        max_ceiling = 4096 if args.resource_profile == "standard" else 12288
-        if not (1 <= max_cells <= base.cells and 1 <= max_expanded <= max_ceiling and 1 <= max_ratio <= 1000):
-            raise AuditError("arguments", 2)
-        limits = replace(base, cells=max_cells, expanded_bytes=max_expanded * 1024**2, ratio=max_ratio)
+        limits = _validated_run_params(args)
         return analyze_path(args.source, args.output, args.mode, args.format, args.lang,
                             limits, args.allow_temp_data, args)
     except (KeyboardInterrupt, EOFError):
