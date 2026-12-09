@@ -16,7 +16,7 @@
 | Mandatory performance targets (all 8) | **PASS (8/8)** | `10 MiB` (`2.840s`/`6.235s`/`9.961s`), `100 MiB` (`27.556s` 3-run median `<= 30s`, `57.484s` 3-run median `<= 60s`, `76.524s <= 90s`, `94.475s <= 120s`), `500 MiB structure` (`138.011s <= 240s`, `37.2 MB` Peak WS) |
 | Desktop UX & real graphical Windows verification | **PASS** | Unified 7-section Light/Dark Tkinter shell, cold startup median `0.5824s <= 1.5s`, UI switching `< 40ms`, `9` screenshots in `artifacts/r04_gui_screenshots/` |
 | Offline clean-room install (Turkish & spaces path) | **PASS** | Unzipped `ExcelLens-2.0.0-rc1-Windows.zip` into `%TEMP%\ExcelLens Çalışma Alanı\App`, installed default `8` wheels (`requirements-experimental.txt` excluded), `pip check` + `166/166` tests PASS |
-| Reproducible RC1 package & preserved Stable ZIP | **PASS** | `dist/ExcelLens-2.0.0-rc1-Windows.zip` (`101,654,547` B, SHA-256 `5a4b2fa1...`) verified; `dist/ExcelLens-1.0.0-Stable-Windows.zip` SHA-256 unchanged (`37203be0...`) |
+| Reproducible RC1 package & preserved Stable ZIP | **PASS** | `dist/ExcelLens-2.0.0-rc1-Windows.zip` (`101,654,557` B, SHA-256 `ac1ca157...`) verified; `dist/ExcelLens-1.0.0-Stable-Windows.zip` SHA-256 unchanged (`37203be0...`) |
 | External / institutional `Stable` gates | **EXTERNAL / PENDING** | Owner sign-off, corporate IT approval, remote GitHub Actions CI run upon push/tag, non-`3.13-win_amd64` Python expansion, and `500 MiB` full profile/export (explicitly outside validated envelope) |
 
 ---

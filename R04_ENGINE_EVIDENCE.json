@@ -30,8 +30,8 @@
     "default_installed_wheels": 8,
     "rc1_archive": {
       "path": "dist/ExcelLens-2.0.0-rc1-Windows.zip",
-      "size_bytes": 101654547,
-      "sha256": "5a4b2fa1fd24b538beea2a4b33789e5573d56c92ed386331ba00c5f35475bd66",
+      "size_bytes": 101654557,
+      "sha256": "ac1ca157d95e5803c59221e87355276afb4cec514b0ab40311273d70c998d841",
       "verify_command": "python -m tools.build_pilot --verify dist\\ExcelLens-2.0.0-rc1-Windows.zip",
       "verified": true
     },

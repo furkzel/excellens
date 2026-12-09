@@ -642,6 +642,7 @@ def run_audit_for_gui(argv, progress_hook=None, cancel_token=None, stage_hook=No
 
 
 def main(argv=None):
+    configure_stdio()
     argv = list(sys.argv[1:] if argv is None else argv)
     lang = "en" if "--lang=en" in argv or any(a == "--lang" and b == "en" for a, b in zip(argv, argv[1:])) else "tr"
     messages = TEXT[lang]

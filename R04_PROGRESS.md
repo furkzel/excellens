@@ -17,5 +17,5 @@
 ## Final Summary
 - Status: `R04_RELEASE_CANDIDATE_VERIFIED` (`2.0.0-rc1`).
 - Clean-room install (`%TEMP%\ExcelLens Çalışma Alanı\App`, default 8 wheels without `fastexcel`): `166 / 166` PASS (`0` failures, `0` errors, `0` skips).
-- Package verified: `dist/ExcelLens-2.0.0-rc1-Windows.zip` (`sha256=5a4b2fa1fd24b538beea2a4b33789e5573d56c92ed386331ba00c5f35475bd66`). Preserved `dist/ExcelLens-1.0.0-Stable-Windows.zip` untouched (`sha256=37203be00d783339a72b1b3dcb76534f5cff57bfc3941272cca05925f377f4cb`).
+- Package verified: `dist/ExcelLens-2.0.0-rc1-Windows.zip` (`sha256=ac1ca157d95e5803c59221e87355276afb4cec514b0ab40311273d70c998d841`). Preserved `dist/ExcelLens-1.0.0-Stable-Windows.zip` untouched (`sha256=37203be00d783339a72b1b3dcb76534f5cff57bfc3941272cca05925f377f4cb`).
 - External gates (`Stable` release tag/publish, owner sign-off, corporate IT review, remote CI workflow dispatch) remain separate and unexecuted by policy.

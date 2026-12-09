@@ -160,5 +160,5 @@ class R01DuckDBPolarsTests(TestCase):
             "loaded = [m for m in ('duckdb', 'polars', 'pyarrow', 'fastexcel') if m in sys.modules]\n"
             "assert not loaded, loaded\n"
         )
-        proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+        proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8", errors="replace")
         self.assertEqual(proc.returncode, 0, proc.stderr)
