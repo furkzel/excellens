@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "excellens"
-version = "1.0.0"
+version = "2.0.0-rc1"
 description = "Offline local spreadsheet audit, architecture discovery, and lossless SQLite export utility for .xlsx and .xlsm workbooks."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -27,10 +27,21 @@ xlsx = [
 sql = [
     "sqlglot==27.0.0",
 ]
+v2 = [
+    "duckdb==2.0.1",
+    "polars==2.2.0",
+    "pyarrow==26.0.1",
+]
+experimental = [
+    "fastexcel==0.22.0",
+]
 all = [
     "openpyxl==3.1.5",
     "et_xmlfile==2.0.0",
     "sqlglot==27.0.0",
+    "duckdb==2.0.1",
+    "polars==2.2.0",
+    "pyarrow==26.0.1",
 ]
 
 [project.scripts]

@@ -267,12 +267,13 @@ class Ledger:
             self.formulas["missing_cache"] += formula is not None and not cache
             if column in self.units and kind != "blank" and len(self.unit_values[column]) < 2:
                 self.unit_values[column].add((kind, value))
-            if column in self.quantitative and kind != "blank":
-                self.fmt.setdefault(column, set()).add((kind, fmt, code))
-                if kind == "number" and formula is None:
-                    self.sums[column] = self.sums.get(column, Decimal(0)) + Decimal(raw)
-                elif formula is not None:
-                    self.fmt[column].add(("formula", None, None))
+            if column in self.quantitative:
+                if formula is not None:
+                    self.fmt.setdefault(column, set()).add(("formula", None, None))
+                elif kind != "blank":
+                    self.fmt.setdefault(column, set()).add((kind, fmt, code))
+                    if kind == "number":
+                        self.sums[column] = self.sums.get(column, Decimal(0)) + Decimal(raw)
 
     def summary(self, region):
         unit_stable = all(len(self.unit_values[column])==1 and self.values[column]==region.rows
@@ -458,12 +459,14 @@ def infer_analytical_columns(database, region, used_cols):
         for _, _, payload in cursor:
             for cell in json.loads(payload):
                 col_idx, kind, value, raw_type, raw, style, fmt, code, formula, cached, options = cell
-                if not 1 <= col_idx <= region.width or kind == "blank":
+                if not 1 <= col_idx <= region.width:
                     continue
                 st = stats[col_idx - 1]
-                st["kinds"].add(kind)
                 if formula is not None:
                     st["has_formula"] = True
+                if kind == "blank":
+                    continue
+                st["kinds"].add(kind)
                 if kind in ("number", "currency", "percent"):
                     st["formats"].add((kind, fmt, code))
                     try:

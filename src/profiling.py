@@ -68,24 +68,28 @@ class Column:
         self.sample = []
         self.rng = Random(0)
 
-    def observe(self, cell):
+    def observe(self, cell, need_token=True):
         kind, value = cell.kind, cell.value
         if kind == "blank" or (kind == "text" and value.strip() == ""):
             return None
         self.kinds[kind] += 1
         if kind in UNKNOWN:
             return None
-        digest = fingerprint(kind, value)
+        digest = (
+            fingerprint(kind, value)
+            if (need_token or self.distinct is not None or self.identifier or kind == "identifier_format")
+            else None
+        )
         if self.identifier or kind == "identifier_format":
             return digest
         if self.distinct is not None and self.budget.add(self.distinct, digest, self.limits.distinct) is None:
             self.distinct = None
         if kind in MEASURES:
-            with localcontext(WELFORD_CONTEXT):
-                self.n += 1
-                delta = value - self.mean
-                self.mean += delta / self.n
-                self.m2 += delta * (value - self.mean)
+            ctx = WELFORD_CONTEXT
+            self.n += 1
+            delta = ctx.subtract(value, self.mean)
+            self.mean = ctx.add(self.mean, ctx.divide(delta, Decimal(self.n)))
+            self.m2 = ctx.add(self.m2, ctx.multiply(delta, ctx.subtract(value, self.mean)))
             if len(self.sample) < self.limits.sample:
                 self.sample.append(value)
             elif (slot := self.rng.randrange(self.n)) < self.limits.sample:
@@ -183,8 +187,21 @@ class Region:
     def observe(self, row):
         if self.stop or not self.first <= row.number <= self.last:
             return
-        subset = {cell.col - self.table.first_col: cell for cell in row.cells
-                  if self.table.first_col <= cell.col <= self.table.last_col}
+        need_tok = self.signatures is not None
+        cells = row.cells
+        first_col = self.table.first_col
+        last_col = self.table.last_col
+        cols = self.columns
+        n_cols = len(cols)
+        if not need_tok and not self.candidate and cells and cells[0].col >= first_col and cells[-1].col <= last_col:
+            self.last_seen = row.number
+            for cell in cells:
+                idx = cell.col - first_col
+                if idx < n_cols:
+                    cols[idx].observe(cell, need_token=False)
+            return
+        subset = {cell.col - first_col: cell for cell in cells
+                  if first_col <= cell.col <= last_col}
         if self.candidate and (row.number != self.last_seen + 1 or
                                sum(cell.kind not in ("blank", "unavailable") and
                                    not (cell.kind == "text" and not cell.value.strip())
@@ -193,9 +210,10 @@ class Region:
             return
         self.last_seen = row.number
         tokens = {}
+        need_tok = self.signatures is not None
         for index, cell in subset.items():
             if index < len(self.columns):
-                tokens[index] = self.columns[index].observe(cell)
+                tokens[index] = self.columns[index].observe(cell, need_token=need_tok)
         if self.signatures is not None and len(tokens) == self.width and all(tokens.values()):
             self.checked += 1
             signature = blake2b(b"".join(tokens[i] for i in sorted(tokens)), digest_size=16).digest()

@@ -1,0 +1,82 @@
+{
+  "phase": "R04",
+  "product_version": "2.0.0-rc1",
+  "build_identity": "v2.0.0-rc1-offline-win64",
+  "verified_python_matrix": ["3.13-win_amd64"],
+  "test_suites": {
+    "workspace_venv_166_tests": {
+      "status": "OK",
+      "tests_run": 166,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "clean_room_turkish_spaces_166_tests": {
+      "install_path_pattern": "%TEMP%\\ExcelLens Çalışma Alanı\\App",
+      "excluded_experimental": "requirements-experimental.txt",
+      "pip_check": "No broken requirements found.",
+      "smoke_exit_code": 3,
+      "tests_run": 166,
+      "duration_seconds": 86.66,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "status": "OK"
+    }
+  },
+  "packaging_and_checksums": {
+    "wheelhouse_verified": true,
+    "wheelhouse_total_wheels": 9,
+    "default_installed_wheels": 8,
+    "rc1_archive": {
+      "path": "dist/ExcelLens-2.0.0-rc1-Windows.zip",
+      "size_bytes": 101654547,
+      "sha256": "5a4b2fa1fd24b538beea2a4b33789e5573d56c92ed386331ba00c5f35475bd66",
+      "verify_command": "python -m tools.build_pilot --verify dist\\ExcelLens-2.0.0-rc1-Windows.zip",
+      "verified": true
+    },
+    "preserved_v1_stable_archive": {
+      "path": "dist/ExcelLens-1.0.0-Stable-Windows.zip",
+      "size_bytes": 960440,
+      "sha256": "37203be00d783339a72b1b3dcb76534f5cff57bfc3941272cca05925f377f4cb",
+      "unmodified": true
+    }
+  },
+  "graphical_windows_gui_verification": {
+    "screenshot_directory": "artifacts/r04_gui_screenshots",
+    "screenshots": [
+      {"file": "01_home.png", "size_px": [1236, 819], "state": "Home 4 primary actions & readiness"},
+      {"file": "02_workbook_results.png", "size_px": [1236, 819], "state": "Workbook Fixture A results & guidance"},
+      {"file": "03_region_correction.png", "size_px": [436, 299], "state": "Manual region override dialog"},
+      {"file": "04_data_model.png", "size_px": [1236, 819], "state": "Data Models relationships & type projections"},
+      {"file": "05_mapping_review.png", "size_px": [1236, 819], "state": "Batch & Partners explicit submission dispositions"},
+      {"file": "06_quality_drift.png", "size_px": [1236, 819], "state": "Quality findings, drift & reconciliation"},
+      {"file": "07_running_operation.png", "size_px": [1236, 819], "state": "Active running audit with Cancel active"},
+      {"file": "08_error_partial_state.png", "size_px": [1236, 819], "state": "Halted/partial state with guided remediation"},
+      {"file": "09_exports_dark_compact.png", "size_px": [976, 719], "state": "Exports & History Dark Theme at 960x680 compact resize"}
+    ],
+    "cold_startup_seconds": [0.5824, 0.6037, 0.5715],
+    "cold_startup_median_seconds": 0.5824,
+    "section_switch_ms": 0.49,
+    "mode_switch_ms": 9.22,
+    "theme_switch_dark_ms": 36.32,
+    "cancel_signal_ui_ms": 75.79,
+    "keyboard_shortcuts": ["Ctrl+1..7", "Esc"]
+  },
+  "regenerated_representative_artifacts": {
+    "r02_synthetic_outputs": {
+      "path": "artifacts/r02_synthetic_outputs",
+      "verified_zero_dev_paths": true,
+      "as_is_mermaid_standalone": "flowchart LR",
+      "to_be_mermaid_standalone": "erDiagram",
+      "typed_duckdb_catalog_reconciled": true
+    },
+    "r03_batch_outputs": {
+      "path": "artifacts/r03_batch_outputs",
+      "unified_run_id": "45124bf622094d16abf83fbc0c635e33",
+      "verified_zero_dev_paths": true,
+      "consolidation_status": "completed",
+      "reconciliation_exact": true
+    }
+  }
+}

@@ -14,17 +14,22 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: Install offline pinned wheels
+      - name: Verify wheelhouse manifest & install offline pinned wheels
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m tools.build_pilot --verify-wheels
           python -m venv .venv
           $py = (Resolve-Path '.\.venv\Scripts\python.exe').Path
           $wh = (Resolve-Path '.\wheelhouse').Path
-          & $py -m pip --disable-pip-version-check install --no-index --only-binary=:all: --require-hashes --find-links "$wh" -r requirements.txt -r requirements-optional.txt -r requirements-sql.txt
+          & $py -m pip --disable-pip-version-check install --no-index --only-binary=:all: --require-hashes --find-links "$wh" -r requirements.txt -r requirements-optional.txt -r requirements-sql.txt -r requirements-v2.txt -r requirements-arrow.txt
           & $py -m pip check
       - name: Run environment check and full test suite
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           New-Item -ItemType Directory -Force -Path .\ci_out | Out-Null
           .\.venv\Scripts\python.exe main.py --check --output .\ci_out
           .\.venv\Scripts\python.exe -m unittest discover -s tests -v

@@ -48,3 +48,15 @@ Donanım: Windows 11 Pro, i5-12500H, 23,73 GB RAM. Bütçeler: mod başına en f
 ## Kurum kabulü
 
 Kurumsal IT incelemesi, Python 3.15 uyumluluğu, gerçek veri pilotu, tarayıcı görsel onayı ve iş sahibi kabulü ayrı kapılardır ve bu yerel doğrulamayla tamamlanmış sayılmaz.
+
+---
+
+## V2 (`2.0.0-rc1`) R04 Doğrulama Özeti
+
+- **Kapsam & Sürüm**: `2.0.0-rc1` Release Candidate (`V2_RELEASE_ACCEPTANCE.md`). `dist/ExcelLens-1.0.0-Stable-Windows.zip` (`sha256=37203be00d783339a72b1b3dcb76534f5cff57bfc3941272cca05925f377f4cb`) değiştirilmeden korunur.
+- **Test Paketi**: Tüm R00–R04 regresyon ve adversarial testleri (`166` birim test, `0` hata, `0` atlama) Windows 11 x64 + Python 3.13.17 x64 üzerinde doğrulanmıştır.
+- **İzole Performans Kapıları (8/8 PASS — `R04_BENCHMARK.json`)**:
+  - `10 MiB`: `structure` `2.840s <= 8s`, `profile` medyan `6.235s <= 12s`, `export` `9.961s <= 45s` (`+DuckDB`: `13.261s`).
+  - `100 MiB`: `structure` 3 izole koşum (`27.556s`, `27.705s`, `27.442s`, medyan **`27.556s <= 30s`**), `profile` 3 izole koşum (`56.940s`, `57.484s`, `57.516s`, medyan **`57.484s <= 60s`**), `architecture` `76.524s <= 90s`, `export` `94.475s <= 120s`.
+  - `500 MiB`: `metadata` `1.043s`, `structure` **`138.011s <= 240s`** (`37.2 MB` Peak WS, `0 B` geçici disk). `500 MiB` üzerinde `profile`/`architecture`/`export` **NOT VALIDATED AT 500 MB** olarak kapsam dışıdır.
+- **Grafiksel Masaüstü UX ve Temiz Kurulum**: Windows grafik oturumunda `9` ekran görüntüsü (`artifacts/r04_gui_screenshots/`) ile Light/Dark tema, `960x680` boyutlandırma, soğuk başlatma medyan `0.582s` ve tepki gecikmeleri (`< 40 ms` UI geçişi) doğrulanmış; boşluk ve Türkçe karakter içeren yolda varsayılan `8` wheel ile temiz çevrimdışı kurulum tamamlanmıştır.

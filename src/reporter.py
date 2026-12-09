@@ -177,7 +177,7 @@ METHODS = {
          "128 bit tür etiketli özetler ve bütçeli kümeler. Yinelenen ek satırlar yalnızca uygun tam "
          "satırlarda sayılır. Bütçe aşıldığında kısmi. Benzersizlik iş anahtarı kanıtı değildir."),
         ("Ortalama ve varyans", "Welford: δ=x−μ, μ←μ+δ/n, M₂←M₂+δ(x−μ). Örneklem varyansı M₂/(n−1); "
-         "n<2 için N/A. 50 haneli Decimal, sonlu değer kontrolü ve 12 anlamlı haneli çıktı. "
+         "n<2 için N/A. 64 haneli Decimal, sonlu değer kontrolü ve 12 anlamlı haneli çıktı. "
          "Güncelleme O(1). Kimlik, tarih, karışık tür ve para birimi için sayısal özet bastırılır."),
         ("IQR ve MAD", "Tip 7 kuantili: h=(n−1)p, iki komşu arasında doğrusal geçiş. IQR=Q3−Q1. "
          "Sınırlar Q1−1,5×IQR ve Q3+1,5×IQR. MAD=medyan(|x−medyan(x)|). MAD>0 iken "
@@ -200,7 +200,7 @@ METHODS = {
          "returns N/A. Bounded sets use typed 128-bit fingerprints. Duplicates count repeated eligible "
          "complete rows after the first occurrence. Budget exhaustion gives partial coverage."),
         ("Mean and variance", "Welford updates δ=x−μ, μ←μ+δ/n, M₂←M₂+δ(x−μ). Sample variance is "
-         "M₂/(n−1), N/A for n<2. O(1) update, 50-digit Decimal, finite input, 12 significant output digits. "
+         "M₂/(n−1), N/A for n<2. O(1) update, 64-digit Decimal, finite input, 12 significant output digits. "
          "Identifier, date, mixed and currency series have suppressed numeric summaries."),
         ("IQR and MAD", "Type 7 interpolates at h=(n−1)p. IQR=Q3−Q1, flags outside Q1−1.5 IQR and Q3+1.5 IQR. "
          "MAD=median(|x−median(x)|). For MAD>0, flag an absolute scaled score above 3.5 "
@@ -393,6 +393,7 @@ def as_is_diagram(output, result, lang):
 
 
 def write_exec_summary(output, result, lang, advanced):
+    from .version import BUILD_IDENTITY, PRODUCT_VERSION
     panel_label = "Yönetici Özeti" if lang == "tr" else "Executive Summary"
     output.write(f'<section class="exec-panel" aria-label="{escape(panel_label, quote=True)}">'
                  f'<h2>{escape(panel_label)}</h2><div class="kpis">')
@@ -413,6 +414,23 @@ def write_exec_summary(output, result, lang, advanced):
         lbl = human(key, lang) if key not in ("Bulgular", "Bölge sayısı", "Findings") else key
         output.write(f'<div>{escape(str(lbl))}<b>{escape(str(val))}</b></div>')
     output.write("</div>")
+    resolved_cnt = sum(1 for r in result.regions if r.resolved)
+    unresolved_cnt = sum(1 for r in result.regions if not r.resolved)
+    sampled_cnt = sum(1 for r in result.regions if r.resolved and getattr(r, "coverage", "") == "sampled")
+    partial_note = ", ".join(sorted(result.partial)) if result.partial else ("Yok" if lang == "tr" else "None")
+    if lang == "tr":
+        exec_scope = (
+            f"Sürüm {PRODUCT_VERSION} ({BUILD_IDENTITY}). Analiz tamamlanması veri veya iş kuralı onayı anlamına gelmez: "
+            f"Çözümlenen bölge={resolved_cnt}, çözümlenemeyen={unresolved_cnt}, örneklemli={sampled_cnt}, "
+            f"kısmi bayraklar=[{partial_note}]. Kısıtlı/gizli alanlar asla okunmaz."
+        )
+    else:
+        exec_scope = (
+            f"Release {PRODUCT_VERSION} ({BUILD_IDENTITY}). Analysis completion does not imply data validity or business approval: "
+            f"Resolved regions={resolved_cnt}, unresolved={unresolved_cnt}, sampled={sampled_cnt}, "
+            f"partial flags=[{partial_note}]. Restricted/hidden areas remain unreadable."
+        )
+    output.write(f'<p class="section-note">{escape(exec_scope)}</p>')
     if findings:
         sub = "Öncelikli Bulgular" if lang == "tr" else "Priority Findings"
         output.write(f"<h3>{escape(sub)}</h3>")
@@ -496,11 +514,23 @@ def write_html(path, result, lang):
                 pairs = [(m.scope, m.value) for m in result.rows[section] if m.label == "source_to_dependent"]
                 svg_diagram(output, result, pairs, names[i], "sheet-arrow", lang)
             if advanced and section == "AS-IS":
-                as_is_diagram(output, result, lang)
+                if getattr(result, "schema_advice", None) is not None:
+                    from .v2.schema_advisor import render_as_is_svg
+                    svg_txt = render_as_is_svg(result, result.schema_advice, lang)
+                    if svg_txt:
+                        output.write(f'<figure>{svg_txt}</figure>')
+                else:
+                    as_is_diagram(output, result, lang)
             if advanced and section == "TO-BE":
-                pairs = [(a.rsplit("/", 1)[0], b.rsplit("/", 1)[0]) for a, b in result.joins]
-                roles = {r.alias: f"{r.role} ({r.rows})" for r in result.regions if r.resolved}
-                svg_diagram(output, result, pairs, names[i], "erd-arrow", lang, roles=roles)
+                if getattr(result, "schema_advice", None) is not None and result.schema_advice.tables:
+                    from .v2.schema_advisor import render_to_be_svg
+                    svg_txt = render_to_be_svg(result, result.schema_advice, lang)
+                    if svg_txt:
+                        output.write(f'<figure>{svg_txt}</figure>')
+                else:
+                    pairs = [(a.rsplit("/", 1)[0], b.rsplit("/", 1)[0]) for a, b in result.joins]
+                    roles = {r.alias: f"{r.role} ({r.rows})" for r in result.regions if r.resolved}
+                    svg_diagram(output, result, pairs, names[i], "erd-arrow", lang, roles=roles)
             if advanced and section == "Data Profile":
                 headings, summary = profile_summary(result, lang)
                 if summary:

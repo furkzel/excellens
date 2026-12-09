@@ -1,0 +1,4 @@
+# ExcelLens V2 core analytical and vectorized data engines (Windows x64 / Python 3.12+).
+duckdb==2.0.1 --hash=sha256:67a7dab509897ec1f1d46283783edb8fdc005f02fde6e263fb77a8a3bf7f1b85
+polars==2.2.0 --hash=sha256:892770de126ceb0233e7dee9084c69bd49dd3c8939f90c4a53eb7b5dc735d60f
+polars-runtime-32==2.2.0 --hash=sha256:3f2d5e0a7d9e03aef11d382b36dc94246ab481b183ec3607a5d92c587f58dacf

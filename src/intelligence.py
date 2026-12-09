@@ -8,6 +8,7 @@ import unicodedata
 from .models import AnalysisResult
 from .extractor import Table
 from .profiling import DistinctBudget, Region
+from .security import AuditError
 
 DEFAULT_LEXICON = {
     "identifier": "id identifier kimlik code kod key anahtar sku numara identifiant",
@@ -206,6 +207,8 @@ class RegionSpec:
     body_cells: int = 0
     footer_cells: int = 0
     footer_coords: list = field(default_factory=list)
+    excluded_rows: frozenset[int] = field(default_factory=frozenset)
+    expected_types: tuple[str, ...] = ()
 
     @property
     def width(self):
@@ -213,12 +216,16 @@ class RegionSpec:
 
     @property
     def rows(self):
-        return max(0, self.last-self.first+1)
+        total = max(0, self.last - self.first + 1)
+        if not self.excluded_rows:
+            return total
+        return max(0, total - sum(1 for r in self.excluded_rows if self.first <= r <= self.last))
 
     def geometry(self):
         return {"id": self.alias, "sheet": self.sheet, "kind": self.kind,
                 "header": self.header, "first": self.first, "last": self.last,
                 "left": self.left, "right": self.right, "grain": self.role,
+                "excluded_rows": sorted(self.excluded_rows),
                 "columns": [f"C{i:03}" for i in range(1, self.width+1)]}
 
 
@@ -245,12 +252,22 @@ def header_groups(cells):
         yield group
 
 
+_SUBHEADER_HINTS = frozenset({
+    "eur", "usd", "try", "gbp", "cad", "chf", "pct", "rate", "unit", "birim",
+    "qty", "amount", "tutar", "date", "tarih", "id", "code", "name", "type",
+    "status", "q1", "q2", "q3", "q4", "actual", "budget", "plan", "total",
+    "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+})
+_ID_VALUE_RE = re.compile(r"^[A-Za-z]{0,4}[-_]?\d{2,}$")
+
+
 class Discovery:
-    def __init__(self, reader, sheet, tables, study):
+    def __init__(self, reader, sheet, tables, study, manual_overrides=()):
         self.reader, self.sheet, self.study = reader, sheet, study
         self.explicit = []
         self.active = []
         self.complete = []
+        self.kv_active = {}
         self.previous = 0
         self.previous_text = {}
         self.prev_other_cols = set()
@@ -260,6 +277,19 @@ class Discovery:
         self.merge_heads = {}
         for merge in sheet.merges:
             self.merge_heads.setdefault(merge[0], []).append(merge)
+        for ov in manual_overrides or ():
+            if not self.reserve():
+                break
+            labels = ov.column_names or tuple(f"Column {i}" for i in range(1, ov.width + 1))
+            region = RegionSpec(
+                "", sheet.alias, "manual", ov.first_row,
+                ov.data_first, ov.data_last, ov.first_col, ov.last_col,
+                labels, ov.name or "", reason="manual_region_override",
+                role=ov.intended_grain,
+                excluded_rows=frozenset(ov.excluded_rows),
+                expected_types=ov.expected_types,
+            )
+            self.explicit.append(region)
         for table in tables:
             if not self.reserve():
                 break
@@ -322,8 +352,11 @@ class Discovery:
                           region.first-region.header, 0, None, region.labels)
             region.profile = Region(table, limits, self.study.distinct, 1, column_count=amount)
             self.study.profile_columns -= amount
-        from .models import Row
-        region.profile.observe(Row(row.sheet, row.number, tuple(cells)))
+        if cells is row.cells:
+            region.profile.observe(row)
+        else:
+            from .models import Row
+            region.profile.observe(Row(row.sheet, row.number, tuple(cells)))
 
     def explicit_row(self, row, assigned):
         for region in self.explicit:
@@ -333,8 +366,27 @@ class Discovery:
                 cells = [c for c in row.cells if region.left <= c.col <= region.right]
                 unseen = [c for c in cells if c.col not in assigned]
                 assigned.update(c.col for c in unseen)
+                if region.kind == "manual" and region.excluded_rows and row.number in region.excluded_rows:
+                    region.footer_cells += len(unseen)
+                    if unseen and len(region.footer_coords) < 32:
+                        span = (f"{self.sheet.alias}/R{row.number}C{unseen[0].col}:C{unseen[-1].col}"
+                                if len(unseen) > 1 else f"{self.sheet.alias}/R{row.number}C{unseen[0].col}")
+                        region.footer_coords.append(span)
+                    continue
                 if row.number < region.first:
                     region.header_cells += len(unseen)
+                    if region.kind == "manual" and row.number == region.header and all(
+                        lbl.startswith("Column ") for lbl in region.labels
+                    ):
+                        by_col = {c.col: c for c in cells}
+                        observed_labels = []
+                        for col_i in range(region.left, region.right + 1):
+                            cell = by_col.get(col_i)
+                            if cell is not None and cell.kind == "text" and str(cell.value).strip():
+                                observed_labels.append(str(cell.value).strip()[:255])
+                            else:
+                                observed_labels.append(f"Column {col_i - region.left + 1}")
+                        region.labels = tuple(observed_labels)
                 elif row.number <= region.last:
                     region.body_cells += len(unseen)
                     self.retain(region, cells)
@@ -367,6 +419,12 @@ class Discovery:
             self.active.clear()
             self.previous_text.clear()
             self.prev_other_cols.clear()
+            for kv in list(self.kv_active.values()):
+                if kv.rows >= 2 and self.reserve():
+                    self.complete.append(kv)
+                else:
+                    self.other_non_tabular_cells += kv.body_cells
+            self.kv_active.clear()
         self.previous = row.number
         if row.restricted:
             return
@@ -379,7 +437,23 @@ class Discovery:
             footer = bool(texts and " ".join(sorted(tokens(texts[0]))) in FOOTERS)
             footer = footer or bool(texts and texts[0].casefold().strip() in FOOTERS)
             repeat = tuple(s.casefold() for s in texts) == tuple(s.casefold() for s in region.labels)
-            if footer or repeat or len(segment)*2 < region.width:
+            sparse_keep = (
+                not footer
+                and not repeat
+                and region.width >= 4
+                and region.observed >= 2
+                and (len(segment) >= 2 or (len(segment) == 1 and segment[0].col == region.left))
+            )
+            unmerged_subhdr = (
+                not footer
+                and not repeat
+                and row.number == region.first
+                and len(segment) == region.width
+                and all(c.kind == "text" and c.formula is None and 1 <= len(str(c.value).strip()) <= 40 for c in segment)
+                and not any(_ID_VALUE_RE.match(str(c.value).strip()) for c in segment)
+                and any(bool(tokens(t) & _SUBHEADER_HINTS) or "%" in t for t in texts)
+            )
+            if footer or repeat or (len(segment)*2 < region.width and not sparse_keep):
                 if footer or repeat:
                     region.reason = "footer_excluded" if footer else "repeated_header_split"
                     if footer:
@@ -391,8 +465,11 @@ class Discovery:
                                     if len(raw_seg) > 1 else f"{self.sheet.alias}/R{row.number}C{raw_seg[0].col}")
                             region.footer_coords.append(span)
                 self.complete.append(region)
-            elif (row.number == region.first and texts and all(texts)
-                  and any(overlaps(m, region_bounds(region)) for m in self.merge_heads.get(region.header, ()))):
+            elif (
+                (row.number == region.first and texts and all(texts)
+                 and any(overlaps(m, region_bounds(region)) for m in self.merge_heads.get(region.header, ())))
+                or unmerged_subhdr
+            ):
                 if len(texts) == region.width:
                     region.heading_parts = ((region.header, region.labels), (row.number, texts))
                     region.labels = tuple((a + " " + b).strip()[:255]
@@ -400,7 +477,7 @@ class Discovery:
                 region.header_cells += len(raw_seg)
                 assigned.update(c.col for c in raw_seg)
                 region.first += 1
-                region.reason = "stacked_merged_header"
+                region.reason = "stacked_merged_header" if not unmerged_subhdr else "multi_row_header"
                 remaining.append(region)
             else:
                 region.last = row.number
@@ -438,6 +515,39 @@ class Discovery:
                 self.prev_other_cols.difference_update(moved)
             self.active.append(spec)
         unassigned = [c for c in row.cells if c.col not in assigned]
+        # Track compact 2-column headerless parameter key-value blocks on unassigned cells
+        if len(unassigned) == 2 and unassigned[1].col == unassigned[0].col + 1:
+            kc, vc = unassigned[0], unassigned[1]
+            kv_pair = (kc.col, vc.col)
+            if (
+                kc.kind == "text"
+                and kc.formula is None
+                and kc.value
+                and 1 <= len(kc.value.strip()) <= 80
+                and vc.formula is None
+                and vc.kind not in ("blank", "unknown", "unsupported", "unavailable")
+                and not (vc.kind == "text" and not str(vc.value).strip())
+            ):
+                kv_reg = self.kv_active.get(kv_pair)
+                if kv_reg is None:
+                    kv_reg = RegionSpec(
+                        "", self.sheet.alias, "inferred", row.number, row.number, row.number,
+                        kc.col, vc.col, ("Parameter", "Value"), reason="parameter_key_value_block",
+                    )
+                    self.kv_active[kv_pair] = kv_reg
+                kv_reg.last = row.number
+                kv_reg.body_cells += 2
+                self.retain(kv_reg, (kc, vc))
+                self.profile_row(kv_reg, row, (kc, vc))
+                assigned.update(kv_pair)
+                unassigned = []
+        else:
+            for kv_key in list(self.kv_active):
+                kv_reg = self.kv_active.pop(kv_key)
+                if kv_reg.rows >= 2 and self.reserve():
+                    self.complete.append(kv_reg)
+                else:
+                    self.other_non_tabular_cells += kv_reg.body_cells
         for cell in unassigned:
             if cell.formula is not None:
                 self.standalone_formula_cells += 1
@@ -452,14 +562,27 @@ class Discovery:
         self.prev_other_cols = {c.col for c in unassigned if c.formula is None} if heads else set()
 
     def finish(self):
+        for kv in list(self.kv_active.values()):
+            if kv.rows >= 2 and self.reserve():
+                self.complete.append(kv)
+            else:
+                self.other_non_tabular_cells += kv.body_cells
+        self.kv_active.clear()
         regions = self.explicit + sorted(self.complete + self.active, key=lambda r: (r.header, r.left, r.right))
         for i, region in enumerate(regions, 1):
             region.alias = f"{self.sheet.alias}/T{i:03}"
             bounds = region_bounds(region)
-            if any(overlaps(bounds, region_bounds(other)) for other in regions if other is not region):
+            if any(
+                overlaps(bounds, region_bounds(other))
+                and not (region.kind == "manual" and other.kind == "inferred")
+                for other in regions
+                if other is not region
+            ):
                 region.flags.add("overlapping_regions")
             if any(region.left <= hi and region.right >= lo for lo, hi in self.sheet.hidden_columns):
                 region.flags.add("hidden_intersection")
+            if region.kind == "manual" and ("hidden_intersection" in region.flags or self.sheet.hidden_rows):
+                raise AuditError("restricted_override", 4, (f"{self.sheet.alias}:hidden_intersection",))
             if self.sheet.merge_limit or any(overlaps(m, (region.first, region.left, region.last, region.right))
                                              for m in self.sheet.merges if region.rows):
                 region.flags.add("merged_body")
@@ -519,6 +642,8 @@ class Study:
     def accept(self, region, sheet):
         result = self.result
         limits = self.reader.package.limits
+        if region.kind == "manual":
+            region.flags.add("manual_override")
         result.regions.append(region)
         lifecycle = "declared" if region.kind == "explicit" else "inferred" if region.resolved else "unresolved"
         result.add("Regions", region.alias, region.kind,
@@ -532,6 +657,10 @@ class Study:
             return
         result.describe(sheet.alias, sheet.name)
         result.describe(region.alias, region.name)
+        from .v2.regions import detect_wide_monthly_matrix
+        is_wide_m, _, _ = detect_wide_monthly_matrix(region.labels)
+        if is_wide_m:
+            region.flags.add("wide_monthly_matrix")
         region.columns = [column_facts(index, region, limits, self.lexicon)
                           for index in range(min(region.width, limits.columns))]
         roles = Counter(column.role for column in region.columns)

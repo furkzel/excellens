@@ -1,5 +1,13 @@
 # Değişiklikler
 
+## 2.0.0-rc1 (V2 Release Candidate — Nihai Ürün, Priority Zero, Masaüstü UX ve Salt-Python Performans Kapanışı)
+
+- **Merkezi Sürüm ve Taşınabilir Çıktılar (`src/version.py`, `main.py`)**: Ürün, motor (`2.0.0-rc1`), rapor/plan şema sürümleri ve build kimliği (`v2.0.0-rc1-offline-win64`) tek modülde toplandı; CLI `--version` bayrağı ve temsilî çıktı klasörlerinde sıfır geliştirici mutlak yolu garantisi sağlandı.
+- **Priority Zero Bütünlük Çözümleri (`src/v2/partner_contracts.py`, `batch_store.py`, `consolidator.py`, `batch.py`, `batch_reporter.py`, `drift.py`, `model_builder.py`, `schema_advisor.py`)**: İmzalı/hash’li eşleştirme onay anlık görüntüleri (`canonical_content_sha256`), çift/revize teslimlerde zorunlu açık kullanıcı kararı (`disposition_required`), `EXCEPT ALL` ve `_gold_lineage` ile Bronze→Silver→Gold mutabakatı, `BIGINT`/`DECIMAL(p,s)`/`DATE`/`TIMESTAMP`/`BOOLEAN`/`VARCHAR` fiziksel DuckDB tip projeksiyonu ve katalog mutabakatı, tutarlı `run_id` ve semantik vs ham başlık sapması ayrımı eklendi. AS-IS (`flowchart LR`) ve TO-BE (`erDiagram`) Mermaid diyagramları ayrıştırıldı.
+- **Güvenlik ve Performans Kapanışı (`src/analyzer.py`, `src/v2/ingest.py`)**: `scan_worksheet_single_pass` öncesinde arka `<sheetProtection>` öge kontrolü zorunlu tutuldu (`_xml_bytes_clearly_unrestricted`); `expat.DefaultHandler`/`DefaultHandlerExpand` temizlenerek (`DefusedXMLParser` DTD/entity kancaları tam korunarak) izole taze alt-süreçlerde `100 MiB structure` medyan `27.556s <= 30s` ve `500 MiB structure` `138.011s <= 240s` ile **8/8 zorunlu performans hedefi** salt Python’da kapatıldı.
+- **Birleşik 7 Bölümlü Masaüstü Uygulaması (`src/v2/gui_theme.py`, `src/gui.py`)**: Light/Dark tema, TR/EN, Hızlı İnceleme / Gelişmiş Analiz akışı, Home, Workbook, Batch & Partners, Data Models, Quality & Compare, Exports & History, Settings & Diagnostics bölümleri, geçici dosya kilidi olmadan tembel içe aktarım (`0.582s` soğuk açılış medyanı) ve Windows oturumunda 9 ekran görüntülü görsel doğrulama tamamlandı.
+- **Paketleme (`ExcelLens-2.0.0-rc1-Windows.zip`)**: `requirements-experimental.txt` (`fastexcel`) varsayılan kurulumdan çıkarıldı; `dist/ExcelLens-1.0.0-Stable-Windows.zip` korunarak RC1 paketi ve temiz kurulum (boşluk + Türkçe yol) doğrulandı.
+
 ## 1.0.0 (Stable — Masaüstü Arayüz, Rehber Motoru ve Nihai Sürüm)
 
 - **Modern Çevrimdışı Masaüstü Arayüz (`src/gui.py`, `ExcelLens.cmd`, `Run.cmd`)**: Terminal bağımlılığını ortadan kaldıran yüksek DPI uyumlu yerel arayüz eklendi. Kapatılıp açılabilen animasyonlu 4 adımlı rehber, açık dosya salt-okunur ve hedef klasör yazma izin onay butonları, moda göre dinamikleşen izin paneli, bölge seçici, model planı onaylayıcı ve canlı ilerleme çubuğu sunar.

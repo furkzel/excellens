@@ -1,0 +1,59 @@
+{
+  "phase": "R03",
+  "verdict": "R03_BATCH_INTELLIGENCE_PARTIAL_ACCEPTANCE",
+  "resolved_in_r03": [
+    {
+      "id": "R03-P0-01",
+      "category": "r02_artifact_integrity",
+      "summary": "Verified FK recommendations were omitted from transformation_plan_v2.json and model_validation.json",
+      "locations": ["src/v2/schema_advisor.py", "src/v2/model_builder.py"],
+      "resolution": "Draft validate_fk steps wired and revalidated against materialized physical tables with separate observation/approval/enforcement flags."
+    },
+    {
+      "id": "R03-P0-02",
+      "category": "r02_artifact_integrity",
+      "summary": "Multiple candidate keys tagged is_pk=true simultaneously and reciprocal FDs emitted overlapping decompose proposals",
+      "locations": ["src/v2/schema_advisor.py", "src/v2/model_builder.py"],
+      "resolution": "Separated selected primary_key from alternative_candidate_keys and grouped reciprocal FDs into fd_equivalence_groups with overlap rejection."
+    },
+    {
+      "id": "R03-P0-03",
+      "category": "r02_artifact_integrity",
+      "summary": "schema.sql lacked standalone executable base-table DDL, unpivot verification checked only row count/sum, and approved_plan provenance/coverage were underspecified",
+      "locations": ["src/v2/model_builder.py", "src/v2/exporter.py"],
+      "resolution": "Split execution_log.sql from DuckDB catalog-introspected schema.sql; added bidirectional EXCEPT ALL unpivot check; added approved_plan_snapshot.json, model_coverage, and cached-formula disclaimers."
+    },
+    {
+      "id": "R03-PERF-01",
+      "category": "performance_and_spill",
+      "summary": "DuckDB default temp directory could spill when allow_temp_data was false, and shared-string precheck rescanned all worksheet XMLs redundantly",
+      "locations": ["src/v2/duckdb_engine.py", "src/analyzer.py"],
+      "resolution": "Enforced temp_directory='' / max_temp_directory_size='0B' unless temp staging is authorized, and skipped redundant XML precheck when no sharedStrings/table parts exist; cut 10/100/500 MiB runtimes by ~2.7x-3.2x."
+    },
+    {
+      "id": "R03-RESUME-01",
+      "category": "checkpoint_resume_integrity",
+      "summary": "Resuming batch jobs against existing output_root failed with FileExistsError in write_batch_reports and missed report.html tampering when manifest.json existed",
+      "locations": ["src/v2/batch_reporter.py", "src/v2/batch_store.py", "src/v2/consolidator.py", "src/v2/batch.py"],
+      "resolution": "Made write_batch_reports publish atomically via staging swap; hashed manifest.json + report.html + documentation JSONs in compute_artifact_manifest_sha256; aligned cancellation code handling ('interrupted') and consolidator metadata lookup."
+    }
+  ],
+  "open_blockers_and_gates": [
+    {
+      "id": "R03-PERF-OPEN-01",
+      "severity": "medium",
+      "status": "open_gate",
+      "summary": "100 MiB structure measured 31.986s in R03 vs the <= 30.0s mandatory performance gate (7 of 8 gates pass, including 500 MiB structure at 157.078s <= 240s).",
+      "locations": ["src/extractor.py", "src/v2/ingest.py", "R03_BENCHMARK.json"],
+      "root_cause": "Pure-Python CPython per-tag pyexpat callback floor on ~9.68M cells."
+    },
+    {
+      "id": "R03-ENV-BLOCKED-01",
+      "severity": "medium",
+      "status": "environment_blocked",
+      "summary": "Compiled Rust/PyO3 or C streaming OOXML reader wheel cannot be built on this Windows host because rustc, cargo, and MSVC cl.exe are unavailable.",
+      "locations": ["V2_ARCHITECTURE.md", "V2_ROADMAP.md", "R03_BENCHMARK.json"],
+      "recommended_action": "Build and cryptographically register a compiled streaming OOXML reader wheel in wheelhouse/manifest.json on an authorized R05 build host with full differential and security tests."
+    }
+  ]
+}

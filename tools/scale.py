@@ -150,42 +150,76 @@ def write_scale(path, target_bytes, workload="raw", max_seconds=600, max_rows_pe
     return total_rows, len(columns), len(sheet_rows) + 1, total_formulas
 
 
-def benchmark(source, mode, report_out=None, format_kind="html"):
+def benchmark(source, mode, report_out=None, format_kind="html", engine="auto", export_duckdb=False):
     limits = Limits.for_profile("large")
     start = perf_counter()
     report_bytes = 0
     export_dir_bytes = 0
+    policy = Policy(mode, resource_profile="large", engine=engine)
     with source.open("rb") as stream:
+        from contextlib import ExitStack
         before = digest(stream, limits.archive_bytes)
         after_first = perf_counter()
-        result = analyze(stream, Policy(mode, resource_profile="large"), limits)
-        after_scan = perf_counter()
+        with ExitStack() as stack:
+            staging_session = None
+            if engine != "legacy" and mode in ("architecture", "export"):
+                from src.v2.staging import AuthorizedStagingSession, StagingConfig
 
-        def verify():
-            stream.seek(0)
-            if digest(stream, limits.archive_bytes) != before:
-                raise ValueError("Synthetic source mutated")
-
-        if report_out is not None:
-            formats = ("html", "xlsx") if format_kind == "both" else (format_kind,)
-            if mode == "export":
-                target = publish(
-                    report_out, result, formats, "en", verify,
-                    prepare=lambda st: extract(st, stream, Policy(mode, resource_profile="large"),
-                                               limits, result, before.hex(), [], None, True),
-                    seal=lambda st: seal(st, before.hex(), limits.export_bytes),
+                st_cfg = StagingConfig(
+                    memory_budget_bytes=512 * 1024 * 1024,
+                    disk_budget_bytes=limits.export_bytes if mode == "export" else limits.disk_bytes,
+                    threads=4,
+                    allow_temp_storage=(mode == "export" and report_out is not None),
+                    temp_root=report_out if mode == "export" else None,
+                    allow_persistent_export=(mode == "export"),
                 )
+                staging_session = stack.enter_context(
+                    AuthorizedStagingSession(
+                        st_cfg,
+                        source_sha256=before.hex(),
+                        allow_canonical_cache=(mode == "export" and report_out is not None),
+                        limits=limits,
+                    )
+                )
+                policy = Policy(mode, resource_profile="large", engine=engine, staging_session=staging_session)
+            result = analyze(stream, policy, limits)
+            after_scan = perf_counter()
+
+            def verify():
+                stream.seek(0)
+                if digest(stream, limits.archive_bytes) != before:
+                    raise ValueError("Synthetic source mutated")
+
+            if report_out is not None:
+                formats = ("html", "xlsx") if format_kind == "both" else (format_kind,)
+                if mode == "export":
+                    def prepare(st):
+                        if engine == "legacy" and not export_duckdb:
+                            return extract(st, stream, policy, limits, result, before.hex(), [], None, True)
+                        from src.v2.exporter import extract_v2
+                        return extract_v2(
+                            st, stream, policy, limits, result, before.hex(), [], None, True,
+                            export_duckdb=export_duckdb,
+                            staging_session=staging_session,
+                        )
+
+                    target = publish(
+                        report_out, result, formats, "en", verify,
+                        prepare=prepare,
+                        seal=lambda st: seal(st, before.hex(), limits.export_bytes),
+                    )
+                else:
+                    target = publish(report_out, result, formats, "en", verify)
+                export_dir_bytes = dir_bytes(target)
+                report_bytes = sum(p.stat().st_size for p in target.glob("report.*"))
             else:
-                target = publish(report_out, result, formats, "en", verify)
-            export_dir_bytes = dir_bytes(target)
-            report_bytes = sum(p.stat().st_size for p in target.glob("report.*"))
-        else:
-            verify()
+                verify()
     finish = perf_counter()
     summary = {metric.label: metric.value for section in ("Summary", "Audit Limits", "Formulas")
                for metric in result.rows.get(section, ())}
     return {
         "mode": mode,
+        "engine": engine,
         "row_count": summary.get("scanned_rows"),
         "cell_count": summary.get("scanned_cells"),
         "formula_count": summary.get("formulas"),
@@ -214,6 +248,8 @@ def main():
     parser.add_argument("--mode", nargs="+", choices=("metadata", "structure", "profile", "architecture", "export"),
                         default=("metadata", "structure"))
     parser.add_argument("--publish", action="store_true", help="Include HTML/XLSX report publish & export artifacts")
+    parser.add_argument("--engine", choices=("auto", "v2", "legacy"), default="auto")
+    parser.add_argument("--export-duckdb", action="store_true")
     parser.add_argument("--max-gen-seconds", type=int, default=600)
     parser.add_argument("--existing", type=Path, help="Benchmark an existing synthetic XLSX file")
     parser.add_argument("--generate-to", type=Path, help="Generate synthetic XLSX to this path and exit")
@@ -230,7 +266,8 @@ def main():
                 if args.publish or mode == "export":
                     out_dir = out_root_path / f"out_{mode}"
                     out_dir.mkdir()
-                print(json.dumps(benchmark(args.existing, mode, report_out=out_dir)), flush=True)
+                print(json.dumps(benchmark(args.existing, mode, report_out=out_dir,
+                                           engine=args.engine, export_duckdb=args.export_duckdb)), flush=True)
         return
     if args.generate_to is not None:
         local_path(args.generate_to)
@@ -270,7 +307,8 @@ def main():
             if args.publish or mode == "export":
                 out_dir = dir_path / f"out_{mode}"
                 out_dir.mkdir()
-            print(json.dumps(benchmark(source, mode, report_out=out_dir)), flush=True)
+            print(json.dumps(benchmark(source, mode, report_out=out_dir,
+                                       engine=args.engine, export_duckdb=args.export_duckdb)), flush=True)
 
 
 if __name__ == "__main__":

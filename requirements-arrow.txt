@@ -1,0 +1,2 @@
+# Arrow zero-copy interchange and Parquet interoperability (required by DuckDB 2.0.1 <-> Polars 2.2.0 registration on Python 3.13 win_amd64).
+pyarrow==26.0.1 --hash=sha256:8196f36a2f4cb8d2d6ef3651941b80e5ccf125d7653657d99af5bb298e7a7026

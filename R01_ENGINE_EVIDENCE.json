@@ -1,0 +1,67 @@
+{
+  "evidence_phase": "R01",
+  "verdict": "R01_CORE_PARTIAL_ACCEPTANCE",
+  "dependencies_verified": {
+    "wheel_count": 9,
+    "platforms": ["any", "win_amd64"],
+    "wheels": [
+      {"package": "defusedxml", "version": "0.7.1", "group": "core", "license": "PSFL", "sha256": "a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61"},
+      {"package": "openpyxl", "version": "3.1.5", "group": "optional", "license": "MIT", "sha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2"},
+      {"package": "et_xmlfile", "version": "2.0.0", "group": "optional", "license": "MIT", "sha256": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa"},
+      {"package": "sqlglot", "version": "27.0.0", "group": "sql", "license": "MIT", "sha256": "96722da415a607914b1c49acd8f4ffbe65e5c2feee9254a9edf63f70e0fe0208"},
+      {"package": "duckdb", "version": "2.0.1", "group": "v2-engine", "license": "Apache-2.0", "sha256": "67a7dab509897ec1f1d46283783edb8fdc005f02fde6e263fb77a8a3bf7f1b85"},
+      {"package": "polars", "version": "2.2.0", "group": "v2-engine", "license": "MIT", "sha256": "892770de126ceb0233e7dee9084c69bd49dd3c8939f90c4a53eb7b5dc735d60f"},
+      {"package": "polars-runtime-32", "version": "2.2.0", "group": "v2-engine", "license": "MIT", "sha256": "3f2d5e0a7d9e03aef11d382b36dc94246ab481b183ec3607a5d92c587f58dacf"},
+      {"package": "pyarrow", "version": "26.0.1", "group": "v2-arrow", "license": "Apache-2.0", "sha256": "8196f36a2f4cb8d2d6ef3651941b80e5ccf125d7653657d99af5bb298e7a7026"},
+      {"package": "fastexcel", "version": "0.22.0", "group": "v2-experimental", "license": "MIT", "sha256": "22f9de1ac54e8465836c7f1c6f9f3d29088ddf2e85c13a5593f8519c6707f202"}
+    ],
+    "pyarrow_finding": "Empirically proven required by duckdb==2.0.1 when registering Polars DataFrames (con.register) and converting relations (.pl() / .to_arrow_table()).",
+    "clean_room_offline_install": {
+      "command": "pip install --no-index --only-binary=:all: --require-hashes --find-links wheelhouse -r <all 6 requirements files>",
+      "pip_check": "No broken requirements found.",
+      "smoke_versions": {"duckdb": "2.0.1", "polars": "2.2.0", "pyarrow": "26.0.1", "fastexcel": "0.22.0"},
+      "exit_code": 0
+    }
+  },
+  "engine_security_and_fidelity": {
+    "duckdb_hardening": {
+      "pragmas": [
+        "SET autoinstall_known_extensions = false",
+        "SET autoload_known_extensions = false",
+        "SET allow_unsigned_extensions = false",
+        "SET threads = <1..16>",
+        "SET memory_limit = '<MB>MB'",
+        "SET temp_directory = '<local_path>'",
+        "SET max_temp_directory_size = '<MB>MB'",
+        "SET enable_external_access = false",
+        "SET lock_configuration = true"
+      ],
+      "blocked_statements_tested": [
+        "SET enable_external_access = true",
+        "SET autoinstall_known_extensions = true",
+        "INSTALL httpfs",
+        "LOAD httpfs",
+        "SELECT * FROM read_csv(...)",
+        "COPY (...) TO '...' (FORMAT PARQUET)"
+      ],
+      "parquet_export_mechanism": "cursor().sql(...).to_arrow_table() -> polars.from_arrow() -> df.write_parquet() while DuckDB lock_configuration=true stays enforced"
+    },
+    "polars_decimal_oracle": {
+      "float64_threshold": "Chunk lengths <=13 ASCII chars, no exponent, abs <=1e11 merged via 64-digit Decimal Chan Welford",
+      "catastrophic_cancellation_oracle": "Series >13 chars, scientific notation, or >1e11 magnitude automatically fall back to 64-digit Decimal Welford (verified on 1e16+1..3)"
+    },
+    "fastexcel_experimental_evidence": {
+      "layer1_preflight_required": true,
+      "restricted_workbooks_refused": true,
+      "precision_loss_reproduced": "0012.1250000000000000012300 truncated to 12.125",
+      "error_cell_loss_reproduced": "#DIV/0! returned as null",
+      "uncached_formula_sheet_omitted": "SYNTH Formulas sheet returned empty (0, 0)"
+    }
+  },
+  "packaging_checks": {
+    "verify_wheels": "PASS (9 wheels, platforms: any, win_amd64)",
+    "candidate_zip_build_and_verify": "PASS (sha256: db2d38051e49c9baa27ae89c685e74b93c275aa8d8e1291f4a2e6f9f7b09da5a)",
+    "preserved_v1_stable_zip_sha256": "37203be00d783339a72b1b3dcb76534f5cff57bfc3941272cca05925f377f4cb",
+    "main_check": "PASS (safe_xml=true, v2_duckdb=true, v2_polars=true, v2_arrow=true, v2_fast_reader_experimental=true)"
+  }
+}

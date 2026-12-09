@@ -1,0 +1,71 @@
+{
+  "phase": "R03",
+  "verdict": "R03_BATCH_INTELLIGENCE_PARTIAL_ACCEPTANCE",
+  "baseline_preserved": {
+    "baseline_commit": "b03e96bfa7887397e426615c24bed726d0168484",
+    "stable_archive_path": "dist/ExcelLens-1.0.0-Stable-Windows.zip",
+    "stable_archive_sha256": "37203be00d783339a72b1b3dcb76534f5cff57bfc3941272cca05925f377f4cb",
+    "stable_archive_untouched": true
+  },
+  "priority_zero_r02_resolutions": [
+    "4.1_fk_integration: Approved validate_fk steps wired into transformation_plan_v2.json and independently revalidated in model_validation.json with distinct observed/verified/approved/enforcement states",
+    "4.2_pk_vs_candidate_keys: schema_advisor.json separates single selected primary_key (is_pk=true) from alternative_candidate_keys (identifier priority, no synthetic longitudinal PK claim)",
+    "4.3_fd_equivalence_groups: Reciprocal/overlapping FDs grouped into fd_equivalence_groups; conflicting overlapping decompose operations rejected",
+    "4.4_standalone_schema_sql: Catalog-introspected standalone DDL separated into schema.sql vs execution_log.sql, verified executable in clean :memory: DuckDB",
+    "4.5_strong_unpivot_verification: Standalone verify_unpivot_equivalence validates bidirectional EXCEPT ALL + per-period null/blank/multiplicity + Decimal sum (adversarial swapped-period regression tested)",
+    "4.6_plan_provenance: approved_plan_snapshot.json binds approved_plan_sha256, source_sha256, authorization_scope, plan_version, run_id",
+    "4.7_coverage_and_formula_boundaries: explicit model_coverage + cached_value_formula_disclaimer distinguishing formula translation from cached snapshot selection",
+    "4.8_evidence_quality: CLI exit codes and R03 regression assertions validated without test relaxation"
+  ],
+  "r03_implemented_modules": [
+    "src/v2/partner_contracts.py",
+    "src/v2/column_matcher.py",
+    "src/v2/quality.py",
+    "src/v2/drift.py",
+    "src/v2/batch_store.py",
+    "src/v2/batch.py",
+    "src/v2/consolidator.py",
+    "src/v2/batch_reporter.py",
+    "src/v2/gui_batch.py",
+    "main.py",
+    "src/gui.py",
+    "examples/generate_r03_batch_fixtures.py"
+  ],
+  "wheelhouse_verification": {
+    "wheel_count": 9,
+    "platforms": ["any", "win_amd64"],
+    "digests": {
+      "defusedxml-0.7.1-py2.py3-none-any.whl": "a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61",
+      "duckdb-2.0.1-cp312-abi3-win_amd64.whl": "67a7dab509897ec1f1d46283783edb8fdc005f02fde6e263fb77a8a3bf7f1b85",
+      "et_xmlfile-2.0.0-py3-none-any.whl": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa",
+      "fastexcel-0.22.0-cp311-abi3-win_amd64.whl": "22f9de1ac54e8465836c7f1c6f9f3d29088ddf2e85c13a5593f8519c6707f202",
+      "openpyxl-3.1.5-py2.py3-none-any.whl": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2",
+      "polars-2.2.0-py3-none-any.whl": "892770de126ceb0233e7dee9084c69bd49dd3c8939f90c4a53eb7b5dc735d60f",
+      "polars_runtime_32-2.2.0-cp311-abi3-win_amd64.whl": "3f2d5e0a7d9e03aef11d382b36dc94246ab481b183ec3607a5d92c587f58dacf",
+      "pyarrow-26.0.1-cp313-cp313-win_amd64.whl": "8196f36a2f4cb8d2d6ef3651941b80e5ccf125d7653657d99af5bb298e7a7026",
+      "sqlglot-27.0.0-py3-none-any.whl": "96722da415a607914b1c49acd8f4ffbe65e5c2feee9254a9edf63f70e0fe0208"
+    },
+    "candidate_archive_sha256_temp_verified": "0aea3c3842e8e18b51ad4d43ef16db2b1c9763f1612bf13b6593693bf7a31b41",
+    "cleanroom_offline_install": {
+      "flags": "--no-index --only-binary=:all: --require-hashes --find-links wheelhouse",
+      "pip_check": "No broken requirements found.",
+      "smoke_tests": "6 tests in 11.734s OK"
+    }
+  },
+  "representative_outputs": {
+    "r02_dir": "artifacts/r02_synthetic_outputs",
+    "r03_dir": "artifacts/r03_batch_outputs",
+    "r03_files": [
+      "batch_manifest.json",
+      "batch_report.html",
+      "batch_report.xlsx",
+      "batch_results.json",
+      "consolidation_summary.json",
+      "ctr_partner_motor_eur.json",
+      "mapping_lineage.json",
+      "quality_findings.json",
+      "reconciliation.json",
+      "schema_drift.json"
+    ]
+  }
+}

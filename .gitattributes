@@ -1,0 +1,34 @@
+# Deterministic line endings across Windows and POSIX checkouts.
+* text=auto eol=lf
+
+# Cryptographic manifests and dependency locks must remain LF.
+wheelhouse/SHA256SUMS.txt text eol=lf
+wheelhouse/manifest.json text eol=lf
+requirements*.txt text eol=lf
+
+# Source, tests, workflows, and documentation.
+*.py text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.toml text eol=lf
+*.txt text eol=lf
+*.html text eol=lf
+*.css text eol=lf
+*.sql text eol=lf
+*.ps1 text eol=lf
+
+# Windows batch launchers require CRLF.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Binary packages and test fixtures.
+*.whl binary
+*.zip binary
+*.xlsx binary
+*.xlsm binary
+*.sqlite binary
+*.bin binary
+*.png binary
+*.ico binary

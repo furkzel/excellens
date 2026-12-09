@@ -1,2 +1,4 @@
 """ExcelLens workbook audit and architecture."""
-__version__ = "1.0.0"
+from .version import PRODUCT_VERSION
+
+__version__ = PRODUCT_VERSION

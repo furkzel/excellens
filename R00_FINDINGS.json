@@ -1,0 +1,214 @@
+{
+  "schema_version": 1,
+  "baseline_commit": "b03e96bfa7887397e426615c24bed726d0168484",
+  "audit_date": "2026-12-08",
+  "findings": [
+    {
+      "id": "R00-DEF-01",
+      "classification": "reproduced_defect",
+      "severity": "high",
+      "area": "Release Packaging & GitHub Actions Run 48050211638",
+      "source_refs": [
+        {"path": "tools/build_pilot.py", "lines": "50-55"},
+        {"path": ".github/workflows/release.yml", "lines": "28-33"},
+        {"path": ".github/workflows/ci.yml", "lines": "17-31"}
+      ],
+      "reproducer": "Checkout wheelhouse/SHA256SUMS.txt with Windows core.autocrlf=true (CRLF) or replace LF with CRLF, then invoke build_pilot.verify_wheels(contents, entries).",
+      "expected": "Cryptographic verification hashes wheel bytes against parsed SHA256SUMS.txt entries without failing on repository checkout line endings, and CI pwsh steps halt immediately on first non-zero native exit code.",
+      "observed": "In run 48050211638 on windows-latest, Step 4 (pip --require-hashes) passed, proving wheels were intact, but Step 5 crashed with ValueError: Wheel SHA-256 mismatch because raw CRLF SHA256SUMS.txt bytes were compared against LF manifest(expected) bytes. Secondary pwsh step lacked $PSNativeCommandUseErrorActionPreference = $true and crashed with FileNotFoundError.",
+      "fix_applied": "Added .gitattributes pinning LF for manifests/code and CRLF for .cmd/.bat; implemented tools/wheel_manifest.py parsing SHA256SUMS.txt line-by-line strictly while verifying exact SHA-256 and size_bytes against wheelhouse/manifest.json and requirements*.txt; canonicalized ZIP manifest text to LF after verification; enabled $PSNativeCommandUseErrorActionPreference = $true in ci.yml and release.yml.",
+      "regression_tests": [
+        "tests/test_wheel_manifest.py::WheelManifestTests::test_crlf_sha256sums_reproduces_ci_48050211638_and_passes_strict_verification"
+      ],
+      "capability_state": "verified",
+      "status": "fixed_in_r00"
+    },
+    {
+      "id": "R00-DEF-02",
+      "classification": "reproduced_defect",
+      "severity": "high",
+      "area": "GUI Remediation & Permission Boundaries",
+      "source_refs": [
+        {"path": "src/gui.py", "lines": "176,1167-1215"},
+        {"path": "src/guidance.py", "lines": "163-164,330-332"}
+      ],
+      "reproducer": "Instantiate GuiState() or call ExcelLensApp.apply_action('prepare_clean_export') after an architecture scan containing clean formula regions, or call apply_action('enable_visible_shared_strings') in metadata/structure mode.",
+      "expected": "Sensitive permissions (allow_data_export, allow_formula_data, analytical_sql, internal_names) default to False and are never granted implicitly by navigation/remediation shortcuts; mode is never escalated silently.",
+      "observed": "GuiState.analytical_sql defaulted to True; prepare_clean_export implicitly set allow_data_export=True, analytical_sql=True, and allow_formula_data=True; enable_visible_shared_strings silently escalated metadata/structure mode to architecture.",
+      "fix_applied": "Set GuiState.analytical_sql=False; restricted prepare_clean_export to mode='export' and clean region pre-selection only; gated enable_visible_shared_strings, enable_data_export, enable_formula_data, and enable_internal_names strictly to modes that permit them without side-effect escalations; updated src/guidance.py labels and hints.",
+      "regression_tests": [
+        "tests/test_r00_adversarial.py::R00AdversarialTests::test_authorization_scope_cli_and_gui_remediation_never_escalate",
+        "tests/test_gui_and_guidance.py::GuiLogicAndWidgetTests::test_tkinter_app_smoke_guide_modes_lang_and_actions"
+      ],
+      "capability_state": "verified",
+      "status": "fixed_in_r00"
+    },
+    {
+      "id": "R00-DEF-03",
+      "classification": "reproduced_defect",
+      "severity": "high",
+      "area": "Hidden-Column Coverage Accounting & Side-Channel",
+      "source_refs": [
+        {"path": "src/extractor.py", "lines": "344,742-756"},
+        {"path": "src/analyzer.py", "lines": "309,334,468-482,502"}
+      ],
+      "reproducer": "Run Policy('architecture', allow_visible_shared_strings=True) on mixed.xlsx containing hidden column F (13 cells).",
+      "expected": "sum(6 non-overlapping coverage buckets) == cov['total_scanned_cells'] == Workbook.scanned_cells == sum(Sheet.scanned_cells), while hidden cell count is never disclosed.",
+      "observed": "WorkbookReader.rows() incremented self.scanned_cells for hidden-column cells skipped from row.cells, yielding bucket_sum=52, S001.scanned_cells=52, but Workbook.scanned_cells=65 and total_scanned_cells=65 (diff=13, leaking hidden-column cell count).",
+      "fix_applied": "Added separate WorkbookReader.budget_cells for DoS cell_budget enforcement on all XML <c> elements while incrementing scanned_cells strictly when visible unprotected cells are yielded; added cov['hidden_cells_excluded'] and cov['hidden_cell_count']='restricted_not_disclosed'.",
+      "regression_tests": [
+        "tests/test_r00_adversarial.py::R00AdversarialTests::test_hidden_column_coverage_accounting_and_budget_enforcement",
+        "tests/test_fr05_coverage_lineage.py::FR05CoverageAndFR10TerminologyTests::test_exact_non_overlapping_coverage_on_architecture_fixture"
+      ],
+      "capability_state": "verified",
+      "status": "fixed_in_r00"
+    },
+    {
+      "id": "R00-DEF-04",
+      "classification": "reproduced_defect",
+      "severity": "high",
+      "area": "Uncached Formula Guards in Canonical Ledger & Analytical SQL",
+      "source_refs": [
+        {"path": "src/exporter.py", "lines": "270-275,461-466"}
+      ],
+      "reproducer": "Export with --allow-formula-data --analytical-sql a table whose Amount column has 10 plain integers and 1 uncached formula <c r='B12'><f>SUM(B2:B11)</f></c>.",
+      "expected": "Formula-bearing quantitative column must suppress exact_decimal_total in validation.json and keep type_policy='text' in analytical_mapping.json regardless of whether the formula cell is cached.",
+      "observed": "Because uncached formula cells decode as kind='blank', Ledger.observe skipped formula detection (emitting exact_decimal_total='650') and infer_analytical_columns skipped st['has_formula']=True (emitting type_policy='exact_integer').",
+      "fix_applied": "Evaluated formula is not None before kind == 'blank' filtering in both Ledger.observe() and infer_analytical_columns().",
+      "regression_tests": [
+        "tests/test_r00_adversarial.py::R00AdversarialTests::test_formula_cache_statuses_and_uncached_quantitative_guards"
+      ],
+      "capability_state": "verified",
+      "status": "fixed_in_r00"
+    },
+    {
+      "id": "R00-DEF-05",
+      "classification": "reproduced_defect",
+      "severity": "medium",
+      "area": "Formula Lexical Analysis",
+      "source_refs": [
+        {"path": "src/formulas.py", "lines": "84-85"}
+      ],
+      "reproducer": "Call src.formulas.shape('   ', (1, 1)).",
+      "expected": "Whitespace-only formula is rejected with reason 'unsupported_syntax'.",
+      "observed": "shape('   ', (1, 1)) returned empty reasons set() because only bool(formula) was checked.",
+      "fix_applied": "Updated shape() to check not formula or not formula.strip(), assigning 'formula_limit' only when len > 8192 and 'unsupported_syntax' otherwise.",
+      "regression_tests": [
+        "tests/test_r00_adversarial.py::R00AdversarialTests::test_formula_cache_statuses_and_uncached_quantitative_guards"
+      ],
+      "capability_state": "verified",
+      "status": "fixed_in_r00"
+    },
+    {
+      "id": "R00-DEF-06",
+      "classification": "reproduced_defect",
+      "severity": "medium",
+      "area": "Hard-Coded Wheel Count & Extensibility",
+      "source_refs": [
+        {"path": "tools/build_pilot.py", "lines": "34-38,50-55"}
+      ],
+      "reproducer": "Inspect tools/build_pilot.py verify_wheels() and FILES tuple.",
+      "expected": "Dependency manifest supports extensible pure-Python and platform-specific binary wheels (e.g. win_amd64) with zero hard-coded counts.",
+      "observed": "verify_wheels() enforced len(expected) != 4 and FILES hard-coded 4 pure-Python wheel paths.",
+      "fix_applied": "Created wheelhouse/manifest.json (schema v1) and tools/wheel_manifest.py with PEP 427 tag parsing and requirements hash cross-checks; updated tools/build_pilot.py to derive wheel membership dynamically from manifest.json.",
+      "regression_tests": [
+        "tests/test_wheel_manifest.py::WheelManifestTests::test_extensible_platform_binary_wheel_manifest_no_hardcoded_count"
+      ],
+      "capability_state": "verified",
+      "status": "fixed_in_r00"
+    },
+    {
+      "id": "R00-DEF-07",
+      "classification": "reproduced_defect",
+      "severity": "medium",
+      "area": "CLI Flag Validation & GUI Cancellation",
+      "source_refs": [
+        {"path": "main.py", "lines": "337-345,358-379"}
+      ],
+      "reproducer": "Run CLI with --mode architecture --allow-internal-names (without --report-policy internal), or raise KeyboardInterrupt inside run_audit_for_gui().",
+      "expected": "Unused privilege flag --allow-internal-names without --report-policy internal returns exit 2; KeyboardInterrupt in run_audit_for_gui returns exit 130 with AuditError('interrupted', 130).",
+      "observed": "--allow-internal-names was accepted silently when policy was redacted; run_audit_for_gui caught KeyboardInterrupt under neither AuditError nor KeyboardInterrupt (actually BaseException bypassed except Exception and propagated uncaught).",
+      "fix_applied": "Rejected --allow-internal-names unless --report-policy internal in _validated_run_params(); added explicit except KeyboardInterrupt returning (130, None, None, AuditError('interrupted', 130)) in run_audit_for_gui().",
+      "regression_tests": [
+        "tests/test_r00_adversarial.py::R00AdversarialTests::test_authorization_scope_cli_and_gui_remediation_never_escalate",
+        "tests/test_r00_adversarial.py::R00AdversarialTests::test_cancellation_across_cli_gui_and_contract_token"
+      ],
+      "capability_state": "verified",
+      "status": "fixed_in_r00"
+    },
+    {
+      "id": "R00-RISK-01",
+      "classification": "static_risk",
+      "severity": "high",
+      "area": "Premature Stable Claim & Release Governance Contradictions",
+      "source_refs": [
+        {"path": "docs/FINAL_REVIEW_EVIDENCE.json", "lines": "4-5,14-44"},
+        {"path": "docs/FINAL_REVIEW_REPORT.md", "lines": "3,11-26"},
+        {"path": "docs/VERIFICATION.md", "lines": "3,8-11"},
+        {"path": "tools/publish_github.ps1", "lines": "59,67-68,78"}
+      ],
+      "reproducer": "Compare docs/FINAL_REVIEW_EVIDENCE.json overall_status='V1_0_0_STABLE_READY' / stable_claimed=true against open gates and failed CI run 48050211638.",
+      "expected": "Stable readiness is never claimed while mandatory gates remain unverified/blocked/failed; release scripts refuse destructive tag/release overwrites.",
+      "observed": "v1.0.0 was tagged and labeled Stable while 500 MB scan modes were NOT VALIDATED AT 500 MB, 100 MB export was NOT_RUN, Python 3.15 was NOT VALIDATED, V1/V2 ZIP hashes were OS-ACL-blocked, browser render was PENDING, and publish_github.ps1 used git tag -f / push -f / --clobber.",
+      "fix_applied": "Hardened tools/publish_github.ps1 to remove -f/--clobber and require -ConfirmPublish; documented governance reconciliation in R00_RED_TEAM_REPORT.md and R00_HANDOVER.md without modifying preserved v1.0.0 release assets.",
+      "regression_tests": [],
+      "capability_state": "verified",
+      "status": "mitigated_in_r00_governance"
+    },
+    {
+      "id": "R00-RISK-02",
+      "classification": "static_risk",
+      "severity": "low",
+      "area": "Documentation Precision Alignment (Welford Decimal Digits)",
+      "source_refs": [
+        {"path": "src/reporter.py", "lines": "180,203"},
+        {"path": "src/profiling.py", "lines": "15,84"}
+      ],
+      "reproducer": "Compare src/profiling.py WELFORD_CONTEXT = Context(prec=64) against src/reporter.py methodology strings.",
+      "expected": "Methodology notes report exact precision implemented in code (64-digit Decimal).",
+      "observed": "src/reporter.py stated 50-digit Decimal.",
+      "fix_applied": "Updated src/reporter.py:180 and :203 to 64 haneli Decimal / 64-digit Decimal.",
+      "regression_tests": [],
+      "capability_state": "verified",
+      "status": "fixed_in_r00"
+    },
+    {
+      "id": "R00-RISK-03",
+      "classification": "static_risk",
+      "severity": "low",
+      "area": "Inconsistent Sheet Alias Disclosure & Formula Cache Type Semantics",
+      "source_refs": [
+        {"path": "src/analyzer.py", "lines": "276-277,320"},
+        {"path": "src/intelligence.py", "lines": "533"},
+        {"path": "src/extractor.py", "lines": "775-777"}
+      ],
+      "reproducer": "Static audit of visible sheet with hidden rows/columns and resolved table region under --report-policy internal, plus formula cell with unparseable <v>.",
+      "expected": "Sheet-level internal name policy and formula cache validity should follow one consistent rule across V2 IngestionEngine.",
+      "observed": "analyzer.py:276 suppresses describe(sheet.alias, sheet.name) when hidden rows/cols exist, whereas intelligence.py:533 calls describe(sheet.alias, sheet.name) for resolved regions on that sheet (visible sheet name only; no hidden data leaked); extractor.py:775 marks cached=True whenever <v> text exists even if value() yields unsupported/unavailable (blocked at export by UNSUPPORTED_EXPORT).",
+      "fix_applied": "Preserved v1.0.0 runtime behavior for existing test compatibility; codified explicit cache_status: CapabilityState and SheetDescriptor visibility separation in src/contracts.py for V2 R01 implementation.",
+      "regression_tests": [],
+      "capability_state": "inferred",
+      "status": "deferred_to_r01_contract"
+    },
+    {
+      "id": "R00-ARCH-01",
+      "classification": "architectural_recommendation",
+      "severity": "info",
+      "area": "Pure-Python XML & Single-Row SQLite Bottleneck at 100 MB–500 MB",
+      "source_refs": [
+        {"path": "src/security.py", "lines": "294-379,566-601"},
+        {"path": "src/exporter.py", "lines": "171-242,551-658"},
+        {"path": "src/contracts.py", "lines": "1-351"}
+      ],
+      "reproducer": "Run tools/scale.py across 10 MB, 100 MB, and 500 MB fixtures (see R00_BENCHMARK.json).",
+      "expected": "100 MB–500 MB workbooks complete profiling, discovery, and authorized staging well inside interactive desktop latency and <1 GB RAM.",
+      "observed": "Pure-Python XML streaming + per-cell object allocation + JSON canonical export exceeds 600s budget at 100 MB export and 500 MB structure/profile/architecture/export.",
+      "fix_applied": "Defined V2_ARCHITECTURE.md, V2_ROADMAP.md, src/capabilities.py, and src/contracts.py implementing security-gated hybrid python-calamine ingestion + hardened DuckDB/Polars staging for R01+.",
+      "regression_tests": [
+        "tests/test_r00_adversarial.py::R00AdversarialTests::test_capability_states_taxonomy"
+      ],
+      "capability_state": "not_evaluated",
+      "status": "planned_for_r01_r05"
+    }
+  ]
+}

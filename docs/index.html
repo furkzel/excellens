@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ExcelLens v1.0.0 (Stable) · Çevrimdışı Çalışma Kitabı Denetimi &amp; Masaüstü Uygulaması</title>
-<meta name="description" content="ExcelLens v1.0.0 Stable: Çevrimdışı, salt okunur masaüstü arayüz ve CLI ile .xlsx/.xlsm denetimi, ilişki keşfi, öneri motoru ve kayıpsız canonical SQLite ihracı.">
+<title>ExcelLens v2.0.0-rc1 · Çevrimdışı Workbook Intelligence &amp; Masaüstü Uygulaması</title>
+<meta name="description" content="ExcelLens v2.0.0-rc1: Çevrimdışı, salt okunur 7 bölümlü masaüstü uygulamasıyla .xlsx/.xlsm denetimi, DuckDB/Polars ilişki keşfi, iş ortağı toplu iş ve mutabakatı.">
 <style>
   :root {
     --bg: #f1f5f8;
@@ -261,7 +261,7 @@
 <header class="hero">
   <div class="hero-inner">
     <div class="top-bar">
-      <span class="badge">v1.0.0 Stable · Offline Desktop GUI &amp; CLI · All Rights Reserved</span>
+      <span class="badge">v2.0.0-rc1 (Release Candidate) · Offline Desktop &amp; CLI · All Rights Reserved</span>
       <div class="lang-switch" role="group" aria-label="Language">
         <button type="button" class="lang-btn active" id="btn-tr" onclick="setLang('tr')">TR</button>
         <button type="button" class="lang-btn" id="btn-en" onclick="setLang('en')">EN</button>
@@ -275,16 +275,13 @@
       Zero-terminal, offline, read-only desktop GUI &amp; CLI for <code>.xlsx</code> / <code>.xlsm</code> workbook auditing, dependency &amp; architecture discovery, actionable guidance, and lossless canonical SQLite export.
     </p>
     <div class="cta-row">
-      <a class="btn btn-primary" href="https://github.com/furkzel/excellens/releases/download/v1.0.0/ExcelLens-1.0.0-Stable-Windows.zip">
-        <span data-lang="tr">v1.0.0 Stable İndir (.zip · 938 KB)</span>
-        <span data-lang="en">Download v1.0.0 Stable (.zip · 938 KB)</span>
-      </a>
-      <a class="btn btn-secondary" href="https://github.com/furkzel/excellens/releases/download/v1.0.0/ExcelLens-1.0.0-Stable-Windows.zip.sha256">
-        SHA-256 (.sha256)
+      <a class="btn btn-primary" href="https://github.com/furkzel/excellens/releases/tag/v1.0.0">
+        <span data-lang="tr">Mevcut v1.0.0 Stable (GitHub Releases)</span>
+        <span data-lang="en">Current v1.0.0 Stable Release</span>
       </a>
       <a class="btn btn-secondary" href="https://github.com/furkzel/excellens/releases">
-        <span data-lang="tr">Tüm Sürümler</span>
-        <span data-lang="en">GitHub Releases</span>
+        <span data-lang="tr">Tüm Sürümler (V2 RC1 hazırlıkta)</span>
+        <span data-lang="en">All Releases (v2.0.0-rc1 staged)</span>
       </a>
       <a class="btn btn-secondary" href="https://github.com/furkzel/excellens">
         <span data-lang="tr">Kaynak Depo</span>
@@ -308,19 +305,19 @@
 <main>
   <div class="notice">
     <span data-lang="tr">
-      <strong>v1.0.0 Stable Yayında:</strong> Çevrimdışı masaüstü arayüzü (<code>ExcelLens.cmd</code>), akıllı hata çözümleyici ve öneri motoru, dahili saf-Python MS-CFB/MS-OVBA statik VBA okuyucu, doğrudan expat XML akış hızlandırması ve görünür <code>sharedStrings</code> kapsam kontrolü ile Windows 11 x64 + Python 3.13.17 üzerinde doğrulandı.
+      <strong>v2.0.0-rc1 Sürüm Adayı Hazır:</strong> Birleşik 7 bölümlü masaüstü arayüzü (Light/Dark, TR/EN, Hızlı/Gelişmiş), DuckDB/Polars/Arrow analitik motorları, iş ortağı şema kontratları, drift ve Bronze/Silver/Gold mutabakatı ile <strong>166/166</strong> test ve <strong>8/8</strong> zorunlu performans hedefi Windows 11 x64 + Python 3.13 üzerinde doğrulandı.
     </span>
     <span data-lang="en">
-      <strong>v1.0.0 Stable Released:</strong> Verified on Windows 11 x64 + Python 3.13.17 with the offline Desktop GUI (<code>ExcelLens.cmd</code>), actionable guidance &amp; remediation engine, built-in pure-Python MS-CFB/MS-OVBA static VBA reader, direct-expat XML streaming, and visible-only <code>sharedStrings</code> scoping.
+      <strong>v2.0.0-rc1 Release Candidate Ready:</strong> Verified on Windows 11 x64 + Python 3.13 with the unified 7-section Desktop UI (Light/Dark, TR/EN, Quick/Advanced), DuckDB/Polars/Arrow engines, partner schema contracts, drift &amp; Bronze/Silver/Gold reconciliation, <strong>166/166</strong> passing tests, and all <strong>8/8</strong> mandatory benchmark targets closed in pure Python.
     </span>
   </div>
 
   <div class="scope-note">
     <span data-lang="tr">
-      <strong>Doğrulanan Kapsam Sınırları:</strong> Python 3.13.17 x64 üzerinde tüm birim testleri, temiz çevrimdışı wheel kurulumu ve 10 MB / 100 MB (ve 500 MB <code>metadata</code>) ölçümleri tam doğrulandı. Python 3.15 çalışma zamanı (<code>NOT VALIDATED ON PYTHON 3.15</code>) ve 500 MB tarama modları (<code>NOT VALIDATED AT 500 MB</code>, 600 sn bütçesi aşımı) kapsam dışı bırakılmıştır; kurumsal IT ve gerçek veri onayı kurum içi süreçle tamamlanır.
+      <strong>Doğrulanan Kapsam Sınırları:</strong> Yalnızca <code>.xlsx</code>/<code>.xlsm</code> (statik okuma; formül yeniden hesaplama, VBA/Power Query çalıştırma, şifreli/.xls/.xlsb yok) desteklenir. V2 tam wheelhouse yalnıca Windows x64 + Python <strong>3.13</strong> (<code>3.13-win_amd64</code>) için doğrulanmıştır; 500 MiB üzerinde yalnızca <code>metadata</code> ve <code>structure</code> doğrulanmıştır (<strong>NOT VALIDATED AT 500 MB</strong> tam profil/ihraç). Kurumsal IT, sahip onayı ve uzaktan CI kapıları <code>Stable</code> öncesi ayrıdır.
     </span>
     <span data-lang="en">
-      <strong>Validated Scope Envelope:</strong> All unit tests, clean-room offline wheel installs, and 10 MB / 100 MB (plus 500 MB <code>metadata</code>) benchmarks passed on Windows 11 x64 + Python 3.13.17. <code>NOT VALIDATED ON PYTHON 3.15</code> and 500 MB full scan modes (<code>NOT VALIDATED AT 500 MB</code> within 600s budget) remain outside the validated envelope; corporate IT and data-owner sign-off remain institutional gates.
+      <strong>Validated Scope Envelope:</strong> Static <code>.xlsx</code>/<code>.xlsm</code> only (no formula recalculation, no VBA/Power Query execution, no encrypted/<code>.xls</code>/<code>.xlsb</code>). V2 offline wheels are verified strictly on Windows x64 + Python <strong>3.13</strong> (<code>3.13-win_amd64</code>); at 500 MiB only <code>metadata</code> and <code>structure</code> are validated (full profile/export <strong>NOT VALIDATED AT 500 MB</strong>). Owner, IT, and remote CI sign-off remain separate before any <code>Stable</code> release.
     </span>
   </div>
 
@@ -328,20 +325,20 @@
     <h2 data-lang="tr">1. İndirilebilir Paket ve Bütünlük Doğrulama</h2>
     <h2 data-lang="en">1. Downloadable Package &amp; Integrity Verification</h2>
     <div class="kpi-row">
-      <div class="kpi"><span>Release Tag</span><b>v1.0.0 (Stable)</b></div>
-      <div class="kpi"><span>Python</span><b>3.12+ (3.13.17 tested)</b></div>
-      <div class="kpi"><span>Offline Wheels</span><b>defusedxml · openpyxl · sqlglot</b></div>
-      <div class="kpi"><span>Desktop GUI</span><b>Built-in Tkinter (0 deps)</b></div>
+      <div class="kpi"><span>Current Version</span><b>v2.0.0-rc1 (Candidate)</b></div>
+      <div class="kpi"><span>Verified Python Matrix</span><b>3.13-win_amd64 (3.13.17)</b></div>
+      <div class="kpi"><span>Default Offline Wheels</span><b>8 wheels (DuckDB · Polars · Arrow)</b></div>
+      <div class="kpi"><span>Desktop Shell</span><b>7-Section Tkinter (Light / Dark)</b></div>
     </div>
     <p data-lang="tr">
-      Dağıtım paketi masaüstü arayüzü, CLI, tüm testleri, sentetik üreticileri ve kurumsal çevrimdışı kurulum için hash sabitlenmiş wheel’leri (<code>wheelhouse/</code>) içerir. Açmadan önce SHA-256 özetini doğrulayın:
+      V2 Release Candidate paketi (<code>ExcelLens-2.0.0-rc1-Windows.zip</code>) birleşik 7 bölümlü masaüstü arayüzü, CLI, toplu iş/ortak zekâsı, tüm testleri ve hash sabitlenmiş varsayılan 8 çevrimdışı wheel’i içerir (<code>fastexcel</code> deneysel olarak kurulum dışındadır). Önceki <code>v1.0.0 (Stable)</code> arşivi bozulmadan korunur:
     </p>
     <p data-lang="en">
-      The release archive bundles the Desktop GUI, CLI, full test suite, synthetic fixtures, documentation, and hash-pinned offline wheels (<code>wheelhouse/</code>). Verify SHA-256 before extraction:
+      The V2 Release Candidate archive (<code>ExcelLens-2.0.0-rc1-Windows.zip</code>) bundles the 7-section Desktop UI, CLI, batch/partner intelligence, full test suite, and the default 8 hash-pinned wheels (<code>fastexcel</code> is excluded by default). The preserved <code>v1.0.0 (Stable)</code> archive remains untouched:
     </p>
     <div class="hash-box">
       <div>
-        <strong>SHA-256 (ExcelLens-1.0.0-Stable-Windows.zip):</strong><br>
+        <strong>Preserved v1.0.0 Stable SHA-256 (ExcelLens-1.0.0-Stable-Windows.zip):</strong><br>
         <code id="release-sha256">37203be00d783339a72b1b3dcb76534f5cff57bfc3941272cca05925f377f4cb</code>
       </div>
       <button type="button" class="copy-btn" onclick="copyText('release-sha256', this)">Copy SHA-256</button>
@@ -429,15 +426,15 @@
     <div class="code-wrap">
       <button type="button" class="copy-btn" onclick="copyText('ps-install', this)">Copy</button>
       <pre id="ps-install"># 1. Verify archive hash and extract to an approved local path (outside OneDrive)
-Get-FileHash .\ExcelLens-1.0.0-Stable-Windows.zip -Algorithm SHA256
-Expand-Archive .\ExcelLens-1.0.0-Stable-Windows.zip -DestinationPath .\ExcelLens-App
+Get-FileHash .\ExcelLens-2.0.0-rc1-Windows.zip -Algorithm SHA256
+Expand-Archive .\ExcelLens-2.0.0-rc1-Windows.zip -DestinationPath .\ExcelLens-App
 Set-Location .\ExcelLens-App
 
 # 2. Create clean venv and install strictly offline from pinned wheelhouse
 python -m venv .venv
 $Py = (Resolve-Path '.\.venv\Scripts\python.exe').Path
 $Wheels = (Resolve-Path '.\wheelhouse').Path
-&amp; $Py -m pip --disable-pip-version-check install --no-index --only-binary=:all: --require-hashes --find-links "$Wheels" -r requirements.txt -r requirements-optional.txt -r requirements-sql.txt
+&amp; $Py -m pip --disable-pip-version-check install --no-index --only-binary=:all: --require-hashes --find-links "$Wheels" -r requirements.txt -r requirements-optional.txt -r requirements-sql.txt -r requirements-v2.txt -r requirements-arrow.txt
 
 # 3. Launch the modern Desktop GUI (zero console window)
 .\ExcelLens.cmd
@@ -553,17 +550,18 @@ New-Item -ItemType Directory -Force -Path .\out | Out-Null
           </tr>
         </thead>
         <tbody>
-          <tr><td>10 MB</td><td class="num">10,627,423 / 46,111,605</td><td>metadata</td><td class="num">—</td><td class="num">0.040</td><td class="num">33,763,328</td><td><span class="pill pill-ok">PASS</span></td></tr>
-          <tr><td>10 MB</td><td class="num">10,627,423 / 46,111,605</td><td>structure</td><td class="num">30,723 / 983,046</td><td class="num">35.864</td><td class="num">34,693,120</td><td><span class="pill pill-ok">PASS</span></td></tr>
-          <tr><td>10 MB</td><td class="num">10,627,423 / 46,111,605</td><td>profile</td><td class="num">30,723 / 983,046</td><td class="num">32.458</td><td class="num">36,040,704</td><td><span class="pill pill-ok">PASS</span></td></tr>
-          <tr><td>10 MB</td><td class="num">10,627,423 / 46,111,605</td><td>architecture</td><td class="num">30,723 / 983,046</td><td class="num">57.754</td><td class="num">39,337,984</td><td><span class="pill pill-ok">PASS</span></td></tr>
-          <tr><td>10 MB</td><td class="num">10,627,423 / 46,111,605</td><td>export</td><td class="num">30,723 / 983,046</td><td class="num">168.659</td><td class="num">44,306,432</td><td><span class="pill pill-ok">PASS</span></td></tr>
-          <tr><td>100 MB</td><td class="num">104,912,623 / 463,908,756</td><td>metadata</td><td class="num">—</td><td class="num">0.223</td><td class="num">33,927,168</td><td><span class="pill pill-ok">PASS</span></td></tr>
-          <tr><td>100 MB</td><td class="num">104,912,623 / 463,908,756</td><td>structure</td><td class="num">302,595 / 9,682,950</td><td class="num">134.649</td><td class="num">34,717,696</td><td><span class="pill pill-ok">PASS</span></td></tr>
-          <tr><td>100 MB</td><td class="num">104,912,623 / 463,908,756</td><td>profile</td><td class="num">302,595 / 9,682,950</td><td class="num">578.995</td><td class="num">36,249,600</td><td><span class="pill pill-ok">PASS</span></td></tr>
-          <tr><td>100 MB</td><td class="num">104,912,623 / 463,908,756</td><td>architecture</td><td class="num">302,595 / 9,682,950</td><td class="num">573.625</td><td class="num">39,739,392</td><td><span class="pill pill-ok">PASS</span></td></tr>
-          <tr><td>500 MB</td><td class="num">500,074,225 / 2,213,982,268</td><td>metadata</td><td class="num">1,442,159 body rows</td><td class="num">1.163</td><td class="num">33,525,760</td><td><span class="pill pill-ok">PASS</span></td></tr>
-          <tr><td>500 MB</td><td class="num">500,074,225 / 2,213,982,268</td><td>structure / profile / arch / export</td><td class="num">&ge;1.5M partial</td><td class="num">600.05 cap</td><td class="num">—</td><td><span class="pill pill-warn">NOT VALIDATED AT 500 MB</span></td></tr>
+          <tr><td>10 MiB</td><td class="num">10,627,423 / 46,111,605</td><td>metadata</td><td class="num">—</td><td class="num">0.026</td><td class="num">33,337,344</td><td><span class="pill pill-ok">PASS</span></td></tr>
+          <tr><td>10 MiB</td><td class="num">10,627,423 / 46,111,605</td><td>structure (&le;8s)</td><td class="num">30,723 / 983,046</td><td class="num">2.840</td><td class="num">36,917,248</td><td><span class="pill pill-ok">PASS</span></td></tr>
+          <tr><td>10 MiB</td><td class="num">10,627,423 / 46,111,605</td><td>profile (&le;12s, median 3x)</td><td class="num">30,723 / 983,046</td><td class="num">6.235</td><td class="num">75,137,024</td><td><span class="pill pill-ok">PASS</span></td></tr>
+          <tr><td>10 MiB</td><td class="num">10,627,423 / 46,111,605</td><td>architecture</td><td class="num">30,723 / 983,046</td><td class="num">8.041</td><td class="num">195,493,888</td><td><span class="pill pill-ok">PASS</span></td></tr>
+          <tr><td>10 MiB</td><td class="num">10,627,423 / 46,111,605</td><td>export SQLite / +DuckDB (&le;45s)</td><td class="num">30,723 / 983,046</td><td class="num">9.961 / 13.261</td><td class="num">276,918,272</td><td><span class="pill pill-ok">PASS</span></td></tr>
+          <tr><td>100 MiB</td><td class="num">104,912,623 / 463,908,756</td><td>metadata</td><td class="num">—</td><td class="num">0.191</td><td class="num">33,271,808</td><td><span class="pill pill-ok">PASS</span></td></tr>
+          <tr><td>100 MiB</td><td class="num">104,912,623 / 463,908,756</td><td>structure (&le;30s, median 3x)</td><td class="num">302,595 / 9,682,950</td><td class="num">27.556</td><td class="num">36,761,600</td><td><span class="pill pill-ok">PASS</span></td></tr>
+          <tr><td>100 MiB</td><td class="num">104,912,623 / 463,908,756</td><td>profile (&le;60s, median 3x)</td><td class="num">302,595 / 9,682,950</td><td class="num">57.484</td><td class="num">75,218,944</td><td><span class="pill pill-ok">PASS</span></td></tr>
+          <tr><td>100 MiB</td><td class="num">104,912,623 / 463,908,756</td><td>architecture (&le;90s)</td><td class="num">302,595 / 9,682,950</td><td class="num">76.524</td><td class="num">519,303,168</td><td><span class="pill pill-ok">PASS</span></td></tr>
+          <tr><td>100 MiB</td><td class="num">104,912,623 / 463,908,756</td><td>export SQLite (&le;120s)</td><td class="num">302,595 / 9,682,950</td><td class="num">94.475</td><td class="num">840,458,240</td><td><span class="pill pill-ok">PASS</span></td></tr>
+          <tr><td>500 MiB</td><td class="num">524,407,603 / 2,322,106,469</td><td>metadata / structure (&le;240s)</td><td class="num">1,512,310 / 48,393,830</td><td class="num">1.043 / 138.011</td><td class="num">37,228,544</td><td><span class="pill pill-ok">PASS</span></td></tr>
+          <tr><td>500 MiB</td><td class="num">524,407,603 / 2,322,106,469</td><td>profile / arch / export</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td><span class="pill pill-warn">NOT VALIDATED AT 500 MB</span></td></tr>
         </tbody>
       </table>
     </div>
@@ -587,7 +585,7 @@ New-Item -ItemType Directory -Force -Path .\out | Out-Null
 </main>
 
 <footer>
-  ExcelLens v1.0.0 Stable · Offline Desktop GUI &amp; Local Spreadsheet Audit Utility · All Rights Reserved ·
+  ExcelLens v2.0.0-rc1 (Release Candidate) · Offline Workbook Intelligence &amp; Batch Data Engineering · All Rights Reserved ·
   <a href="https://github.com/furkzel/excellens">github.com/furkzel/excellens</a>
 </footer>
 

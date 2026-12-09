@@ -14,7 +14,13 @@ from src.analyzer import analyze
 from src.models import Limits, Policy
 from src.reporter import publish, xlsx_available
 from src.security import AuditError, digest, local_path, resource_headroom
+import src.exporter as _exporter_mod
 from src.exporter import REGION_ID, extract, json_file, plan_document, read_lexicon, seal
+
+_ORIG_MAIN_EXTRACT = extract
+_ORIG_WRITE_EXTRACTED = _exporter_mod.write_extracted
+_ORIG_DISK_USAGE = _exporter_mod.disk_usage
+_ORIG_BUILD_ANALYTICAL = _exporter_mod.build_analytical_projection
 
 MODES = ("metadata", "structure", "profile", "architecture", "export")
 V2_TEXT = {
@@ -49,8 +55,34 @@ V2_TEXT = {
         "prompt_internal": "İzinli adları yerel rapora yazmayı onaylamak için INTERNAL yazın",
         "prompt_export": "İzinli ham veriyi yerel dizine yazmayı onaylamak için EXPORT yazın",
         "allow_visible_shared_strings": "Gizli/korumalı alanlar varken yalnızca görünür korumasız hücrelerin referans verdiği ortak metinleri kapsamla",
+        "engine": "Analiz ve veri motoru seçimi (auto, v2, legacy)",
+        "export_duckdb": "Seçili canonical veriden hardened DuckDB (analytics/analytical.duckdb) üret",
+        "export_parquet": "Seçili canonical veriden doğrulanmış Parquet dosyaları (analytics/*.parquet) üret",
+        "memory_limit_mb": "V2 geçici bellek bütçesi (MiB)",
+        "threads": "V2 analitik motor iş parçacığı sayısı",
+        "cancelled": "İşlem kullanıcı tarafından iptal edildi.",
         "gui": "Modern masaüstü grafik arayüzünü başlat",
         "cli": "Etkileşimli terminal sihirbazını zorla",
+        "region_overrides": "Manuel bölge sınırları JSON dosyası",
+        "model_sqlite": "Onaylı model için ek SQLite kopyası (model/data_model.sqlite) üret",
+        "invalid_override": "Manuel bölge tanım dosyası geçersiz veya kapsam dışı.",
+        "restricted_override": "Manuel bölge tanımı gizli veya korumalı alana erişemez.",
+        "invalid_contract": "İş ortağı şema kontratı JSON dosyası geçersiz.",
+        "invalid_batch_manifest": "Toplu işlem bildirim dosyası geçersiz.",
+        "incompatible_consolidation": "Uyumsuz para birimi, ölçek veya iş düzeyi birleştirilemez.",
+        "batch_manifest": "Çoklu çalışma kitabı toplu iş bildirim JSON dosyası",
+        "batch_folder": "Yerel .xlsx/.xlsm dosyaları içeren toplu iş klasörü",
+        "batch_recursive": "Alt klasörleri özyinelemeli olarak tara",
+        "partner": "Varsayılan iş ortağı kimliği",
+        "period": "Varsayılan raporlama dönemi",
+        "contract": "Varsayılan iş ortağı şema kontratı JSON dosyası",
+        "approved_mappings": "Varsayılan onaylı sütun eşleştirme JSON dosyası",
+        "batch_resume": "Yerel SQLite kontrol noktasından uyumlu işleri sürdür",
+        "batch_retry_failed": "Başarısız/karantinadaki öğeleri yeniden dene",
+        "batch_fail_fast": "İlk hata veya karantina sonucunda kuyruğu durdur",
+        "allow_consolidation": "Onaylı Bronze/Silver/Gold birleştirilmiş DuckDB üret (--allow-data-export gerektirir)",
+        "batch_max_workers": "Toplu iş eşzamanlı çalışan sayısı (varsayılan 1, maks 4)",
+        "batch_job_id": "Toplu iş çalıştırma ve kontrol noktası kimliği",
     },
     "en": {
         "resource_profile": "Resource budget profile", "report_policy": "Report name-disclosure policy",
@@ -83,8 +115,34 @@ V2_TEXT = {
         "prompt_internal": "Type INTERNAL to authorize local source names",
         "prompt_export": "Type EXPORT to authorize writing raw canonical data locally",
         "allow_visible_shared_strings": "Scope sharedStrings to indices referenced only by visible unprotected cells when hidden/protected areas exist",
+        "engine": "Analysis and data engine selection (auto, v2, legacy)",
+        "export_duckdb": "Emit hardened DuckDB database (analytics/analytical.duckdb) alongside canonical export",
+        "export_parquet": "Emit verified Parquet files (analytics/*.parquet) alongside canonical export",
+        "memory_limit_mb": "V2 bounded memory budget in MiB",
+        "threads": "V2 analytical engine thread count",
+        "cancelled": "Operation cancelled by user.",
         "gui": "Launch the offline desktop GUI",
         "cli": "Force the interactive terminal prompt",
+        "region_overrides": "Manual region boundary override JSON file",
+        "model_sqlite": "Also emit SQLite mirror (model/data_model.sqlite) alongside DuckDB model",
+        "invalid_override": "Manual region override file is invalid or out of bounds.",
+        "restricted_override": "Manual region override cannot expose hidden or protected scope.",
+        "invalid_contract": "Partner schema contract JSON file is invalid.",
+        "invalid_batch_manifest": "Batch manifest JSON file is invalid.",
+        "incompatible_consolidation": "Incompatible currency, unit scale, or business grain cannot be consolidated.",
+        "batch_manifest": "Multi-workbook batch job manifest JSON file",
+        "batch_folder": "Local folder containing .xlsx/.xlsm workbooks for batch execution",
+        "batch_recursive": "Recursively scan subfolders inside --batch-folder",
+        "partner": "Default partner identifier for folder/file batch items",
+        "period": "Default reporting period for folder/file batch items",
+        "contract": "Default versioned PartnerContract JSON file",
+        "approved_mappings": "Default approved column mapping JSON file",
+        "batch_resume": "Resume verified work from local SQLite checkpoint database",
+        "batch_retry_failed": "Retry only failed/quarantined batch items from checkpoint",
+        "batch_fail_fast": "Stop remaining queue on first failed/quarantined workbook",
+        "allow_consolidation": "Build consolidated Bronze/Silver/Gold DuckDB (requires --allow-data-export)",
+        "batch_max_workers": "Bounded batch worker count (default 1, max 4)",
+        "batch_job_id": "Batch job and checkpoint identifier",
     },
 }
 
@@ -235,13 +293,34 @@ def parser_for(lang):
     parser.add_argument("--terminology", type=Path, help=msg["terminology"])
     parser.add_argument("--allow-visible-shared-strings", action="store_true",
                         help=msg["allow_visible_shared_strings"])
+    parser.add_argument("--engine", choices=("auto", "v2", "legacy"), default="auto", help=msg["engine"])
+    parser.add_argument("--export-duckdb", action="store_true", help=msg["export_duckdb"])
+    parser.add_argument("--export-parquet", action="store_true", help=msg["export_parquet"])
+    parser.add_argument("--memory-limit-mb", type=int, help=msg["memory_limit_mb"])
+    parser.add_argument("--threads", type=int, help=msg["threads"])
+    parser.add_argument("--region-overrides", type=Path, help=msg["region_overrides"])
+    parser.add_argument("--model-sqlite", action="store_true", help=msg["model_sqlite"])
+    parser.add_argument("--batch-manifest", type=Path, help=msg["batch_manifest"])
+    parser.add_argument("--batch-folder", type=Path, help=msg["batch_folder"])
+    parser.add_argument("--batch-recursive", action="store_true", help=msg["batch_recursive"])
+    parser.add_argument("--partner", default="default_partner", help=msg["partner"])
+    parser.add_argument("--period", default="unspecified", help=msg["period"])
+    parser.add_argument("--contract", type=Path, help=msg["contract"])
+    parser.add_argument("--approved-mappings", type=Path, help=msg["approved_mappings"])
+    parser.add_argument("--batch-resume", action="store_true", help=msg["batch_resume"])
+    parser.add_argument("--batch-retry-failed", action="store_true", help=msg["batch_retry_failed"])
+    parser.add_argument("--batch-fail-fast", action="store_true", help=msg["batch_fail_fast"])
+    parser.add_argument("--allow-consolidation", action="store_true", help=msg["allow_consolidation"])
+    parser.add_argument("--batch-max-workers", type=int, default=1, help=msg["batch_max_workers"])
+    parser.add_argument("--batch-job-id", default="batch_default", help=msg["batch_job_id"])
+    parser.add_argument("--version", action="store_true", help="Show product, engine, and build version information")
     parser.add_argument("--gui", action="store_true", help=msg["gui"])
     parser.add_argument("--cli", action="store_true", help=msg["cli"])
     return parser
 
 
 def analyze_path(source, output, mode, requested, lang, limits, allow_temp=False, settings=None,
-                 result_hook=None, progress_hook=None):
+                 result_hook=None, progress_hook=None, cancel_token=None, stage_hook=None):
     msg = TEXT[lang]
     if source.suffix.lower() not in (".xlsx", ".xlsm"):
         raise AuditError("source_suffix", 2)
@@ -259,9 +338,14 @@ def analyze_path(source, output, mode, requested, lang, limits, allow_temp=False
         print(f"{label} {cells:,}", file=sys.stderr, flush=True)
         if progress_hook is not None:
             progress_hook(cells)
-    policy = Policy(mode, output if allow_temp else None, settings.report_policy if settings else "redacted",
-                    lexicon, resource_name, progress,
-                    bool(settings and settings.allow_visible_shared_strings))
+    engine_name = getattr(settings, "engine", "auto") if settings else "auto"
+    mem_mb = getattr(settings, "memory_limit_mb", None) if settings else None
+    thread_cnt = getattr(settings, "threads", None) if settings else None
+    raw_overrides = None
+    ov_path = getattr(settings, "region_overrides", None) if settings else None
+    if ov_path is not None:
+        from src.v2.regions import read_region_overrides
+        raw_overrides = read_region_overrides(ov_path)
     try:
         if not stat.S_ISREG(source.stat().st_mode):
             raise AuditError("source_unavailable", 2)
@@ -269,6 +353,7 @@ def analyze_path(source, output, mode, requested, lang, limits, allow_temp=False
     except OSError:
         raise AuditError("source_unavailable", 2) from None
     with stream:
+        from contextlib import ExitStack
         print(msg["start"], file=sys.stderr, flush=True)
         before = digest(stream, limits.archive_bytes)
         checked = False
@@ -285,41 +370,118 @@ def analyze_path(source, output, mode, requested, lang, limits, allow_temp=False
             except (OSError, AuditError):
                 raise AuditError("integrity") from None
 
-        try:
-            result = analyze(stream, policy, limits)
-        except Exception:
-            verify()
-            raise
-        formats = ("html", "xlsx") if requested == "both" else (requested,)
-        if "xlsx" in formats and not xlsx_available():
-            result.partial.add("xlsx_dependency")
-            formats = tuple(kind for kind in formats if kind != "xlsx")
-        if not formats:
-            verify()
-            raise AuditError("xlsx_dependency", 3)
-        print(msg["stage"], file=sys.stderr, flush=True)
-        try:
-            if settings and (settings.emit_plan or mode == "export"):
-                def prepare(stage):
-                    if mode == "export":
-                        print(msg["export_stage"], file=sys.stderr, flush=True)
-                        if settings.analytical_sql:
-                            extract(stage, stream, policy, limits, result, before.hex(), settings.region,
-                                    settings.plan, settings.allow_formula_data, analytical_sql=True)
-                        else:
-                            extract(stage, stream, policy, limits, result, before.hex(), settings.region,
-                                    settings.plan, settings.allow_formula_data)
-                    else:
-                        json_file(stage / "model_plan.json", plan_document(result, before.hex()))
+        with ExitStack() as session_stack:
+            staging_session = None
+            if engine_name in ("auto", "v2") and mode in ("architecture", "export"):
+                from src.v2.staging import AuthorizedStagingSession, StagingConfig
 
-                target = publish(output, result, formats, lang, verify, prepare=prepare,
-                                 seal=lambda stage: seal(stage, before.hex(), limits.export_bytes))
-            else:
-                target = publish(output, result, formats, lang, verify)
-        except Exception:
-            if not checked:
+                allow_sess_temp = bool(allow_temp or mode == "export")
+                st_cfg = StagingConfig(
+                    memory_budget_bytes=(mem_mb or 512) * 1024 * 1024,
+                    disk_budget_bytes=limits.export_bytes if mode == "export" else limits.disk_bytes,
+                    threads=thread_cnt or 4,
+                    allow_temp_storage=allow_sess_temp,
+                    temp_root=output if allow_sess_temp else None,
+                    allow_persistent_export=(mode == "export"),
+                )
+                staging_session = session_stack.enter_context(
+                    AuthorizedStagingSession(
+                        st_cfg,
+                        source_sha256=before.hex(),
+                        allow_canonical_cache=(mode == "export"),
+                        limits=limits,
+                    )
+                )
+
+            policy = Policy(
+                mode, output if allow_temp else None, settings.report_policy if settings else "redacted",
+                lexicon, resource_name, progress,
+                bool(settings and settings.allow_visible_shared_strings),
+                engine=engine_name,
+                cancellation=cancel_token,
+                memory_limit_mb=mem_mb,
+                threads=thread_cnt,
+                stage_hook=stage_hook,
+                region_overrides=raw_overrides,
+                staging_session=staging_session,
+            )
+
+            try:
+                result = analyze(stream, policy, limits)
+            except Exception:
                 verify()
-            raise
+                raise
+            formats = ("html", "xlsx") if requested == "both" else (requested,)
+            if "xlsx" in formats and not xlsx_available():
+                result.partial.add("xlsx_dependency")
+                formats = tuple(kind for kind in formats if kind != "xlsx")
+            if not formats:
+                verify()
+                raise AuditError("xlsx_dependency", 3)
+            print(msg["stage"], file=sys.stderr, flush=True)
+            try:
+                if settings and (settings.emit_plan or mode == "export"):
+                    def prepare(stage):
+                        if mode == "export":
+                            print(msg["export_stage"], file=sys.stderr, flush=True)
+                            want_duckdb = bool(getattr(settings, "export_duckdb", False))
+                            want_parquet = bool(getattr(settings, "export_parquet", False))
+                            legacy_patched = (
+                                extract is not _ORIG_MAIN_EXTRACT
+                                or _exporter_mod.write_extracted is not _ORIG_WRITE_EXTRACTED
+                                or _exporter_mod.disk_usage is not _ORIG_DISK_USAGE
+                                or _exporter_mod.build_analytical_projection is not _ORIG_BUILD_ANALYTICAL
+                            )
+                            if (engine_name == "legacy" or legacy_patched) and not (want_duckdb or want_parquet):
+                                if settings.analytical_sql:
+                                    extract(stage, stream, policy, limits, result, before.hex(), settings.region,
+                                            settings.plan, settings.allow_formula_data, analytical_sql=True)
+                                else:
+                                    extract(stage, stream, policy, limits, result, before.hex(), settings.region,
+                                            settings.plan, settings.allow_formula_data)
+                            else:
+                                from src.v2.exporter import extract_v2
+                                extract_v2(
+                                    stage, stream, policy, limits, result, before.hex(), settings.region,
+                                    settings.plan, settings.allow_formula_data,
+                                    analytical_sql=bool(settings.analytical_sql),
+                                    export_duckdb=want_duckdb,
+                                    export_parquet=want_parquet,
+                                    threads=thread_cnt or 4,
+                                    memory_limit_mb=mem_mb or 512,
+                                    cancellation=cancel_token,
+                                    staging_session=staging_session,
+                                    model_sqlite=bool(getattr(settings, "model_sqlite", False)),
+                                )
+                        else:
+                            json_file(stage / "model_plan.json", plan_document(result, before.hex()))
+                            advice = getattr(result, "schema_advice", None)
+                            if advice is not None:
+                                json_file(stage / "transformation_plan_v2.json", advice.plan_v2_draft)
+                                json_file(stage / "schema_advisor.json", advice.to_dict())
+                                docs_dir = stage / "documentation"
+                                docs_dir.mkdir(exist_ok=True)
+                                from src.v2.schema_advisor import (
+                                    render_as_is_mermaid,
+                                    render_as_is_svg,
+                                    render_mermaid_erd,
+                                    render_to_be_mermaid,
+                                    render_to_be_svg,
+                                )
+                                (docs_dir / "as_is_erd.svg").write_text(render_as_is_svg(result, advice, lang), encoding="utf-8")
+                                (docs_dir / "to_be_erd.svg").write_text(render_to_be_svg(result, advice, lang), encoding="utf-8")
+                                (docs_dir / "as_is.mmd").write_text(render_as_is_mermaid(result, advice), encoding="utf-8")
+                                (docs_dir / "to_be_erd.mmd").write_text(render_to_be_mermaid(result, advice), encoding="utf-8")
+                                (docs_dir / "erd.mmd").write_text(render_mermaid_erd(result, advice), encoding="utf-8")
+
+                    target = publish(output, result, formats, lang, verify, prepare=prepare,
+                                     seal=lambda stage: seal(stage, before.hex(), limits.export_bytes))
+                else:
+                    target = publish(output, result, formats, lang, verify)
+            except Exception:
+                if not checked:
+                    verify()
+                raise
     print(f'{msg["done"]} {target.name}')
     if result_hook is not None:
         result_hook(result, target)
@@ -329,19 +491,41 @@ def analyze_path(source, output, mode, requested, lang, limits, allow_temp=False
     return 0
 
 
+def _is_batch_args(args) -> bool:
+    return bool(getattr(args, "batch_manifest", None) or getattr(args, "batch_folder", None))
+
+
 def _validated_run_params(args):
-    if args.source is None:
+    is_batch = _is_batch_args(args)
+    if args.source is None and not is_batch:
+        raise AuditError("arguments", 2)
+    if args.source is not None and is_batch:
         raise AuditError("arguments", 2)
     if args.output is None:
         raise AuditError("output_required", 2)
     if args.report_policy == "internal" and not args.allow_internal_names:
         raise AuditError("internal_permission", 2)
-    if args.mode == "export" and not args.allow_data_export:
+    if getattr(args, "allow_consolidation", False) and (not args.allow_data_export or args.mode != "export"):
+        raise AuditError("export_permission", 2)
+    if not (1 <= getattr(args, "batch_max_workers", 1) <= 4):
+        raise AuditError("arguments", 2)
+    if args.mode == "export" and not args.allow_data_export and not is_batch:
         raise AuditError("export_permission", 2)
     if (args.mode != "export" and (args.allow_data_export or args.allow_formula_data
-                                    or args.plan or args.region or args.analytical_sql)
+                                    or args.analytical_sql or getattr(args, "export_duckdb", False)
+                                    or getattr(args, "export_parquet", False) or getattr(args, "model_sqlite", False)
+                                    or args.plan or args.region or getattr(args, "allow_consolidation", False))
+            or (getattr(args, "model_sqlite", False) and not args.plan and not getattr(args, "allow_consolidation", False))
+            or (getattr(args, "region_overrides", None) is not None and args.mode not in ("architecture", "export"))
+            or args.allow_internal_names and args.report_policy != "internal"
             or args.emit_plan and args.mode != "architecture"
             or args.allow_visible_shared_strings and args.mode not in ("profile", "architecture", "export")):
+        raise AuditError("arguments", 2)
+    mem_mb = getattr(args, "memory_limit_mb", None)
+    threads = getattr(args, "threads", None)
+    if mem_mb is not None and not (16 <= mem_mb <= 65536):
+        raise AuditError("arguments", 2)
+    if threads is not None and not (1 <= threads <= 64):
         raise AuditError("arguments", 2)
     if len(set(args.region)) != len(args.region) or any(not REGION_ID.fullmatch(key) for key in args.region):
         raise AuditError("invalid_plan_mapping", 2)
@@ -355,7 +539,79 @@ def _validated_run_params(args):
     return replace(base, cells=max_cells, expanded_bytes=max_expanded * 1024**2, ratio=max_ratio)
 
 
-def run_audit_for_gui(argv, progress_hook=None):
+def _run_batch_cli(args, limits):
+    """Execute offline batch manifest/folder workflow via LocalBatchOrchestrator."""
+    from src.contracts import AuthorizationScope
+    from src.v2.batch import LocalBatchOrchestrator, PartnerBatchItemSpec, PartnerBatchJobConfig, discover_batch_inputs
+    from src.v2.batch_reporter import write_batch_reports
+
+    local_path(args.output)
+    if not args.output.is_dir():
+        raise AuditError("output_required", 2)
+    items, _ = discover_batch_inputs(
+        folder=args.batch_folder,
+        recursive=bool(args.batch_recursive),
+        manifest_path=args.batch_manifest,
+    )
+    # Apply CLI folder defaults only when manifest did not set item-level values
+    default_auth = AuthorizationScope(
+        allow_visible_shared_strings=bool(args.allow_visible_shared_strings),
+        allow_internal_names=bool(args.allow_internal_names),
+        allow_data_export=bool(args.allow_data_export),
+        allow_formula_data=bool(args.allow_formula_data),
+        allow_temp_data=bool(args.allow_temp_data),
+    )
+    final_items = []
+    for it in items:
+        if args.batch_folder is not None and args.batch_manifest is None:
+            final_items.append(PartnerBatchItemSpec(
+                item_id=it.item_id,
+                source_path=it.source_path,
+                partner_id=args.partner,
+                reporting_period=args.period,
+                expected_sha256=it.expected_sha256,
+                contract_path=args.contract or it.contract_path,
+                approved_mapping_path=args.approved_mappings or it.approved_mapping_path,
+                authorization=default_auth,
+                limits=limits,
+            ))
+        else:
+            final_items.append(it)
+
+    cfg = PartnerBatchJobConfig(
+        job_id=args.batch_job_id,
+        output_root=args.output,
+        items=tuple(final_items),
+        limits=limits,
+        mode=args.mode,
+        report_policy=args.report_policy,
+        engine="v2",
+        max_workers=int(args.batch_max_workers),
+        fail_fast=bool(args.batch_fail_fast),
+        resume=bool(args.batch_resume),
+        retry_failed=bool(args.batch_retry_failed),
+        allow_consolidation=bool(args.allow_consolidation),
+        allow_data_export=bool(args.allow_data_export),
+        export_duckdb=bool(args.export_duckdb or args.allow_consolidation),
+        export_parquet=bool(args.export_parquet),
+        model_sqlite=bool(args.model_sqlite),
+        default_contract_path=args.contract,
+    )
+    orch = LocalBatchOrchestrator()
+    summary = orch.run_partner_batch(cfg)
+    reports = write_batch_reports(args.output, summary, write_xlsx=(args.format in ("xlsx", "both")))
+    print(json.dumps({"job_id": summary["job_id"], "status": summary["status"], "counts": summary["counts"], "reports": reports}, ensure_ascii=False))
+    st = summary["status"]
+    if st == "cancelled":
+        return 130
+    if st == "failed":
+        return 4
+    if st == "partial":
+        return 3
+    return 0
+
+
+def run_audit_for_gui(argv, progress_hook=None, cancel_token=None, stage_hook=None):
     """Run the full CLI validation and audit pipeline in-process and return (status, result, target, error)."""
     lang = "en" if "--lang=en" in argv or any(a == "--lang" and b == "en" for a, b in zip(argv, argv[1:])) else "tr"
     captured = {}
@@ -367,15 +623,21 @@ def run_audit_for_gui(argv, progress_hook=None):
             limits, args.allow_temp_data, args,
             result_hook=lambda res, tgt: captured.update({"result": res, "target": tgt}),
             progress_hook=progress_hook,
+            cancel_token=cancel_token,
+            stage_hook=stage_hook,
         )
         return status, captured.get("result"), captured.get("target"), None
+    except KeyboardInterrupt:
+        return 130, None, None, AuditError("interrupted", 130)
     except AuditError as exc:
         return exc.status, None, None, exc
-    except (BadZipFile, CompressionError, struct.error):
-        return 2, None, None, AuditError("bad_zip", 2)
-    except OSError:
-        return 5, None, None, AuditError("io", 5)
-    except Exception:
+    except Exception as exc:
+        if getattr(exc, "code", None) == "cancelled" or exc.__class__.__name__ == "CancelledError":
+            return 130, None, None, AuditError("cancelled", 130)
+        if isinstance(exc, (BadZipFile, CompressionError, struct.error)):
+            return 2, None, None, AuditError("bad_zip", 2)
+        if isinstance(exc, OSError):
+            return 5, None, None, AuditError("io", 5)
         return 5, None, None, AuditError("unexpected", 5)
 
 
@@ -411,6 +673,10 @@ def main(argv=None):
                 argv.extend(["--", source])
         args = parser_for(lang).parse_args(argv)
         messages = TEXT[args.lang]
+        if getattr(args, "version", False):
+            from src.version import version_info
+            print(json.dumps(version_info(), indent=2, ensure_ascii=False))
+            return 0
         if args.gui:
             if args.source is not None or args.check:
                 raise AuditError("arguments", 2)
@@ -425,6 +691,8 @@ def main(argv=None):
                 return 5
             return 0 if environment["features"]["safe_xml"] else 3
         limits = _validated_run_params(args)
+        if _is_batch_args(args):
+            return _run_batch_cli(args, limits)
         return analyze_path(args.source, args.output, args.mode, args.format, args.lang,
                             limits, args.allow_temp_data, args)
     except (KeyboardInterrupt, EOFError):
@@ -443,7 +711,10 @@ def main(argv=None):
     except OSError:
         print(messages["io"], file=sys.stderr)
         return 5
-    except Exception:
+    except Exception as exc:
+        if exc.__class__.__name__ == "CancelledError":
+            print(messages["cancelled"], file=sys.stderr)
+            return 130
         print(messages["unexpected"], file=sys.stderr)
         return 5
 

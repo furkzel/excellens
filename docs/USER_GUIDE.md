@@ -6,23 +6,24 @@ Kurumunuzun onayladığı yerel çalışma klasörüne ZIP paketini indirdikten/
 
 ~~~powershell
 # 1. ZIP SHA-256 doğrulaması ve onaylı yerel klasöre açma
-$Zip = '.\ExcelLens-1.0.0-Stable-Windows.zip'
+$Zip = '.\ExcelLens-2.0.0-rc1-Windows.zip'
 (Get-FileHash $Zip -Algorithm SHA256).Hash
 Get-Content "$Zip.sha256"
 Expand-Archive $Zip -DestinationPath .\ExcelLens-App
 Set-Location .\ExcelLens-App
 
-# 2. Temiz sanal ortam (.venv) oluşturma ve çevrimdışı hash zorunlu kurulum
+# 2. Temiz sanal ortam (.venv) oluşturma ve varsayılan çevrimdışı wheel kurulumu
 python -m venv .venv
 $Py = (Resolve-Path '.\.venv\Scripts\python.exe').Path
 $Wh = (Resolve-Path '.\wheelhouse').Path
-& $Py -m pip --disable-pip-version-check install --no-index --only-binary=:all: --require-hashes --find-links "$Wh" -r requirements.txt -r requirements-optional.txt -r requirements-sql.txt
+& $Py -m pip --disable-pip-version-check install --no-index --only-binary=:all: --require-hashes --find-links "$Wh" `
+  -r requirements.txt -r requirements-optional.txt -r requirements-sql.txt -r requirements-v2.txt -r requirements-arrow.txt
 
-# 3. Masaüstü arayüzü açma (veya CLI ile doğrulama)
+# 3. Masaüstü arayüzü açma (veya CLI ile sürüm/ortam doğrulama)
 .\ExcelLens.cmd
 ~~~
 
-> **Masaüstü Arayüz Kullanımı:** `ExcelLens.cmd` (veya argümansız `Run.cmd`) konsol açmadan modern arayüzü başlatır. Üstteki kapatılabilir animasyonlu rehber sırasıyla dosya salt-okunur onayını, yerel çıktı klasörü yazma onayını, mod/kapsam izinlerini ve önerilen sonraki adımları yönlendirir. Hata veya kısmi kapsam durumunda sağ paneldeki tek tıkla çözüm butonlarını kullanabilirsiniz. Terminal sihirbazı için `.\Run.cmd --cli` kullanın.
+> **Masaüstü Arayüz Kullanımı:** `ExcelLens.cmd` (veya argümansız `Run.cmd`) konsol açmadan 7 bölümlü birleşik V2 arayüzünü (*Ana Sayfa*, *Çalışma Kitabı*, *Toplu İş & Ortaklar*, *Veri Modelleri*, *Kalite & Karşılaştır*, *Çıktılar & Geçmiş*, *Ayarlar & Tanılama*) başlatır. *Hızlı İnceleme* yalnızca envanter ve yapı analizi yapar; *Gelişmiş Analiz* profil, mimari, ilişki doğrulaması ve DuckDB/SQLite ihracını açık izinlerle sunar. Açık/Koyu tema ve TR/EN dil geçişi üst çubuktan yapılır (`Ctrl+1..7` ve `Esc` kısayolları desteklenir). Terminal sihirbazı için `.\Run.cmd --cli` kullanın.
 
 > **Kurum Politikası Notu:** Bu yazılımın telif, lisanslama ve kod imzalama hakları kişisel olarak yazara aittir (`LICENSE`). Şirket bilgisayarlarında yürütülebilir dosya/betik indirme kısıtları varsa paketleri doğrudan kurumsal IT onaylı iç depo, artifact sunucusu veya yetkili iç transfer kanalı üzerinden alın; kurumsal güvenlik/indirme filtrelerini aşmak için dosya uzantısı değiştirme gibi yöntemler kullanmayın.
 

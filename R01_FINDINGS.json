@@ -1,0 +1,51 @@
+{
+  "phase": "R01",
+  "verdict": "R01_CORE_PARTIAL_ACCEPTANCE",
+  "findings": [
+    {
+      "id": "R01-F01",
+      "severity": "info",
+      "status": "resolved",
+      "category": "dependency_coupling",
+      "title": "DuckDB 2.0.1 requires PyArrow for Polars registration and Arrow conversion",
+      "evidence": "Testing duckdb==2.0.1 + polars==2.2.0 without pyarrow raised InvalidInputException (ModuleNotFoundError: pyarrow). Integrating pyarrow==26.0.1 into wheelhouse/manifest.json resolved registration, Arrow export, and Parquet interchange.",
+      "paths": ["wheelhouse/manifest.json:110-122", "requirements-arrow.txt", "src/v2/duckdb_engine.py:115-150"]
+    },
+    {
+      "id": "R01-F02",
+      "severity": "medium",
+      "status": "resolved",
+      "category": "security_hardening",
+      "title": "DuckDB 2.0.1 lock_configuration=true requires ordered pragmas and blocks COPY TO",
+      "evidence": "Setting memory_limit or temp_directory after lock_configuration=true fails, and enable_external_access=false blocks DuckDB COPY TO PARQUET. Ordered session hardening and cursor-isolated Polars/PyArrow write_parquet resolved both cleanly.",
+      "paths": ["src/v2/duckdb_engine.py:62-83", "src/v2/duckdb_engine.py:235-251"]
+    },
+    {
+      "id": "R01-F03",
+      "severity": "high",
+      "status": "mitigated_strict_gate",
+      "category": "financial_fidelity_and_privacy",
+      "title": "fastexcel==0.22.0 / Calamine cannot be used for financial canonical or restricted ingestion",
+      "evidence": "Empirical comparison against arch.xlsx and restricted workbooks showed precision loss on >15-digit decimals (0012.125... -> 12.125), loss of #DIV/0! error tokens, omitted uncached formula sheets, and bypassed sheet-protection policies without Layer 1 preflight. Isolated in ExperimentalCalamineAdapter with fail-closed preflight refusal.",
+      "paths": ["src/v2/fast_reader.py:16-141", "tests/test_r01_staging_export_relational.py:213-223"]
+    },
+    {
+      "id": "R01-F04",
+      "severity": "medium",
+      "status": "open_r02_scope",
+      "category": "performance_ceiling",
+      "title": "CPython per-tag pyexpat callback overhead limits 100 MB and 500 MB throughput",
+      "evidence": "Single-pass V2 ingestion cut 10 MB structure from 17.44s (26.69s rebench) to 5.08s and 10 MB export from 167.37s to 42.58s, keeping Peak RAM flat at ~106 MB on 100 MB. However, ~50M-240M Python expat callbacks keep 100 MB structure at 89.50s (target <=30s), 100 MB profile at 159.26s (<=60s), 100 MB architecture at 172.64s (<=90s), and 100 MB export / 500 MB structure past 300s (targets <=120s / <=240s).",
+      "paths": ["src/v2/ingest.py:265-950", "src/analyzer.py:508-940", "R01_BENCHMARK.json"]
+    },
+    {
+      "id": "R01-F05",
+      "severity": "low",
+      "status": "resolved",
+      "category": "testing_and_compat",
+      "title": "R00 wheel count assertion and legacy monkeypatch dispatch compatibility",
+      "evidence": "Updated test_wheel_manifest.py to check wheel count dynamically against wheelhouse/manifest.json (>=9). Added legacy-patch detection in main.py so tests patching main.extract or src.exporter internals exercise the patched hook while unpatched CLI/GUI runs default to V2.",
+      "paths": ["tests/test_wheel_manifest.py:20-27", "main.py:320-355"]
+    }
+  ]
+}
