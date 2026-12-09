@@ -27,3 +27,21 @@
 - **500 MiB Scale Envelope:** Validated ONLY for `metadata` (`1.043s`) and `structure` (`138.011s`, `37.2 MB` Peak WS); `profile`, `architecture`, and `export` remain `NOT VALIDATED AT 500 MB`.
 - **Supported Runtime Matrix:** Verified exclusively on **Windows 11 x64 + CPython 3.13.17 x64** (`3.13-win_amd64`) due to bundled `pyarrow==26.0.1` (`cp313-win_amd64`).
 - **Experimental Reader:** `fastexcel==0.22.0` (`requirements-experimental.txt`) is excluded from default clean-room installations and kept opt-in experimental only.
+
+---
+
+## 3. v2.0.0 Stable Publication Record
+
+- **Published Version / Tag:** `2.0.0 Stable` (`v2.0.0`, annotated tag on `17e412a8740be8e2937c8ba650578f6bd3a31665`)
+- **Merged Pull Request:** PR #1 (`https://github.com/furkzel/excellens/pull/1`) merged into `main` at `17e412a8740be8e2937c8ba650578f6bd3a31665`
+- **Remote Verification Workflows:**
+  - `CI` on PR #1 tip (`ec8dea7`): Run `48268970002` — **PASS** (`166/166` tests)
+  - `Release Package` branch dry-run (`32d1746`): Run `48268630097` — **PASS** (`166/166` tests, built & verified without publishing)
+  - `CI` on `main` merge (`17e412a`): Run `48269207742` — **PASS** (`166/166` tests)
+  - `Release Package` on tag `v2.0.0`: Run `48269499503` — **PASS** (published non-draft, non-prerelease Latest GitHub Release)
+- **Published Stable Release Assets (`https://github.com/furkzel/excellens/releases/tag/v2.0.0`):**
+  - `ExcelLens-v2.0.0-Windows.zip`: `101,655,378` bytes, SHA-256 `6f5980789577b3b190d1f421e4af2f61547b618a1ffe983d44c51a01fdb690ef`
+  - `ExcelLens-v2.0.0-Windows.zip.sha256`: `95` bytes (`6f5980789577b3b190d1f421e4af2f61547b618a1ffe983d44c51a01fdb690ef  ExcelLens-v2.0.0-Windows.zip`)
+- **Live Website:** `https://furkzel.github.io/excellens/`
+- **Preserved Prior Stable Release:** `v1.0.0` (`ExcelLens-1.0.0-Stable-Windows.zip`, `960,440` bytes, SHA-256 `37203be00d783339a72b1b3dcb76534f5cff57bfc3941272cca05925f377f4cb`) remains preserved untouched.
+- **Organizational Governance Note:** Public GitHub publication is authorized by the product owner; institutional workplace deployment remains subject to each organization's IT and information-security approval.
