@@ -1,10 +1,12 @@
 # ExcelLens 3.1.0 — Workbook Intelligence
 
-> **Release Status:** **v3.1.0** — Official offline final release (`https://github.com/furkzel/excellens/releases/tag/v3.1.0`). Windows archive: `ExcelLens-v3.1.0-Windows.zip` (+ `.sha256` sidecar). Historical `v3.0.0`, `v2.0.0`, and `v1.0.0` releases remain preserved untouched.
+> **Release Status:** **v3.1.0** — Official offline final release (`https://github.com/furkzel/excellens/releases/tag/v3.1.0`). Available in two distribution options: **Option A** (`ExcelLens-v3.1.0-Windows.zip` + `.sha256`) and **Option B** (`ExcelLens-v3.1.0-Source.txt` + `.sha256`). Historical `v3.0.0`, `v2.0.0`, and `v1.0.0` releases remain preserved untouched.
 
 - **Product Website**: https://furkzel.github.io/excellens/
 - **GitHub Releases**: https://github.com/furkzel/excellens/releases/tag/v3.1.0
-- **Direct Download (v3.1.0 ZIP & SHA-256)**: https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Windows.zip · https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Windows.zip.sha256
+- **Option A — Windows Offline ZIP & SHA-256**: https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Windows.zip · https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Windows.zip.sha256
+- **Option B — Plain Text Source Distribution & SHA-256**: https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Source.txt · https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Source.txt.sha256
+- **Installation Guide (EN / TR)**: [docs/INSTALL.md](docs/INSTALL.md)
 - **Source Repository**: https://github.com/furkzel/excellens
 - **License & Notices**: [All Rights Reserved](LICENSE) · [Third-Party Notices](THIRD_PARTY_NOTICES.txt)
 
@@ -40,23 +42,23 @@ ExcelLens 3.1 is an **offline, read-only, local** desktop Workbook Intelligence 
 
 ---
 
-## Offline Installation & Launch (Windows x64 · Python 3.13)
+## Distribution Options & Installation (Windows x64 · Python 3.13)
 
-1. **Verify SHA-256 and extract `ExcelLens-v3.1.0-Windows.zip`**:
+For full bilingual instructions (English & Türkçe), prerequisites, troubleshooting, and institutional approval notes, see [docs/INSTALL.md](docs/INSTALL.md). Neither option requires administrator privileges or endpoint protection changes.
+
+### Option A — Windows Offline ZIP (Self-Contained)
+
+Includes application source, `ExcelLens.cmd`, and the 6 hash-pinned runtime wheels (`defusedxml`, `PySide6-Essentials`, `shiboken6`, `python-calamine`, `openpyxl`, `et_xmlfile`).
 
 ```powershell
 $PackageDir = 'C:\Approved\ExcelLens'
 Set-Location $PackageDir
-Get-FileHash .\ExcelLens-v3.1.0-Windows.zip -Algorithm SHA256
+(Get-FileHash .\ExcelLens-v3.1.0-Windows.zip -Algorithm SHA256).Hash
 Get-Content .\ExcelLens-v3.1.0-Windows.zip.sha256
 Expand-Archive .\ExcelLens-v3.1.0-Windows.zip -DestinationPath .\App
 Set-Location .\App
-```
 
-2. **Create a clean `.venv` and install the 6 pinned offline wheels (`requirements.txt`, `requirements-optional.txt`, `requirements-explorer.txt`)**:
-
-```powershell
-python -m venv .venv
+py -3.13 -m venv .venv
 $Python = (Resolve-Path '.\.venv\Scripts\python.exe').Path
 $Wheels = (Resolve-Path '.\wheelhouse').Path
 & $Python -m pip --disable-pip-version-check install --no-index --only-binary=:all: --require-hashes --find-links "$Wheels" `
@@ -65,14 +67,35 @@ $Wheels = (Resolve-Path '.\wheelhouse').Path
 & $Python main.py --version
 ```
 
-3. **Launch ExcelLens 3.1**:
-   - Desktop Explorer: double-click `ExcelLens.cmd` (or run `.\ExcelLens.cmd "C:\path\workbook.xlsx"`).
-   - Environment check: `.\Run.cmd --check`.
+### Option B — Plain Text Source Distribution (`ExcelLens-v3.1.0-Source.txt`)
+
+Human-readable UTF-8 plain text containing the exact v3.1.0 source files (`6a851dc0f21243d955a7ea09fa5eca81f565fddd`), configuration, pinned dependency hashes, third-party notices, and setup steps—with **no binary wheels, DLLs, executables, archives, or Base64**. Because it is source-only, it **cannot by itself install binary dependencies** where those 6 packages are unavailable; provision the reviewed source files into an approved directory and point `$Wheelhouse` to an approved offline wheelhouse (or use an approved internal package index):
+
+```powershell
+Get-FileHash 'C:\Approved\ExcelLens\ExcelLens-v3.1.0-Source.txt' -Algorithm SHA256
+Get-Content 'C:\Approved\ExcelLens\ExcelLens-v3.1.0-Source.txt.sha256'
+
+Set-Location 'C:\Approved\ExcelLens\App'
+$Wheelhouse = 'C:\Approved\ExcelLens\wheelhouse'
+py -3.13 -m venv .venv
+$Python = (Resolve-Path '.\.venv\Scripts\python.exe').Path
+& $Python -m pip --disable-pip-version-check install --no-index --only-binary=:all: --require-hashes --find-links "$Wheelhouse" `
+  -r requirements.txt -r requirements-optional.txt -r requirements-explorer.txt
+& $Python -m pip check
+& $Python main.py --version
+& $Python main.py --check
+```
+
+### Launch ExcelLens 3.1
+
+- Desktop Explorer: double-click `ExcelLens.cmd` (or run `.\ExcelLens.cmd "C:\path\workbook.xlsx"`).
+- Environment check: `.\Run.cmd --check`.
 
 ---
 
 ## Documentation
 
+- [Installation & Deployment Guide (EN / TR)](docs/INSTALL.md)
 - [Release Notes (v3.1.0)](docs/RELEASE_NOTES_v3.1.0.md)
 - [Offline Dependencies & Licenses](docs/DEPENDENCIES.md) · [Third-Party Notices](THIRD_PARTY_NOTICES.txt)
 - [Changelog](CHANGELOG.md)

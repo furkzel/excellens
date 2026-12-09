@@ -1,31 +1,35 @@
 # Kullanım ve kurum pilotu
 
+> **v3.1.0 Kurulum ve Dağıtım Rehberi (TR / EN):** Güncel iki dağıtım seçeneği (**Seçenek A: `ExcelLens-v3.1.0-Windows.zip`** ve **Seçenek B: `ExcelLens-v3.1.0-Source.txt`**), ön koşullar, sorun giderme ve kurum onayı bilgileri için [INSTALL.md](INSTALL.md) belgesine bakın.
+
 ## Hızlı Kurulum Betiği (PowerShell — IT Onaylı Çevrimdışı Kurulum)
 
-Kurumunuzun onayladığı yerel çalışma klasörüne ZIP paketini indirdikten/aktardıktan sonra aşağıdaki standart adımlarla birkaç saniyede kurulum yapıp masaüstü arayüzü veya sentetik denemeyi başlatabilirsiniz:
+Kurumunuzun onayladığı yerel çalışma klasörüne **Seçenek A (`ExcelLens-v3.1.0-Windows.zip`)** paketini indirdikten/aktardıktan sonra aşağıdaki standart adımlarla birkaç saniyede kurulum yapıp masaüstü arayüzünü başlatabilirsiniz:
 
 ~~~powershell
 # 1. ZIP SHA-256 doğrulaması ve onaylı yerel klasöre açma
-$Zip = '.\ExcelLens-v2.0.0-Windows.zip'
+$Zip = '.\ExcelLens-v3.1.0-Windows.zip'
 (Get-FileHash $Zip -Algorithm SHA256).Hash
 Get-Content "$Zip.sha256"
 Expand-Archive $Zip -DestinationPath .\ExcelLens-App
 Set-Location .\ExcelLens-App
 
-# 2. Temiz sanal ortam (.venv) oluşturma ve varsayılan çevrimdışı wheel kurulumu
-python -m venv .venv
+# 2. Temiz sanal ortam (.venv) oluşturma ve 6 sabitlenmiş çevrimdışı wheel kurulumu
+py -3.13 -m venv .venv
 $Py = (Resolve-Path '.\.venv\Scripts\python.exe').Path
 $Wh = (Resolve-Path '.\wheelhouse').Path
 & $Py -m pip --disable-pip-version-check install --no-index --only-binary=:all: --require-hashes --find-links "$Wh" `
-  -r requirements.txt -r requirements-optional.txt -r requirements-sql.txt -r requirements-v2.txt -r requirements-arrow.txt
+  -r requirements.txt -r requirements-optional.txt -r requirements-explorer.txt
 
-# 3. Masaüstü arayüzü açma (veya CLI ile sürüm/ortam doğrulama)
+# 3. Ortam doğrulama ve masaüstü arayüzünü başlatma
+& $Py -m pip check
+& $Py main.py --version
 .\ExcelLens.cmd
 ~~~
 
-> **Masaüstü Arayüz Kullanımı:** `ExcelLens.cmd` (veya argümansız `Run.cmd`) konsol açmadan 7 bölümlü birleşik V2 arayüzünü (*Ana Sayfa*, *Çalışma Kitabı*, *Toplu İş & Ortaklar*, *Veri Modelleri*, *Kalite & Karşılaştır*, *Çıktılar & Geçmiş*, *Ayarlar & Tanılama*) başlatır. *Hızlı İnceleme* yalnızca envanter ve yapı analizi yapar; *Gelişmiş Analiz* profil, mimari, ilişki doğrulaması ve DuckDB/SQLite ihracını açık izinlerle sunar. Açık/Koyu tema ve TR/EN dil geçişi üst çubuktan yapılır (`Ctrl+1..7` ve `Esc` kısayolları desteklenir). Terminal sihirbazı için `.\Run.cmd --cli` kullanın.
+> **Düz Metin Kaynak Dağıtımı (Seçenek B — `ExcelLens-v3.1.0-Source.txt`):** Kurumsal güvenlik incelemesi veya kaynak tabanlı kurulum gerekiyorsa `ExcelLens-v3.1.0-Source.txt` dosyasını kullanın. Bu dosya yalnızca okunabilir kaynak kodu, yapılandırma, bağımlılık SHA-256 özetleri ve kurulum adımlarını içerir (ikili wheel/DLL/arşiv içermez); bu nedenle kurulum için 6 sabit wheel paketini sağlayan onaylı bir çevrimdışı wheelhouse (`$Wh`) veya iç paket deposu gerekir. Ayrıntılı adımlar için bkz. [INSTALL.md](INSTALL.md).
 
-> **Kurum Politikası Notu:** Bu yazılımın telif, lisanslama ve kod imzalama hakları kişisel olarak yazara aittir (`LICENSE`). Şirket bilgisayarlarında yürütülebilir dosya/betik indirme kısıtları varsa paketleri doğrudan kurumsal IT onaylı iç depo, artifact sunucusu veya yetkili iç transfer kanalı üzerinden alın; kurumsal güvenlik/indirme filtrelerini aşmak için dosya uzantısı değiştirme gibi yöntemler kullanmayın.
+> **Kurum Politikası Notu:** Bu yazılımın telif, lisanslama ve kod imzalama hakları kişisel olarak yazara aittir (`LICENSE`). Kurulum yönetici yetkisi veya uç nokta koruma değişikliği gerektirmez. Şirket bilgisayarlarında indirme kısıtları varsa paketleri doğrudan kurumsal IT onaylı iç depo, artifact sunucusu veya yetkili iç transfer kanalı üzerinden alın; kurumsal güvenlik/indirme filtrelerini aşmak için dosya uzantısı değiştirme gibi yöntemler kullanmayın.
 
 ## Rapor oluşturma
 
