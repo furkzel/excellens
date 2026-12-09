@@ -26,7 +26,7 @@ jobs:
           python -m venv .venv
           $py = (Resolve-Path '.\.venv\Scripts\python.exe').Path
           $wh = (Resolve-Path '.\wheelhouse').Path
-          & $py -m pip --disable-pip-version-check install --no-index --only-binary=:all: --require-hashes --find-links "$wh" -r requirements.txt -r requirements-optional.txt -r requirements-sql.txt -r requirements-v2.txt -r requirements-arrow.txt
+          & $py -m pip --disable-pip-version-check install --no-index --only-binary=:all: --require-hashes --find-links "$wh" -r requirements.txt -r requirements-optional.txt -r requirements-explorer.txt -r requirements-sql.txt -r requirements-v2.txt -r requirements-arrow.txt
           & $py -m pip check
           & $py -m unittest discover -s tests -v
       - name: Build and verify release archive
@@ -38,7 +38,7 @@ jobs:
           if ($refName -and $refName.StartsWith("v")) {
             $archiveName = "ExcelLens-$refName-Windows.zip"
           } else {
-            $archiveName = "ExcelLens-v2.0.0-Windows.zip"
+            $archiveName = "ExcelLens-v3.0.0-Windows.zip"
           }
           New-Item -ItemType Directory -Force -Path .\ci_release | Out-Null
           .\.venv\Scripts\python.exe -m tools.build_pilot --output-dir .\ci_release --name "$archiveName"

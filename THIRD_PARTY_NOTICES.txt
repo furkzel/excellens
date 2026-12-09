@@ -1,0 +1,42 @@
+ExcelLens 3.0 — Third-Party Software Notices
+============================================
+
+ExcelLens itself is proprietary software (see LICENSE). The offline distribution
+bundles or optionally uses the following third-party Python packages, each
+governed by its respective upstream license:
+
+1. PySide6-Essentials (6.12.1) & Qt for Python
+   - License: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
+   - Source / Project: https://wiki.qt.io/Qt_for_Python
+   - Notice: Dynamically linked via unmodified PySide6-Essentials and
+     shiboken6 wheels installed from wheelhouse/. Users may replace or upgrade
+     compatible LGPL-3.0 PySide6-Essentials / shiboken6 wheels in their local
+     virtual environment.
+
+2. shiboken6 (6.12.1)
+   - License: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
+   - Source / Project: https://wiki.qt.io/Qt_for_Python
+
+3. python-calamine (0.10.0)
+   - License: MIT
+   - Source / Project: https://github.com/dimastbk/python-calamine
+
+4. defusedxml (0.7.1)
+   - License: Python Software Foundation License (PSFL)
+   - Source / Project: https://github.com/tiran/defusedxml
+
+5. openpyxl (3.1.5) & et_xmlfile (2.0.0)
+   - License: MIT
+   - Source / Project: https://foss.heptagon.net/openpyxl/openpyxl
+
+6. Optional / Advanced Data Export & Legacy Packages (not required for default
+   ExcelLens 3.0 Workbook Explorer inspection):
+   - duckdb (2.0.1): MIT / Apache-2.0
+   - sqlglot (27.0.0): MIT
+   - polars (2.2.0), polars-runtime-32 (2.2.0): MIT
+   - pyarrow (26.0.1): Apache-2.0
+   - fastexcel (0.22.0): MIT
+
+Conceptual UI/UX and engineering inspiration acknowledged in product design:
+SheetLens, TabuLynx, xleak, linexcel, spreadsheet-analyser, and tabulous.
+No third-party application source code was copied into ExcelLens.

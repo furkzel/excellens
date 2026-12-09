@@ -23,7 +23,7 @@ jobs:
           python -m venv .venv
           $py = (Resolve-Path '.\.venv\Scripts\python.exe').Path
           $wh = (Resolve-Path '.\wheelhouse').Path
-          & $py -m pip --disable-pip-version-check install --no-index --only-binary=:all: --require-hashes --find-links "$wh" -r requirements.txt -r requirements-optional.txt -r requirements-sql.txt -r requirements-v2.txt -r requirements-arrow.txt
+          & $py -m pip --disable-pip-version-check install --no-index --only-binary=:all: --require-hashes --find-links "$wh" -r requirements.txt -r requirements-optional.txt -r requirements-explorer.txt -r requirements-sql.txt -r requirements-v2.txt -r requirements-arrow.txt
           & $py -m pip check
       - name: Run environment check and full test suite
         shell: pwsh

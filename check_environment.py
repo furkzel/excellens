@@ -14,9 +14,13 @@ STANDARD = ("zipfile", "xml.etree.ElementTree", "pathlib", "hashlib", "argparse"
             "statistics", "math", "decimal", "sqlite3", "html", "json", "dataclasses",
             "unittest", "tempfile", "time")
 PACKAGES = (
-    "defusedxml", "openpyxl", "et_xmlfile", "oletools", "olefile", "sqlglot", "networkx",
-    "duckdb", "polars", "pyarrow", "fastexcel",
+    "defusedxml", "openpyxl", "et_xmlfile", "PySide6-Essentials", "shiboken6", "python-calamine",
+    "oletools", "olefile", "sqlglot", "networkx", "duckdb", "polars", "pyarrow", "fastexcel",
 )
+IMPORT_MAP = {
+    "PySide6-Essentials": "PySide6",
+    "python-calamine": "python_calamine",
+}
 
 
 def probe_output(directory):
@@ -33,8 +37,9 @@ def probe_output(directory):
 
 
 def installed(name):
+    import_name = IMPORT_MAP.get(name, name)
     try:
-        return metadata.version(name) if util.find_spec(name) else None
+        return metadata.version(name) if util.find_spec(import_name) else None
     except (ImportError, ValueError):
         return None
 
@@ -66,7 +71,9 @@ def check(directory=None, show_path=False):
                      "v2_duckdb": bool(packages["duckdb"]),
                      "v2_polars": bool(packages["polars"]),
                      "v2_arrow": bool(packages["pyarrow"]),
-                     "v2_fast_reader_experimental": bool(packages["fastexcel"])},
+                     "v2_fast_reader_experimental": bool(packages["fastexcel"]),
+                     "explorer_gui": bool(packages["PySide6-Essentials"] and packages["shiboken6"]),
+                     "calamine_fast_reader": bool(packages["python-calamine"])},
     }
 
 

@@ -315,6 +315,7 @@ def parser_for(lang):
     parser.add_argument("--batch-job-id", default="batch_default", help=msg["batch_job_id"])
     parser.add_argument("--version", action="store_true", help="Show product, engine, and build version information")
     parser.add_argument("--gui", action="store_true", help=msg["gui"])
+    parser.add_argument("--legacy-gui", action="store_true", help="Launch legacy V2 Tkinter GUI")
     parser.add_argument("--cli", action="store_true", help=msg["cli"])
     return parser
 
@@ -678,11 +679,16 @@ def main(argv=None):
             from src.version import version_info
             print(json.dumps(version_info(), indent=2, ensure_ascii=False))
             return 0
-        if args.gui:
+        if getattr(args, "legacy_gui", False):
             if args.source is not None or args.check:
                 raise AuditError("arguments", 2)
             from src.gui import launch
             return launch(lang=args.lang)
+        if args.gui:
+            if args.check:
+                raise AuditError("arguments", 2)
+            from src.explorer.app import launch as launch_explorer
+            return launch_explorer(initial_path=args.source, lang=args.lang)
         if args.check:
             if args.source is not None:
                 raise AuditError("arguments", 2)

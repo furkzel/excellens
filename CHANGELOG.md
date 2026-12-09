@@ -1,5 +1,13 @@
 # Değişiklikler
 
+## 3.0.0 (Workbook Explorer — PySide6 Essentials)
+
+- **ExcelLens 3.0 — Workbook Explorer (`src/explorer/`)**: Uygulama tek bir net amaç etrafında yeniden kuruldu: Microsoft Excel açmadan büyük ve karmaşık `.xlsx`/`.xlsm` çalışma kitaplarını sürükle-bırak ile anında keşfetmek.
+- **Modern Yerel Masaüstü Arayüzü (`PySide6-Essentials`, `src/explorer/ui/`)**: Sürükle-bırak açılış ekranı, Türkçe/İngilizce dil geçişi, Açık/Koyu kurumsal tema, sol sayfa gezgini, 4 ana görünüm (**Overview**, **Worksheets**, **Dependencies**, **Findings**), sağ hücre/sayfa denetçisi ve bağlamsal **Veri Çıkar (Extract Data)** iletişim kutusu eklendi.
+- **Güvenilir Dosya Erişimi & Kurumsal Hata Tanılama (`src/explorer/diagnostics.py`)**: Windows Gezgini sürükle-bırak, dosya seçici, Copy-as-path tırnakları, PowerShell `&` ön eki, Türkçe/Unicode yollar ve uzun yollar tek ortak çözümleyicide birleştirildi; UNC, eşlenmiş ağ sürücüsü, reparse-point/OneDrive, dosya kilidi (sharing violation), erişim engeli ve şifreli/bozuk dosya durumları açık düzeltme adımlarıyla ayrıştırıldı.
+- **Kademeli & Yetenek-Farkında Okuma (`src/explorer/reader.py`, `discovery.py`, `worker.py`)**: Güvenli `defusedxml` ZIP/OOXML doğrulamasından sonra kademeli Stage 1 envanter, sanal `QTableView` + `QAbstractTableModel` sayfalı önizleme (`ooxml_stream`, `python-calamine`, `openpyxl` yedek), arka plan `QThread` yürütmesi ve iptal desteği eklendi; ağır V2 toplu iş / kontrat / konsolidasyon / ML akışları varsayılan arayüzden kaldırıldı.
+- **Yalın Çevrimdışı Dağıtım (`ExcelLens-v3.0.0-Windows.zip`, `requirements-explorer.txt`, `THIRD_PARTY_NOTICES.txt`)**: Varsayılan dağıtım paketi yalnızca 6 çekirdek Explorer wheel'ini (`defusedxml`, `openpyxl`, `et_xmlfile`, `PySide6-Essentials`, `shiboken6`, `python-calamine`) içerecek şekilde sadeleştirildi; önceki `v2.0.0` ve `v1.0.0` sürümleri korundu.
+
 ## 2.0.0 (Stable — Nihai V2 Sürümü)
 
 - **Stable Sürüm Yükseltmesi (`src/version.py`, `pyproject.toml`, `tools/build_pilot.py`, `.github/workflows/release.yml`)**: `2.0.0-rc1` üzerinde doğrulanan tüm Workbook Intelligence, Relational Schema Advisor, Batch & Partner Intelligence, Bronze/Silver/Gold mutabakatı, 7 bölümlü Light/Dark masaüstü arayüzü (`src/gui.py`, `src/v2/gui_theme.py`) ve 8/8 zorunlu performans kapısı **2.0.0 Stable** olarak yayımlandı.

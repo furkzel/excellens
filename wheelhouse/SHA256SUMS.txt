@@ -6,4 +6,7 @@ a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61  defusedxml-0.7
 892770de126ceb0233e7dee9084c69bd49dd3c8939f90c4a53eb7b5dc735d60f  polars-2.2.0-py3-none-any.whl
 3f2d5e0a7d9e03aef11d382b36dc94246ab481b183ec3607a5d92c587f58dacf  polars_runtime_32-2.2.0-cp311-abi3-win_amd64.whl
 8196f36a2f4cb8d2d6ef3651941b80e5ccf125d7653657d99af5bb298e7a7026  pyarrow-26.0.1-cp313-cp313-win_amd64.whl
+b5b31abbf2d5c64e8b756d81b198744ef62b0a3c47f0e33ca87523fdd369a9ea  pyside6_essentials-6.12.1-cp310-abi3-win_amd64.whl
+dae9518a2201dd1e28c6e50fa599407c29bf39948c28bad25febf09b70460fde  python_calamine-0.10.0-cp313-cp313-win_amd64.whl
+2f1946526681a6b18c5cb9bc3dd40c30d1eb1e074d5ae092ab05ecdd9b50b8ff  shiboken6-6.12.1-cp310-abi3-win_amd64.whl
 96722da415a607914b1c49acd8f4ffbe65e5c2feee9254a9edf63f70e0fe0208  sqlglot-27.0.0-py3-none-any.whl

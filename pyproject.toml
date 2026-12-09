@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "excellens"
-version = "2.0.0"
-description = "Offline local Workbook Intelligence, Relational Schema Advisor, and Batch Data Engineering desktop application & CLI for .xlsx and .xlsm workbooks."
+version = "3.0.0"
+description = "Offline, read-only ExcelLens 3.0 Workbook Explorer desktop application (PySide6 Essentials) & workbook inspection CLI for .xlsx and .xlsm files."
 readme = "README.md"
 license = { file = "LICENSE" }
 classifiers = [
@@ -20,6 +20,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+explorer = [
+    "PySide6-Essentials==6.12.1",
+    "shiboken6==6.12.1",
+    "python-calamine==0.10.0",
+]
 xlsx = [
     "openpyxl==3.1.5",
     "et_xmlfile==2.0.0",
@@ -36,6 +41,9 @@ experimental = [
     "fastexcel==0.22.0",
 ]
 all = [
+    "PySide6-Essentials==6.12.1",
+    "shiboken6==6.12.1",
+    "python-calamine==0.10.0",
     "openpyxl==3.1.5",
     "et_xmlfile==2.0.0",
     "sqlglot==27.0.0",
@@ -48,7 +56,7 @@ all = [
 excellens = "main:main"
 
 [project.gui-scripts]
-excellens-gui = "src.gui:launch"
+excellens-gui = "src.explorer.app:launch"
 
 [project.urls]
 Homepage = "https://furkzel.github.io/excellens/"
