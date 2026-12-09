@@ -1,12 +1,13 @@
 # ExcelLens 3.1.0 — Workbook Intelligence
 
-> **Release Status:** **v3.1.0** — Official offline final release (`https://github.com/furkzel/excellens/releases/tag/v3.1.0`). Available in two distribution options: **Option A** (`ExcelLens-v3.1.0-Windows.zip` + `.sha256`) and **Option B** (`ExcelLens-v3.1.0-Source.txt` + `.sha256`). Historical `v3.0.0`, `v2.0.0`, and `v1.0.0` releases remain preserved untouched.
+> **Release Status:** **v3.1.0** — Official offline final release (`https://github.com/furkzel/excellens/releases/tag/v3.1.0`). Available in three clearly separated artifacts: **Windows Offline Package** (`ExcelLens-v3.1.0-Windows.zip`), **TXT-Only Source Package** (`ExcelLens-v3.1.0-Source-TXT.zip`), and **Offline Dependency Wheelhouse** (`ExcelLens-v3.1.0-Wheelhouse-Windows-x64.zip`). Historical `v3.0.0`, `v2.0.0`, and `v1.0.0` releases remain preserved untouched.
 
 - **Product Website**: https://furkzel.github.io/excellens/
 - **GitHub Releases**: https://github.com/furkzel/excellens/releases/tag/v3.1.0
-- **Option A — Windows Offline ZIP & SHA-256**: https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Windows.zip · https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Windows.zip.sha256
-- **Option B — Plain Text Source Distribution & SHA-256**: https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Source.txt · https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Source.txt.sha256
-- **Installation Guide (EN / TR)**: [docs/INSTALL.md](docs/INSTALL.md)
+- **Windows Offline Package**: https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Windows.zip · https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Windows.zip.sha256
+- **TXT-Only Source Package**: https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Source-TXT.zip · https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Source-TXT.zip.sha256
+- **Offline Dependency Wheelhouse**: https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Wheelhouse-Windows-x64.zip · https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Wheelhouse-Windows-x64.zip.sha256
+- **Installation Guides**: [INSTALL_EN.txt](INSTALL_EN.txt) · [INSTALL_TR.txt](INSTALL_TR.txt) · [docs/INSTALL.md](docs/INSTALL.md)
 - **Source Repository**: https://github.com/furkzel/excellens
 - **License & Notices**: [All Rights Reserved](LICENSE) · [Third-Party Notices](THIRD_PARTY_NOTICES.txt)
 
@@ -44,11 +45,11 @@ ExcelLens 3.1 is an **offline, read-only, local** desktop Workbook Intelligence 
 
 ## Distribution Options & Installation (Windows x64 · Python 3.13)
 
-For full bilingual instructions (English & Türkçe), prerequisites, troubleshooting, and institutional approval notes, see [docs/INSTALL.md](docs/INSTALL.md). Neither option requires administrator privileges or endpoint protection changes.
+For step-by-step copy-paste PowerShell instructions in English and Turkish, see [INSTALL_EN.txt](INSTALL_EN.txt), [INSTALL_TR.txt](INSTALL_TR.txt), and [docs/INSTALL.md](docs/INSTALL.md). None of the options require administrator privileges, PowerShell execution policy changes, or endpoint protection changes.
 
-### Option A — Windows Offline ZIP (Self-Contained)
+### 1. Windows Offline Package (`ExcelLens-v3.1.0-Windows.zip`)
 
-Includes application source, `ExcelLens.cmd`, and the 6 hash-pinned runtime wheels (`defusedxml`, `PySide6-Essentials`, `shiboken6`, `python-calamine`, `openpyxl`, `et_xmlfile`).
+Self-contained offline ZIP containing application source, `ExcelLens.cmd`, and the 6 hash-pinned runtime wheels (`defusedxml`, `PySide6-Essentials`, `shiboken6`, `python-calamine`, `openpyxl`, `et_xmlfile`).
 
 ```powershell
 $PackageDir = 'C:\Approved\ExcelLens'
@@ -67,24 +68,13 @@ $Wheels = (Resolve-Path '.\wheelhouse').Path
 & $Python main.py --version
 ```
 
-### Option B — Plain Text Source Distribution (`ExcelLens-v3.1.0-Source.txt`)
+### 2. TXT-Only Source Package (`ExcelLens-v3.1.0-Source-TXT.zip`) + Offline Dependency Wheelhouse (`ExcelLens-v3.1.0-Wheelhouse-Windows-x64.zip`)
 
-Human-readable UTF-8 plain text containing the exact v3.1.0 source files (`6a851dc0f21243d955a7ea09fa5eca81f565fddd`), configuration, pinned dependency hashes, third-party notices, and setup steps—with **no binary wheels, DLLs, executables, archives, or Base64**. Because it is source-only, it **cannot by itself install binary dependencies** where those 6 packages are unavailable; provision the reviewed source files into an approved directory and point `$Wheelhouse` to an approved offline wheelhouse (or use an approved internal package index):
+`ExcelLens-v3.1.0-Source-TXT.zip` contains 72 separate `.txt` source/configuration files preserving the directory hierarchy (e.g. `main.py.txt`, `src/formulas.py.txt`, `src/explorer/app.py.txt`) plus `MANIFEST.json.txt`, `INSTALL_EN.txt`, and `INSTALL_TR.txt` — with **no binary wheels, DLLs, executables, or encoded archives**.
 
-```powershell
-Get-FileHash 'C:\Approved\ExcelLens\ExcelLens-v3.1.0-Source.txt' -Algorithm SHA256
-Get-Content 'C:\Approved\ExcelLens\ExcelLens-v3.1.0-Source.txt.sha256'
-
-Set-Location 'C:\Approved\ExcelLens\App'
-$Wheelhouse = 'C:\Approved\ExcelLens\wheelhouse'
-py -3.13 -m venv .venv
-$Python = (Resolve-Path '.\.venv\Scripts\python.exe').Path
-& $Python -m pip --disable-pip-version-check install --no-index --only-binary=:all: --require-hashes --find-links "$Wheelhouse" `
-  -r requirements.txt -r requirements-optional.txt -r requirements-explorer.txt
-& $Python -m pip check
-& $Python main.py --version
-& $Python main.py --check
-```
+- For offline environments, pair it with `ExcelLens-v3.1.0-Wheelhouse-Windows-x64.zip`.
+- Where the 6 pinned packages are already installed or hosted in an approved institutional package repository, deploy `ExcelLens-v3.1.0-Source-TXT.zip` alone without downloading the wheelhouse.
+- Follow [INSTALL_EN.txt](INSTALL_EN.txt) / [INSTALL_TR.txt](INSTALL_TR.txt) to extract into a review directory, inspect `MANIFEST.json.txt`, safely provision into a new local application folder, install the 6 pinned dependencies, and launch `.\ExcelLens.cmd`.
 
 ### Launch ExcelLens 3.1
 

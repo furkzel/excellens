@@ -1,10 +1,10 @@
 # Kullanım ve kurum pilotu
 
-> **v3.1.0 Kurulum ve Dağıtım Rehberi (TR / EN):** Güncel iki dağıtım seçeneği (**Seçenek A: `ExcelLens-v3.1.0-Windows.zip`** ve **Seçenek B: `ExcelLens-v3.1.0-Source.txt`**), ön koşullar, sorun giderme ve kurum onayı bilgileri için [INSTALL.md](INSTALL.md) belgesine bakın.
+> **v3.1.0 Kurulum ve Dağıtım Rehberi (TR / EN):** Üç dağıtım paketi (**Windows Çevrimdışı Paketi `ExcelLens-v3.1.0-Windows.zip`**, **Yalnızca TXT Kaynak Paketi `ExcelLens-v3.1.0-Source-TXT.zip`** ve **Çevrimdışı Bağımlılık Wheelhouse `ExcelLens-v3.1.0-Wheelhouse-Windows-x64.zip`**) için kopyala-yapıştır PowerShell adımları [INSTALL_TR.txt](../INSTALL_TR.txt), [INSTALL_EN.txt](../INSTALL_EN.txt) ve [INSTALL.md](INSTALL.md) belgelerinde yer alır.
 
 ## Hızlı Kurulum Betiği (PowerShell — IT Onaylı Çevrimdışı Kurulum)
 
-Kurumunuzun onayladığı yerel çalışma klasörüne **Seçenek A (`ExcelLens-v3.1.0-Windows.zip`)** paketini indirdikten/aktardıktan sonra aşağıdaki standart adımlarla birkaç saniyede kurulum yapıp masaüstü arayüzünü başlatabilirsiniz:
+Kurumunuzun onayladığı yerel çalışma klasörüne **`ExcelLens-v3.1.0-Windows.zip`** paketini indirdikten/aktardıktan sonra aşağıdaki standart adımlarla birkaç saniyede kurulum yapıp masaüstü arayüzünü başlatabilirsiniz:
 
 ~~~powershell
 # 1. ZIP SHA-256 doğrulaması ve onaylı yerel klasöre açma
@@ -27,7 +27,7 @@ $Wh = (Resolve-Path '.\wheelhouse').Path
 .\ExcelLens.cmd
 ~~~
 
-> **Düz Metin Kaynak Dağıtımı (Seçenek B — `ExcelLens-v3.1.0-Source.txt`):** Kurumsal güvenlik incelemesi veya kaynak tabanlı kurulum gerekiyorsa `ExcelLens-v3.1.0-Source.txt` dosyasını kullanın. Bu dosya yalnızca okunabilir kaynak kodu, yapılandırma, bağımlılık SHA-256 özetleri ve kurulum adımlarını içerir (ikili wheel/DLL/arşiv içermez); bu nedenle kurulum için 6 sabit wheel paketini sağlayan onaylı bir çevrimdışı wheelhouse (`$Wh`) veya iç paket deposu gerekir. Ayrıntılı adımlar için bkz. [INSTALL.md](INSTALL.md).
+> **Yalnızca TXT Kaynak Paketi (`ExcelLens-v3.1.0-Source-TXT.zip`):** Kurumsal kaynak kod incelemesi gerekiyorsa `ExcelLens-v3.1.0-Source-TXT.zip` paketini kullanın. Bu paket klasör yapısını koruyan 72 ayrı `.txt` kaynak dosyası ile `MANIFEST.json.txt`, `INSTALL_EN.txt` ve `INSTALL_TR.txt` içerir (ikili wheel/DLL/çalıştırılabilir dosya içermez). Kurulum için `ExcelLens-v3.1.0-Wheelhouse-Windows-x64.zip` veya onaylı bir iç paket deposu kullanın. Ayrıntılı adımlar için bkz. [INSTALL_TR.txt](../INSTALL_TR.txt) ve [INSTALL.md](INSTALL.md).
 
 > **Kurum Politikası Notu:** Bu yazılımın telif, lisanslama ve kod imzalama hakları kişisel olarak yazara aittir (`LICENSE`). Kurulum yönetici yetkisi veya uç nokta koruma değişikliği gerektirmez. Şirket bilgisayarlarında indirme kısıtları varsa paketleri doğrudan kurumsal IT onaylı iç depo, artifact sunucusu veya yetkili iç transfer kanalı üzerinden alın; kurumsal güvenlik/indirme filtrelerini aşmak için dosya uzantısı değiştirme gibi yöntemler kullanmayın.
 

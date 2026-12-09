@@ -24,7 +24,7 @@
 
 ## Offline Installation (Windows x64 · Python 3.13)
 
-- **Option A — Windows Offline ZIP (`ExcelLens-v3.1.0-Windows.zip`):** Extract the ZIP and install from the bundled `.\wheelhouse` folder:
+- **Windows Offline Package (`ExcelLens-v3.1.0-Windows.zip`):** Extract the ZIP and install from the bundled `.\wheelhouse` folder:
 
 ```powershell
 py -3.13 -m venv .venv
@@ -36,6 +36,6 @@ $Wheels = (Resolve-Path '.\wheelhouse').Path
 & $Python main.py --version
 ```
 
-- **Option B — Plain Text Source Distribution (`ExcelLens-v3.1.0-Source.txt`):** The plain-text distribution contains source, configuration, and pinned hashes only (no binary wheels). Provision the reviewed source files into an approved directory and point `$Wheels` to an institutionally approved offline wheelhouse containing the 6 wheels above (or replace `--no-index --find-links "$Wheels"` with `--index-url "<ApprovedInternalIndexUrl>"`).
+- **TXT-Only Source Package (`ExcelLens-v3.1.0-Source-TXT.zip`):** Contains separate human-readable `.txt` source/configuration files, `MANIFEST.json.txt`, `INSTALL_EN.txt`, and `INSTALL_TR.txt` (no binary wheels). Pair it with the separate **Offline Dependency Wheelhouse** (`ExcelLens-v3.1.0-Wheelhouse-Windows-x64.zip`, SHA-256 `43e31f3b6b1917f0bac70df3081d0301f19bb8f4616a09f9a39b9e442f9fc3b2`) or install from an approved institutional package repository.
 
-See [INSTALL.md](INSTALL.md) for bilingual (EN / TR) installation and troubleshooting instructions, and [THIRD_PARTY_NOTICES.txt](../THIRD_PARTY_NOTICES.txt) for third-party redistribution notices.
+See [INSTALL_EN.txt](../INSTALL_EN.txt), [INSTALL_TR.txt](../INSTALL_TR.txt), [INSTALL.md](INSTALL.md), and [THIRD_PARTY_NOTICES.txt](../THIRD_PARTY_NOTICES.txt).

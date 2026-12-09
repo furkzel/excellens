@@ -267,12 +267,16 @@
 
     <div class="cta-row">
       <a class="btn btn-primary" href="https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Windows.zip">
-        <span data-lang="en">Download v3.1.0 (Windows ZIP)</span>
-        <span data-lang="tr">v3.1.0 İndir (Windows ZIP)</span>
+        <span data-lang="en">Windows Offline Package</span>
+        <span data-lang="tr">Windows Çevrimdışı Paket</span>
       </a>
-      <a class="btn btn-secondary" href="https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Source.txt">
-        <span data-lang="en">Download v3.1.0 (Plain Text Source)</span>
-        <span data-lang="tr">v3.1.0 İndir (Düz Metin Kaynak)</span>
+      <a class="btn btn-secondary" href="https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Source-TXT.zip">
+        <span data-lang="en">TXT-Only Source Package</span>
+        <span data-lang="tr">Yalnızca TXT Kaynak Paketi</span>
+      </a>
+      <a class="btn btn-secondary" href="https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Wheelhouse-Windows-x64.zip">
+        <span data-lang="en">Offline Dependency Wheelhouse</span>
+        <span data-lang="tr">Çevrimdışı Bağımlılık Wheelhouse</span>
       </a>
       <a class="btn btn-secondary" href="#install">
         <span data-lang="en">Installation Guide</span>
@@ -379,16 +383,16 @@
     <h2 data-lang="en">Distribution Options &amp; Installation (Windows x64 · Python 3.13)</h2>
     <h2 data-lang="tr">Dağıtım Seçenekleri ve Kurulum (Windows x64 · Python 3.13)</h2>
 
-    <p data-lang="en">ExcelLens <code>v3.1.0</code> (source commit <code>6a851dc0f21243d955a7ea09fa5eca81f565fddd</code>) is available in two distribution formats. Neither option requires administrator privileges or changes to endpoint protection; corporate deployment remains subject to organizational IT approval.</p>
-    <p data-lang="tr">ExcelLens <code>v3.1.0</code> (kaynak commit <code>6a851dc0f21243d955a7ea09fa5eca81f565fddd</code>) iki farklı dağıtım seçeneğiyle sunulur. İki seçenek de yönetici yetkisi veya uç nokta güvenlik ayarı değişikliği gerektirmez; kurumsal kullanım kurum IT onayına tabidir.</p>
+    <p data-lang="en">ExcelLens <code>v3.1.0</code> (source commit <code>6a851dc0f21243d955a7ea09fa5eca81f565fddd</code>) provides three clearly separated distribution artifacts. None require administrator privileges, PowerShell execution policy changes, or endpoint protection modifications.</p>
+    <p data-lang="tr">ExcelLens <code>v3.1.0</code> (kaynak commit <code>6a851dc0f21243d955a7ea09fa5eca81f565fddd</code>) üç net dağıtım paketiyle sunulur. Hiçbiri yönetici yetkisi, PowerShell yürütme ilkesi değişikliği veya uç nokta güvenlik ayarı değişikliği gerektirmez.</p>
 
     <div class="dist-grid">
       <div class="dist-card">
         <div>
-          <h3 data-lang="en">Option A — Windows Offline ZIP</h3>
-          <h3 data-lang="tr">Seçenek A — Windows Çevrimdışı ZIP</h3>
-          <p data-lang="en">Self-contained offline archive containing application source, <code>ExcelLens.cmd</code>, and the 6 hash-pinned binary wheels (<code>defusedxml</code>, <code>PySide6-Essentials</code>, <code>shiboken6</code>, <code>python-calamine</code>, <code>openpyxl</code>, <code>et_xmlfile</code>). Best when ZIP archives are permitted and no internet access is available.</p>
-          <p data-lang="tr">Uygulama kodunu, <code>ExcelLens.cmd</code> başlatıcısını ve hash sabitli 6 çevrimdışı wheel paketini (<code>defusedxml</code>, <code>PySide6-Essentials</code>, <code>shiboken6</code>, <code>python-calamine</code>, <code>openpyxl</code>, <code>et_xmlfile</code>) içeren tam çevrimdışı arşiv. ZIP arşivlerine izin verilen ortamlarda tek paket kurulumu için uygundur.</p>
+          <h3 data-lang="en">1. Windows Offline Package</h3>
+          <h3 data-lang="tr">1. Windows Çevrimdışı Paketi</h3>
+          <p data-lang="en">Self-contained offline ZIP with original source files, <code>ExcelLens.cmd</code>, and all 6 pinned wheels bundled under <code>wheelhouse/</code>.</p>
+          <p data-lang="tr">Özgün kaynak dosyalarını, <code>ExcelLens.cmd</code> başlatıcısını ve <code>wheelhouse/</code> içinde 6 sabitlenmiş wheel paketini birlikte sunan tam çevrimdışı arşiv.</p>
         </div>
         <div class="dist-meta"><code>ExcelLens-v3.1.0-Windows.zip</code> · 83.9 MB</div>
         <div class="sha-box">SHA-256: 38cc2608611ad2f798b0393e6777b1f22810b3d9d15ec98ce93ae0136211d5ed</div>
@@ -397,38 +401,66 @@
             <span data-lang="en">Download ZIP</span>
             <span data-lang="tr">ZIP İndir</span>
           </a>
-          <a class="btn-inline btn-inline-secondary" href="https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Windows.zip.sha256">ZIP .sha256</a>
+          <a class="btn-inline btn-inline-secondary" href="https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Windows.zip.sha256">.sha256</a>
         </div>
       </div>
 
       <div class="dist-card">
         <div>
-          <h3 data-lang="en">Option B — Plain Text Source Distribution</h3>
-          <h3 data-lang="tr">Seçenek B — Düz Metin Kaynak Dağıtımı</h3>
-          <p data-lang="en">Human-readable UTF-8 plain text containing all 78 v3.1.0 source/config files, pinned dependency versions and SHA-256 hashes, third-party notices, and install steps. Contains <strong>no binary wheels, DLLs, executables, archives, or Base64</strong>.</p>
-          <p data-lang="tr">78 v3.1.0 kaynak/ayar dosyasını, sabit bağımlılık sürümleri ve SHA-256 özetlerini, üçüncü taraf bildirimlerini ve kurulum adımlarını içeren okunabilir UTF-8 düz metin. <strong>İkili wheel, DLL, çalıştırılabilir dosya, arşiv veya Base64 içermez.</strong></p>
+          <h3 data-lang="en">2. TXT-Only Source Package</h3>
+          <h3 data-lang="tr">2. Yalnızca TXT Kaynak Paketi</h3>
+          <p data-lang="en">72 separate human-readable <code>.txt</code> source files preserving directory hierarchy (e.g. <code>main.py.txt</code>, <code>src/formulas.py.txt</code>) plus <code>MANIFEST.json.txt</code>, <code>INSTALL_EN.txt</code>, and <code>INSTALL_TR.txt</code>. Zero binaries.</p>
+          <p data-lang="tr">Klasör yapısını koruyan 72 ayrı okunabilir <code>.txt</code> kaynak dosyası (ör. <code>main.py.txt</code>, <code>src/formulas.py.txt</code>) ile <code>MANIFEST.json.txt</code>, <code>INSTALL_EN.txt</code> ve <code>INSTALL_TR.txt</code>. İkili dosya içermez.</p>
         </div>
-        <div class="dist-meta"><code>ExcelLens-v3.1.0-Source.txt</code> · 1.60 MB</div>
-        <div class="sha-box">SHA-256: 6039d9ca2274171f7ce00a881e7fe9aa37763e037973b184732ae79742ee4ce6</div>
+        <div class="dist-meta"><code>ExcelLens-v3.1.0-Source-TXT.zip</code> · 390.9 KB</div>
+        <div class="sha-box">SHA-256: 87759ce55ddf00ec0446f75ec037949267a4108d33931a0436dac8baf87011a7</div>
         <div class="dist-actions">
-          <a class="btn-inline btn-inline-primary" href="https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Source.txt">
-            <span data-lang="en">Download Source TXT</span>
-            <span data-lang="tr">Kaynak TXT İndir</span>
+          <a class="btn-inline btn-inline-primary" href="https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Source-TXT.zip">
+            <span data-lang="en">Download Source TXT ZIP</span>
+            <span data-lang="tr">TXT Kaynak ZIP İndir</span>
           </a>
-          <a class="btn-inline btn-inline-secondary" href="https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Source.txt.sha256">TXT .sha256</a>
+          <a class="btn-inline btn-inline-secondary" href="https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Source-TXT.zip.sha256">.sha256</a>
+        </div>
+      </div>
+
+      <div class="dist-card">
+        <div>
+          <h3 data-lang="en">3. Offline Dependency Wheelhouse</h3>
+          <h3 data-lang="tr">3. Çevrimdışı Bağımlılık Wheelhouse</h3>
+          <p data-lang="en">Separate archive with the 6 pinned Windows x64 / Python 3.13 wheels (<code>defusedxml</code>, <code>PySide6-Essentials</code>, <code>shiboken6</code>, <code>python-calamine</code>, <code>openpyxl</code>, <code>et_xmlfile</code>), <code>manifest.json</code>, <code>SHA256SUMS.txt</code>, and <code>THIRD_PARTY_NOTICES.txt</code>.</p>
+          <p data-lang="tr">6 sabitlenmiş Windows x64 / Python 3.13 wheel paketini (<code>defusedxml</code>, <code>PySide6-Essentials</code>, <code>shiboken6</code>, <code>python-calamine</code>, <code>openpyxl</code>, <code>et_xmlfile</code>), <code>manifest.json</code>, <code>SHA256SUMS.txt</code> ve <code>THIRD_PARTY_NOTICES.txt</code> içeren ayrı bağımlılık arşivi.</p>
+        </div>
+        <div class="dist-meta"><code>ExcelLens-v3.1.0-Wheelhouse-Windows-x64.zip</code> · 83.4 MB</div>
+        <div class="sha-box">SHA-256: 43e31f3b6b1917f0bac70df3081d0301f19bb8f4616a09f9a39b9e442f9fc3b2</div>
+        <div class="dist-actions">
+          <a class="btn-inline btn-inline-primary" href="https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Wheelhouse-Windows-x64.zip">
+            <span data-lang="en">Download Wheelhouse ZIP</span>
+            <span data-lang="tr">Wheelhouse ZIP İndir</span>
+          </a>
+          <a class="btn-inline btn-inline-secondary" href="https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Wheelhouse-Windows-x64.zip.sha256">.sha256</a>
         </div>
       </div>
     </div>
 
     <div class="note-box" data-lang="en">
-      <strong>Difference between Option A and Option B:</strong> Option A is self-contained with its 6 offline binary wheels in <code>wheelhouse/</code>. Option B is source-only for institutional security inspection and approved-channel deployment — <strong>it cannot by itself install binary dependencies</strong> on a computer where those 6 packages are unavailable via an approved offline wheelhouse or internal package index.
+      <strong>Which artifacts do you need?</strong>
+      <ul>
+        <li><strong>Standard Offline Workstation (ZIP allowed):</strong> Download <strong>Windows Offline Package</strong> only.</li>
+        <li><strong>Institutional Source Review + Offline Deployment:</strong> Download <strong>TXT-Only Source Package</strong> + <strong>Offline Dependency Wheelhouse</strong>.</li>
+        <li><strong>Institutional Source Review + Approved Internal Package Repository (or Pre-Installed Python 3.13 Env):</strong> Download <strong>TXT-Only Source Package</strong> only (no wheelhouse download needed; TXT ZIP does not include native dependencies).</li>
+      </ul>
     </div>
     <div class="note-box" data-lang="tr">
-      <strong>Seçenek A ve Seçenek B farkı:</strong> Seçenek A, 6 çevrimdışı wheel paketini <code>wheelhouse/</code> içinde hazır getirir. Seçenek B ise kurumsal güvenlik incelemesi ve onaylı dağıtım kanalı içindir — <strong>6 sabit paketin bulunmadığı bir bilgisayarda ikili bağımlılıkları tek başına kuramaz</strong>; kurulum için kurum onaylı bir çevrimdışı wheelhouse veya iç paket deposu gerekir.
+      <strong>Hangi kurulum senaryosu için hangi paketler gerekir?</strong>
+      <ul>
+        <li><strong>Standart Çevrimdışı Kurulum (ZIP izni varsa):</strong> Yalnızca <strong>Windows Çevrimdışı Paketi</strong> yeterlidir.</li>
+        <li><strong>Kurumsal Kaynak İncelemesi + Çevrimdışı Kurulum:</strong> <strong>Yalnızca TXT Kaynak Paketi</strong> + <strong>Çevrimdışı Bağımlılık Wheelhouse</strong> indirin.</li>
+        <li><strong>Kurumsal Kaynak İncelemesi + Onaylı İç Paket Deposu (veya Hazır Python 3.13 Ortamı):</strong> Yalnızca <strong>Yalnızca TXT Kaynak Paketi</strong> indirin (wheelhouse indirmeniz gerekmez; TXT paketi ikili bağımlılık içermez).</li>
+      </ul>
     </div>
 
-    <h3 data-lang="en">Option A — PowerShell Install &amp; Launch (Windows Offline ZIP)</h3>
-    <h3 data-lang="tr">Seçenek A — PowerShell Kurulum ve Başlatma (Windows Çevrimdışı ZIP)</h3>
+    <h3 data-lang="en">Option 1 — PowerShell Install (Windows Offline Package)</h3>
+    <h3 data-lang="tr">Seçenek 1 — PowerShell Kurulumu (Windows Çevrimdışı Paketi)</h3>
 <pre>Get-FileHash .\ExcelLens-v3.1.0-Windows.zip -Algorithm SHA256
 Expand-Archive .\ExcelLens-v3.1.0-Windows.zip -DestinationPath .\App
 Set-Location .\App
@@ -440,21 +472,42 @@ $Wheels = (Resolve-Path '.\wheelhouse').Path
 &amp; $Python -m pip check
 .\ExcelLens.cmd</pre>
 
-    <h3 data-lang="en">Option B — PowerShell Install &amp; Launch (Approved Source Directory + Approved Wheelhouse)</h3>
-    <h3 data-lang="tr">Seçenek B — PowerShell Kurulum ve Başlatma (Onaylı Kaynak Klasörü + Onaylı Wheelhouse)</h3>
-<pre>Get-FileHash .\ExcelLens-v3.1.0-Source.txt -Algorithm SHA256
-Set-Location 'C:\Approved\ExcelLens\App'
-$Wheelhouse = 'C:\Approved\ExcelLens\wheelhouse'
+    <h3 data-lang="en">Option 2 — PowerShell Install (TXT-Only Source Package + Offline Wheelhouse or Internal Index)</h3>
+    <h3 data-lang="tr">Seçenek 2 — PowerShell Kurulumu (Yalnızca TXT Kaynak Paketi + Çevrimdışı Wheelhouse veya İç Depo)</h3>
+<pre>$WorkDir   = 'C:\Approved\ExcelLens'
+$ReviewDir = Join-Path $WorkDir 'Review'
+$AppDir    = Join-Path $WorkDir 'App'
+Set-Location $WorkDir
+(Get-FileHash .\ExcelLens-v3.1.0-Source-TXT.zip -Algorithm SHA256).Hash
+Expand-Archive .\ExcelLens-v3.1.0-Source-TXT.zip -DestinationPath $ReviewDir
+$Manifest = Get-Content (Join-Path $ReviewDir 'MANIFEST.json.txt') -Raw | ConvertFrom-Json
+if ($AppDir -match '^(\\\\|//)' -or (Test-Path -LiteralPath $AppDir)) { throw "Use a new local folder: $AppDir" }
+New-Item -ItemType Directory -Path $AppDir | Out-Null
+$ReviewRoot = (Resolve-Path -LiteralPath $ReviewDir).Path.TrimEnd('\') + '\'
+$AppRoot    = (Resolve-Path -LiteralPath $AppDir).Path.TrimEnd('\') + '\'
+foreach ($f in $Manifest.files) {
+  if ($f.original_path -match '(^|[\\/])\.\.([\\/]|$)|^[\\/]|:' -or $f.distributed_path -match '(^|[\\/])\.\.([\\/]|$)|^[\\/]|:') { throw "Unsafe path" }
+  $src = [System.IO.Path]::GetFullPath((Join-Path $ReviewRoot $f.distributed_path))
+  $dst = [System.IO.Path]::GetFullPath((Join-Path $AppRoot $f.original_path))
+  if (-not $src.StartsWith($ReviewRoot, 'OrdinalIgnoreCase') -or -not $dst.StartsWith($AppRoot, 'OrdinalIgnoreCase')) { throw "Traversal rejected" }
+  if ((Get-FileHash -LiteralPath $src -Algorithm SHA256).Hash.ToLower() -ne $f.sha256) { throw "SHA-256 mismatch" }
+  New-Item -ItemType Directory -Force -Path (Split-Path $dst -Parent) | Out-Null
+  Copy-Item -LiteralPath $src -Destination $dst
+}
+Set-Location $AppDir
 py -3.13 -m venv .venv
 $Python = (Resolve-Path '.\.venv\Scripts\python.exe').Path
-&amp; $Python -m pip --disable-pip-version-check install --no-index --only-binary=:all: --require-hashes --find-links "$Wheelhouse" `
+$DepsDir = Join-Path $WorkDir 'Deps'
+Expand-Archive (Join-Path $WorkDir 'ExcelLens-v3.1.0-Wheelhouse-Windows-x64.zip') -DestinationPath $DepsDir
+$Wheels = (Resolve-Path (Join-Path $DepsDir 'wheelhouse')).Path
+&amp; $Python -m pip --disable-pip-version-check install --no-index --only-binary=:all: --require-hashes --find-links "$Wheels" `
   -r requirements.txt -r requirements-optional.txt -r requirements-explorer.txt
 &amp; $Python -m pip check
 &amp; $Python main.py --version
 .\ExcelLens.cmd</pre>
 
-    <p data-lang="en">Full bilingual prerequisites, dependency table, troubleshooting, and corporate governance guide: <a href="https://github.com/furkzel/excellens/blob/main/docs/INSTALL.md">Installation &amp; Deployment Guide (docs/INSTALL.md)</a>.</p>
-    <p data-lang="tr">Ayrıntılı ön koşullar, bağımlılık tablosu, sorun giderme ve kurumsal onay rehberi: <a href="https://github.com/furkzel/excellens/blob/main/docs/INSTALL.md">Kurulum ve Dağıtım Rehberi (docs/INSTALL.md)</a>.</p>
+    <p data-lang="en">Guides: <a href="https://github.com/furkzel/excellens/blob/main/INSTALL_EN.txt">INSTALL_EN.txt</a> · <a href="https://github.com/furkzel/excellens/blob/main/INSTALL_TR.txt">INSTALL_TR.txt</a> · <a href="https://github.com/furkzel/excellens/blob/main/docs/INSTALL.md">docs/INSTALL.md</a> · <a href="https://github.com/furkzel/excellens/blob/main/THIRD_PARTY_NOTICES.txt">THIRD_PARTY_NOTICES.txt</a></p>
+    <p data-lang="tr">Rehberler: <a href="https://github.com/furkzel/excellens/blob/main/INSTALL_TR.txt">INSTALL_TR.txt</a> · <a href="https://github.com/furkzel/excellens/blob/main/INSTALL_EN.txt">INSTALL_EN.txt</a> · <a href="https://github.com/furkzel/excellens/blob/main/docs/INSTALL.md">docs/INSTALL.md</a> · <a href="https://github.com/furkzel/excellens/blob/main/THIRD_PARTY_NOTICES.txt">THIRD_PARTY_NOTICES.txt</a></p>
   </section>
 
   <section class="card">
