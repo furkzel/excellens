@@ -17,11 +17,12 @@ from tools.wheel_manifest import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_BASENAME = "ExcelLens-v3.0.0-Windows.zip"
+DEFAULT_BASENAME = "ExcelLens-v3.1.0-Windows.zip"
 V1 = "ExcelLens-V1.0.0-Workplace-Pilot.zip"
 V2 = "ExcelLens-V2.0.0-Workplace-Pilot.zip"
 V1_STABLE = "ExcelLens-1.0.0-Stable-Windows.zip"
 V2_STABLE = "ExcelLens-v2.0.0-Windows.zip"
+V3_0_STABLE = "ExcelLens-v3.0.0-Windows.zip"
 V1_SHA256 = "ef0d8d9275188109b096c92609923c1a8319df03fbccd2ffcc74ad2e7cf1ab60"
 V1_STABLE_SHA256 = "37203be00d783339a72b1b3dcb76534f5cff57bfc3941272cca05925f377f4cb"
 PRESERVED_ARCHIVES = {
@@ -29,6 +30,7 @@ PRESERVED_ARCHIVES = {
     V2: None,
     V1_STABLE: V1_STABLE_SHA256,
     V2_STABLE: None,
+    V3_0_STABLE: None,
 }
 EXPLORER_WHEEL_GROUPS = frozenset({"core", "optional", "explorer"})
 MANIFEST = "MANIFEST.sha256"
@@ -43,7 +45,7 @@ BASE_FILES = (
     "src/guidance.py", "src/gui.py", "src/capabilities.py", "src/contracts.py",
     "src/explorer/__init__.py", "src/explorer/app.py", "src/explorer/models.py",
     "src/explorer/i18n.py", "src/explorer/diagnostics.py", "src/explorer/reader.py",
-    "src/explorer/discovery.py", "src/explorer/export.py", "src/explorer/worker.py",
+    "src/explorer/discovery.py", "src/explorer/intelligence.py", "src/explorer/export.py", "src/explorer/worker.py",
     "src/explorer/ui/__init__.py", "src/explorer/ui/theme.py", "src/explorer/ui/drop_zone.py",
     "src/explorer/ui/overview_view.py", "src/explorer/ui/worksheet_view.py",
     "src/explorer/ui/dependencies_view.py", "src/explorer/ui/findings_view.py",

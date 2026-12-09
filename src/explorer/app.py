@@ -1,4 +1,4 @@
-"""Application entry point for ExcelLens 3.0 Workbook Explorer."""
+"""Application entry point for ExcelLens 3.1 Workbook Intelligence."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -12,7 +12,7 @@ from .ui.main_window import MainWindow
 
 
 def launch(initial_path: str | Path | None = None, lang: str = "en") -> int:
-    """Launch the native PySide6 ExcelLens 3.0 Workbook Explorer."""
+    """Launch the native PySide6 ExcelLens 3.1 Workbook Intelligence desktop app."""
     app = QApplication.instance()
     owns_app = app is None
     if app is None:

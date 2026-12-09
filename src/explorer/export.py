@@ -1,26 +1,30 @@
 """Contextual, read-only data extraction to CSV, SQLite, and optional DuckDB."""
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from contextlib import ExitStack
 import csv
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import importlib.util
+import os
 from pathlib import Path
 import re
 import sqlite3
 import threading
-from typing import Any
+import uuid
 
 from src.extractor import MAX_COL, MAX_ROW, WorkbookReader, coord, hidden, integer, q
 from src.models import AnalysisResult, Limits, Policy
 from src.security import AuditError, Package, local_path
 
+from .intelligence import check_source_unchanged
 from .models import RegionInfo, SheetSummary, WorkbookOverview
 from .reader import col_letter, format_cell_display
 
 _SAFE_IDENT = re.compile(r"[^A-Za-z0-9_]+")
+_SIGNED_NUM_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$")
+_BATCH_SIZE = 2_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,12 +54,62 @@ def _sanitize_name(raw: str, fallback: str) -> str:
     return cleaned[:64]
 
 
-def _stream_target_rows(
+def _paths_collide(a: Path, b: Path) -> bool:
+    """Check whether two local paths refer to the same file or alias."""
+    try:
+        if a.resolve(strict=False) == b.resolve(strict=False):
+            return True
+    except OSError:
+        pass
+    try:
+        if a.exists() and b.exists() and os.path.samefile(a, b):
+            return True
+    except OSError:
+        pass
+    return False
+
+
+def _escape_csv_cell(val: str | None, escape_formulas: bool) -> str:
+    if val is None:
+        return ""
+    if not escape_formulas or not val:
+        return val
+    first = val[0]
+    if first in ("=", "@", "\t", "\r"):
+        return "'" + val
+    if first in ("+", "-") and not _SIGNED_NUM_RE.fullmatch(val):
+        return "'" + val
+    return val
+
+
+def _extract_cell_text(c_obj: object) -> str | None:
+    """Preserve raw text, leading zeros, exact numeric text, and formula vs cached distinction."""
+    kind = getattr(c_obj, "kind", "blank")
+    formula = getattr(c_obj, "formula", None)
+    if kind == "blank" and formula is None:
+        return None
+    value = getattr(c_obj, "value", None)
+    raw_numeric = getattr(c_obj, "raw_numeric", None)
+    cached = getattr(c_obj, "cached", False)
+
+    if kind == "text":
+        return str(value or "")
+    if raw_numeric is not None:
+        return raw_numeric
+    if value is not None and (formula is None or cached):
+        return format_cell_display(kind, value, raw_numeric)
+    if formula is not None:
+        f_str = str(formula)
+        return f"={f_str}" if not f_str.startswith("=") else f_str
+    return None
+
+
+def _probe_target_schema(
     reader: WorkbookReader,
     target: ExtractionTarget,
     cancel_event: threading.Event | None,
-) -> tuple[list[str], list[list[str | None]]]:
-    """Stream visible, unprotected cells preserving original text, leading zeros, and numeric precision."""
+) -> tuple[list[str], int, int, int | None]:
+    """Scan only header/width bounds so rows can subsequently stream in bounded batches."""
     sh_obj = reader.sheets[target.sheet.index]
     if not reader.accessible(sh_obj) or not sh_obj.part:
         raise AuditError("sheet_metadata", 2)
@@ -66,8 +120,10 @@ def _stream_target_rows(
     min_col = target.region.first_col if target.region else 1
     max_col = target.region.last_col if target.region else MAX_COL
 
-    raw_rows: list[tuple[int, dict[int, str]]] = []
     observed_max_col = min_col
+    first_pop_row_num: int | None = None
+    first_row_map: dict[int, str] = {}
+    pop_row_count = 0
     last_row = 0
     tags_by_ns: dict[str, tuple[str, str, str, str]] = {}
 
@@ -97,6 +153,106 @@ def _stream_target_rows(
             tags_by_ns[ns] = tags
         c_tag, f_tag, v_tag, is_tag = tags
 
+        row_has_data = False
+        prev_col = 0
+        for child in elem:
+            if child.tag != c_tag:
+                continue
+            loc = coord(child.get("r")) if "r" in child.attrib else (row_num, prev_col + 1)
+            if not loc or loc[0] != row_num or not prev_col < loc[1] <= MAX_COL:
+                raise AuditError("cell_order", 2)
+            prev_col = loc[1]
+            if prev_col in hidden_cols or prev_col < min_col or prev_col > max_col:
+                continue
+
+            if first_pop_row_num is None or row_num == first_pop_row_num:
+                c_obj = reader.cell(ns, child, row_num, prev_col, f_tag, v_tag, is_tag)
+                txt = _extract_cell_text(c_obj)
+                if txt is None:
+                    continue
+                row_has_data = True
+                first_row_map[prev_col] = txt
+            else:
+                # Only need populated column span after first row
+                row_has_data = True
+            if prev_col > observed_max_col:
+                observed_max_col = prev_col
+
+        if row_has_data:
+            pop_row_count += 1
+            if first_pop_row_num is None:
+                first_pop_row_num = row_num
+
+    width = max(1, observed_max_col - min_col + 1)
+    headers = [f"col_{col_letter(min_col + idx)}" for idx in range(width)]
+    skip_row_num: int | None = None
+
+    if first_pop_row_num is not None:
+        use_first_as_header = (
+            (target.region is not None and target.region.header_row == first_pop_row_num)
+            or (target.region is None and pop_row_count > 1)
+        )
+        if use_first_as_header:
+            used_names: dict[str, int] = {}
+            new_headers: list[str] = []
+            for idx in range(width):
+                raw_h = first_row_map.get(min_col + idx, "").strip()
+                base = raw_h or col_letter(min_col + idx)
+                cnt = used_names.get(base, 0) + 1
+                used_names[base] = cnt
+                new_headers.append(base if cnt == 1 else f"{base}_{cnt}")
+            headers = new_headers
+            skip_row_num = first_pop_row_num
+
+    return headers, min_col, width, skip_row_num
+
+
+def _iter_target_batches(
+    reader: WorkbookReader,
+    target: ExtractionTarget,
+    min_col: int,
+    width: int,
+    skip_row_num: int | None,
+    cancel_event: threading.Event | None,
+    batch_size: int = _BATCH_SIZE,
+) -> Iterator[list[list[str | None]]]:
+    """Stream visible, authorized rows in bounded batches without buffering entire tables."""
+    sh_obj = reader.sheets[target.sheet.index]
+    hidden_cols = {c for lo, hi in sh_obj.hidden_columns for c in range(lo, hi + 1)}
+    min_row = target.region.first_row if target.region else 1
+    max_row = target.region.last_row if target.region else MAX_ROW
+    max_col = min_col + width - 1
+
+    last_row = 0
+    tags_by_ns: dict[str, tuple[str, str, str, str]] = {}
+    batch: list[list[str | None]] = []
+
+    for path_nodes, elem in reader.spreadsheet(
+        sh_obj.part,
+        "worksheet",
+        retain=("sheetData/row",),
+        conditional={"sheetData/row": lambda attrs: not hidden(attrs)},
+    ):
+        if cancel_event and cancel_event.is_set():
+            raise AuditError("cancelled", 130)
+        row_num = integer(elem.get("r"), 1, MAX_ROW) if "r" in elem.attrib else last_row + 1
+        if row_num is None or not last_row < row_num <= MAX_ROW:
+            raise AuditError("row_order", 2)
+        last_row = row_num
+        if row_num < min_row or row_num == skip_row_num:
+            continue
+        if row_num > max_row:
+            break
+        if hidden(elem.attrib):
+            continue
+
+        ns = path_nodes[-1][1:].split("}", 1)[0]
+        tags = tags_by_ns.get(ns)
+        if tags is None:
+            tags = (q(ns, "c"), q(ns, "f"), q(ns, "v"), q(ns, "is"))
+            tags_by_ns[ns] = tags
+        c_tag, f_tag, v_tag, is_tag = tags
+
         row_map: dict[int, str] = {}
         prev_col = 0
         for child in elem:
@@ -110,53 +266,18 @@ def _stream_target_rows(
                 continue
 
             c_obj = reader.cell(ns, child, row_num, prev_col, f_tag, v_tag, is_tag)
-            if c_obj.kind == "blank" and c_obj.formula is None:
-                continue
-            # Preserve raw_numeric text when available to avoid float rounding/loss of precision
-            if c_obj.kind == "text":
-                text_val = str(c_obj.value or "")
-            elif c_obj.raw_numeric is not None:
-                text_val = c_obj.raw_numeric
-            elif c_obj.value is not None:
-                text_val = format_cell_display(c_obj.kind, c_obj.value, c_obj.raw_numeric)
-            elif c_obj.formula is not None:
-                text_val = f"={c_obj.formula}" if not str(c_obj.formula).startswith("=") else str(c_obj.formula)
-            else:
-                continue
-
-            row_map[prev_col] = text_val
-            if prev_col > observed_max_col:
-                observed_max_col = prev_col
+            txt = _extract_cell_text(c_obj)
+            if txt is not None:
+                row_map[prev_col] = txt
 
         if row_map:
-            raw_rows.append((row_num, row_map))
+            batch.append([row_map.get(min_col + idx) for idx in range(width)])
+            if len(batch) >= batch_size:
+                yield batch
+                batch = []
 
-    width = max(1, observed_max_col - min_col + 1)
-    headers = [f"col_{col_letter(min_col + idx)}" for idx in range(width)]
-    data_start_idx = 0
-    if raw_rows:
-        # Use first row as header if region defines a header row or first row is non-empty text headers
-        first_num, first_map = raw_rows[0]
-        use_first_as_header = (
-            (target.region is not None and target.region.header_row == first_num)
-            or (target.region is None and len(raw_rows) > 1)
-        )
-        if use_first_as_header:
-            used_names: dict[str, int] = {}
-            new_headers: list[str] = []
-            for idx in range(width):
-                raw_h = first_map.get(min_col + idx, "").strip()
-                base = raw_h or col_letter(min_col + idx)
-                cnt = used_names.get(base, 0) + 1
-                used_names[base] = cnt
-                new_headers.append(base if cnt == 1 else f"{base}_{cnt}")
-            headers = new_headers
-            data_start_idx = 1
-
-    matrix: list[list[str | None]] = []
-    for _, r_map in raw_rows[data_start_idx:]:
-        matrix.append([r_map.get(min_col + idx) for idx in range(width)])
-    return headers, matrix
+    if batch:
+        yield batch
 
 
 def export_selected_data(
@@ -166,22 +287,35 @@ def export_selected_data(
     fmt: str,
     destination: Path,
     *,
+    allow_overwrite: bool = False,
+    escape_csv_formulas: bool = True,
     limits: Limits | None = None,
     cancel_event: threading.Event | None = None,
     progress_cb: Callable[[str], None] | None = None,
 ) -> Path:
-    """Export authorized worksheets or regions to CSV, SQLite, or DuckDB."""
+    """Safely stream authorized worksheets or regions to CSV, SQLite, or optional DuckDB."""
     if not targets:
         raise ValueError("No extraction targets selected")
     for tgt in targets:
         if not tgt.sheet.accessible:
             raise AuditError("sheet_metadata", 2)
 
+    check_source_unchanged(source_path, overview)
     local_path(destination)
+    if _paths_collide(source_path, destination):
+        raise AuditError("output_collision", 2)
+
     eff_limits = limits or Limits.for_profile("standard")
     fmt_norm = fmt.lower()
+    if fmt_norm not in ("csv", "sqlite", "duckdb"):
+        raise ValueError(f"Unsupported export format: {fmt}")
     if fmt_norm == "duckdb" and not duckdb_available():
         raise ImportError("duckdb is not installed")
+
+    if fmt_norm in ("sqlite", "duckdb") and destination.exists() and not allow_overwrite:
+        raise AuditError("output_collision", 2)
+
+    ts_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     with source_path.open("rb") as stream:
         with Package(stream, eff_limits) as package, ExitStack() as stack:
@@ -194,114 +328,131 @@ def export_selected_data(
             reader = WorkbookReader(package, policy, result, stack)
             reader.load()
 
-            extracted: list[tuple[ExtractionTarget, list[str], list[list[str | None]]]] = []
-            for idx, tgt in enumerate(targets, start=1):
-                if progress_cb:
-                    progress_cb(f"Reading {tgt.label} ({idx}/{len(targets)})...")
-                headers, rows = _stream_target_rows(reader, tgt, cancel_event)
-                extracted.append((tgt, headers, rows))
+            if fmt_norm == "csv":
+                destination.mkdir(parents=True, exist_ok=True)
+                used_files: set[str] = set()
+                staged_pairs: list[tuple[Path, Path]] = []
+                try:
+                    for idx, tgt in enumerate(targets, start=1):
+                        base = _sanitize_name(tgt.label, f"sheet_{idx}")
+                        fname = f"{base}.csv"
+                        while fname.lower() in used_files:
+                            fname = f"{base}_{idx}.csv"
+                        used_files.add(fname.lower())
+                        final_file = destination / fname
+                        if _paths_collide(source_path, final_file):
+                            raise AuditError("output_collision", 2)
+                        if final_file.exists() and not allow_overwrite:
+                            raise AuditError("output_collision", 2)
 
-    ts_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                        stage_file = destination / f".excellens_stage_{uuid.uuid4().hex[:10]}.csv.tmp"
+                        staged_pairs.append((stage_file, final_file))
+                        if progress_cb:
+                            progress_cb(f"Streaming {fname} ({idx}/{len(targets)})...")
 
-    if fmt_norm == "csv":
-        destination.mkdir(parents=True, exist_ok=True)
-        used_files: set[str] = set()
-        for idx, (tgt, headers, rows) in enumerate(extracted, start=1):
-            base = _sanitize_name(tgt.label, f"sheet_{idx}")
-            fname = f"{base}.csv"
-            while fname.lower() in used_files:
-                fname = f"{base}_{idx}.csv"
-            used_files.add(fname.lower())
-            out_file = destination / fname
-            if progress_cb:
-                progress_cb(f"Writing {fname}...")
-            with out_file.open("w", encoding="utf-8-sig", newline="") as fh:
-                writer = csv.writer(fh)
-                writer.writerow(headers)
-                for r in rows:
-                    writer.writerow(["" if v is None else v for v in r])
-        return destination
+                        headers, min_col, width, skip_row = _probe_target_schema(reader, tgt, cancel_event)
+                        with stage_file.open("w", encoding="utf-8-sig", newline="") as fh:
+                            writer = csv.writer(fh)
+                            writer.writerow([_escape_csv_cell(h, escape_csv_formulas) for h in headers])
+                            for batch in _iter_target_batches(
+                                reader, tgt, min_col, width, skip_row, cancel_event
+                            ):
+                                for row_vals in batch:
+                                    writer.writerow([
+                                        _escape_csv_cell(v, escape_csv_formulas) for v in row_vals
+                                    ])
 
-    if fmt_norm == "sqlite":
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        if destination.exists():
-            destination.unlink()
-        conn = sqlite3.connect(str(destination))
-        try:
-            conn.execute(
-                "CREATE TABLE _excellens_provenance ("
-                "table_name TEXT, source_file TEXT, sheet_name TEXT, "
-                "cell_range TEXT, extracted_rows INTEGER, extracted_at_utc TEXT)"
-            )
-            used_tables: set[str] = {"_excellens_provenance"}
-            for idx, (tgt, headers, rows) in enumerate(extracted, start=1):
-                tbl = _sanitize_name(tgt.label, f"sheet_{idx}")
-                while tbl.lower() in used_tables:
-                    tbl = f"{tbl}_{idx}"
-                used_tables.add(tbl.lower())
-                if progress_cb:
-                    progress_cb(f"Writing table {tbl}...")
-                col_defs = []
-                used_cols: set[str] = set()
-                for c_idx, h in enumerate(headers, start=1):
-                    c_name = _sanitize_name(h, f"col_{c_idx}")
-                    while c_name.lower() in used_cols:
-                        c_name = f"{c_name}_{c_idx}"
-                    used_cols.add(c_name.lower())
-                    col_defs.append(f'"{c_name}" TEXT')
-                conn.execute(f'CREATE TABLE "{tbl}" ({", ".join(col_defs)})')
-                placeholders = ", ".join(["?"] * len(col_defs))
-                conn.executemany(f'INSERT INTO "{tbl}" VALUES ({placeholders})', rows)
-                rng = tgt.region.cell_range if tgt.region else (tgt.sheet.declared_dimension or "Full sheet")
+                    if cancel_event and cancel_event.is_set():
+                        raise AuditError("cancelled", 130)
+                    for stage_file, final_file in staged_pairs:
+                        os.replace(stage_file, final_file)
+                finally:
+                    for stage_file, _ in staged_pairs:
+                        if stage_file.exists():
+                            try:
+                                stage_file.unlink()
+                            except OSError:
+                                pass
+                return destination
+
+            # SQLite & DuckDB: atomic staged file publication
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            stage_db = destination.parent / f".excellens_stage_{uuid.uuid4().hex[:10]}.{fmt_norm}.tmp"
+            conn = None
+            try:
+                if fmt_norm == "sqlite":
+                    conn = sqlite3.connect(str(stage_db))
+                    col_type = "TEXT"
+                    count_type = "INTEGER"
+                else:
+                    import duckdb
+
+                    conn = duckdb.connect(str(stage_db))
+                    col_type = "VARCHAR"
+                    count_type = "BIGINT"
+
                 conn.execute(
-                    "INSERT INTO _excellens_provenance VALUES (?, ?, ?, ?, ?, ?)",
-                    (tbl, overview.file_name, tgt.sheet.name, rng, len(rows), ts_utc),
+                    f"CREATE TABLE _excellens_provenance ("
+                    f"table_name {col_type}, source_file {col_type}, sheet_name {col_type}, "
+                    f"cell_range {col_type}, extracted_rows {count_type}, "
+                    f"schema_note {col_type}, extracted_at_utc {col_type})"
                 )
-            conn.commit()
-        finally:
-            conn.close()
-        return destination
+                used_tables: set[str] = {"_excellens_provenance"}
+                schema_note = (
+                    f"Text-based ({col_type}) columns preserve identifiers, leading zeros, and exact numeric precision."
+                )
 
-    if fmt_norm == "duckdb":
-        import duckdb
+                for idx, tgt in enumerate(targets, start=1):
+                    tbl = _sanitize_name(tgt.label, f"sheet_{idx}")
+                    while tbl.lower() in used_tables:
+                        tbl = f"{tbl}_{idx}"
+                    used_tables.add(tbl.lower())
+                    if progress_cb:
+                        progress_cb(f"Streaming table {tbl} ({idx}/{len(targets)})...")
 
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        if destination.exists():
-            destination.unlink()
-        conn = duckdb.connect(str(destination))
-        try:
-            conn.execute(
-                "CREATE TABLE _excellens_provenance ("
-                "table_name VARCHAR, source_file VARCHAR, sheet_name VARCHAR, "
-                "cell_range VARCHAR, extracted_rows BIGINT, extracted_at_utc VARCHAR)"
-            )
-            used_tables = {"_excellens_provenance"}
-            for idx, (tgt, headers, rows) in enumerate(extracted, start=1):
-                tbl = _sanitize_name(tgt.label, f"sheet_{idx}")
-                while tbl.lower() in used_tables:
-                    tbl = f"{tbl}_{idx}"
-                used_tables.add(tbl.lower())
-                if progress_cb:
-                    progress_cb(f"Writing DuckDB table {tbl}...")
-                col_defs = []
-                used_cols = set()
-                for c_idx, h in enumerate(headers, start=1):
-                    c_name = _sanitize_name(h, f"col_{c_idx}")
-                    while c_name.lower() in used_cols:
-                        c_name = f"{c_name}_{c_idx}"
-                    used_cols.add(c_name.lower())
-                    col_defs.append(f'"{c_name}" VARCHAR')
-                conn.execute(f'CREATE TABLE "{tbl}" ({", ".join(col_defs)})')
-                if rows:
+                    headers, min_col, width, skip_row = _probe_target_schema(reader, tgt, cancel_event)
+                    col_defs: list[str] = []
+                    used_cols: set[str] = set()
+                    for c_idx, h in enumerate(headers, start=1):
+                        c_name = _sanitize_name(h, f"col_{c_idx}")
+                        while c_name.lower() in used_cols:
+                            c_name = f"{c_name}_{c_idx}"
+                        used_cols.add(c_name.lower())
+                        col_defs.append(f'"{c_name}" {col_type}')
+                    conn.execute(f'CREATE TABLE "{tbl}" ({", ".join(col_defs)})')
+
                     placeholders = ", ".join(["?"] * len(col_defs))
-                    conn.executemany(f'INSERT INTO "{tbl}" VALUES ({placeholders})', rows)
-                rng = tgt.region.cell_range if tgt.region else (tgt.sheet.declared_dimension or "Full sheet")
-                conn.execute(
-                    "INSERT INTO _excellens_provenance VALUES (?, ?, ?, ?, ?, ?)",
-                    (tbl, overview.file_name, tgt.sheet.name, rng, len(rows), ts_utc),
-                )
-        finally:
-            conn.close()
-        return destination
+                    insert_sql = f'INSERT INTO "{tbl}" VALUES ({placeholders})'
+                    row_count = 0
+                    for batch in _iter_target_batches(
+                        reader, tgt, min_col, width, skip_row, cancel_event
+                    ):
+                        conn.executemany(insert_sql, batch)
+                        row_count += len(batch)
 
-    raise ValueError(f"Unsupported export format: {fmt}")
+                    rng = tgt.region.cell_range if tgt.region else (tgt.sheet.declared_dimension or "Full sheet")
+                    conn.execute(
+                        "INSERT INTO _excellens_provenance VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (tbl, overview.file_name, tgt.sheet.name, rng, row_count, schema_note, ts_utc),
+                    )
+
+                if hasattr(conn, "commit"):
+                    conn.commit()
+                conn.close()
+                conn = None
+
+                if cancel_event and cancel_event.is_set():
+                    raise AuditError("cancelled", 130)
+                os.replace(stage_db, destination)
+                return destination
+            finally:
+                if conn is not None:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+                if stage_db.exists():
+                    try:
+                        stage_db.unlink()
+                    except OSError:
+                        pass

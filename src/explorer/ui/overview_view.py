@@ -10,13 +10,14 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QPushButton,
     QScrollArea,
     QVBoxLayout,
     QWidget,
 )
 
 from ..i18n import tr
-from ..models import FindingItem, WorkbookOverview
+from ..models import FindingItem, WorkbookIntelligence, WorkbookOverview
 from .theme import PALETTES
 
 
@@ -123,15 +124,17 @@ class _KpiCard(QFrame):
 
 
 class OverviewView(QScrollArea):
-    """Executive summary of workbook inventory, progressive stats, and key findings."""
+    """Executive summary of workbook inventory, progressive stats, formula intelligence, and findings."""
 
     sheet_requested = Signal(str)
+    dependencies_requested = Signal()
 
     def __init__(self, lang: str = "en", parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._lang = lang
         self._overview: WorkbookOverview | None = None
         self._findings: list[FindingItem] = []
+        self._intel: WorkbookIntelligence | None = None
         self.setWidgetResizable(True)
         self.setFrameShape(QFrame.Shape.NoFrame)
 
@@ -224,6 +227,26 @@ class OverviewView(QScrollArea):
         bottom_row.addWidget(roles_card, 1)
         bottom_row.addWidget(find_card, 1)
         layout.addLayout(bottom_row)
+
+        # Formula Intelligence & Architecture Summary Card
+        intel_card = QFrame()
+        intel_card.setObjectName("Card")
+        ic_lay = QVBoxLayout(intel_card)
+        ic_lay.setContentsMargins(14, 12, 14, 12)
+        ic_lay.setSpacing(6)
+        ic_hdr = QHBoxLayout()
+        self.intel_title = QLabel()
+        self.intel_title.setObjectName("SectionTitle")
+        self.open_deps_btn = QPushButton()
+        self.open_deps_btn.clicked.connect(self.dependencies_requested.emit)
+        ic_hdr.addWidget(self.intel_title, 1)
+        ic_hdr.addWidget(self.open_deps_btn)
+        self.intel_body_lbl = QLabel("—")
+        self.intel_body_lbl.setWordWrap(True)
+        ic_lay.addLayout(ic_hdr)
+        ic_lay.addWidget(self.intel_body_lbl)
+        layout.addWidget(intel_card)
+
         layout.addStretch(1)
 
         self.retranslate(lang)
@@ -239,13 +262,22 @@ class OverviewView(QScrollArea):
         self.df_chart_title.setText(tr(lang, "chart_data_formula"))
         self.roles_chart_title.setText(tr(lang, "chart_roles"))
         self.top_findings_title.setText(tr(lang, "top_findings"))
+        self.intel_title.setText(tr(lang, "ov_formula_intel"))
+        self.open_deps_btn.setText(tr(lang, "ov_open_deps"))
         if self._overview is not None:
-            self.update_overview(self._overview, self._findings)
+            self.update_overview(self._overview, self._findings, self._intel)
 
-    def update_overview(self, overview: WorkbookOverview, findings: list[FindingItem] | None = None) -> None:
+    def update_overview(
+        self,
+        overview: WorkbookOverview,
+        findings: list[FindingItem] | None = None,
+        intelligence: WorkbookIntelligence | None = None,
+    ) -> None:
         self._overview = overview
         if findings is not None:
             self._findings = findings
+        if intelligence is not None:
+            self._intel = intelligence
         lang = self._lang
 
         self.kpi_size.set_data(
@@ -267,11 +299,11 @@ class OverviewView(QScrollArea):
 
         obs_rows = sum(s.observed_rows for s in overview.sheets)
         pop_cells = sum(s.populated_cells for s in overview.sheets)
-        any_sampled = any(s.coverage == "sampled" for s in overview.sheets)
+        any_leading = any(s.coverage in ("leading_region", "partial", "sampled") for s in overview.sheets)
         all_pending = all(not s.discovered for s in overview.sheets)
         cov_tag = (
             tr(lang, "coverage_metadata") if all_pending
-            else tr(lang, "coverage_sampled") if any_sampled
+            else tr(lang, "coverage_leading_region") if any_leading
             else tr(lang, "coverage_exact")
         )
         self.kpi_cells.set_data(
@@ -342,7 +374,25 @@ class OverviewView(QScrollArea):
             self.top_findings_lbl.setText("No issues flagged." if lang != "tr" else "Önemli bir bulgu tespit edilmedi.")
         else:
             lines = [
-                f"• [{f.severity.upper()}] {f.sheet_name}: {f.title} ({f.coverage})"
+                f"• [{f.severity.upper()}] {f.sheet_name}{('!' + f.coord) if f.coord else ''}: {f.title} ({tr(lang, f'coverage_{f.coverage}')})"
                 for f in self._findings[:7]
             ]
             self.top_findings_lbl.setText("\n".join(lines))
+
+        # Formula Intelligence & Architecture summary
+        fa = self._intel.formula_analytics if self._intel else None
+        gm = self._intel.graph_metrics if self._intel else None
+        if fa is None or gm is None:
+            self.intel_body_lbl.setText(tr(lang, "stage_discovering"))
+        else:
+            top_fns = ", ".join(f"{fn} ({cnt:,})" for fn, cnt in fa.top_functions[:6]) or "None"
+            cyc_txt = f"{len(gm.scc_groups)} group(s)" if gm.scc_groups else "0 (DAG)"
+            chain_txt = " → ".join(gm.longest_chain_path[:5]) if gm.longest_chain_path else "—"
+            self.intel_body_lbl.setText(
+                f"Distinct formula patterns: {fa.distinct_patterns:,}  ·  Max nesting depth: {fa.max_nesting_depth} "
+                f"(avg {fa.avg_nesting_depth:.1f})  ·  Top functions: {top_fns}\n"
+                f"References: {fa.internal_ref_count:,} internal · {fa.cross_sheet_ref_count:,} cross-sheet · "
+                f"{fa.external_ref_count:,} external · {fa.dynamic_unresolved_count:,} dynamic/unresolved\n"
+                f"Graph: {gm.node_count} sheets · {gm.edge_count} cross-sheet links · Cyclic groups (SCC): {cyc_txt} · "
+                f"Longest chain ({gm.longest_chain_length or 0} hops): {chain_txt}"
+            )

@@ -132,6 +132,7 @@ def shape(formula, origin, shift=(0, 0)):
             position = match.end()
             if sheet and ("[" in sheet or ":" in sheet or "]" in sheet):
                 reasons.add("external" if "[" in sheet else "three_d")
+                symbols.append(("external" if "[" in sheet else "three_d", sheet, match[0]))
                 signature.update(b"<qualified>")
                 break
             left, sep, right = match[0].partition(":")
@@ -150,6 +151,7 @@ def shape(formula, origin, shift=(0, 0)):
                     valid = coord("A" + left) and coord("A" + right)
                 if valid:
                     refs.append(Reference(sheet, kind))
+                    symbols.append(("full_ref", sheet, match[0]))
                     signature.update(repr((sheet, kind, match[0])).encode())
                 else:
                     reasons.add("ambiguous")
@@ -158,6 +160,7 @@ def shape(formula, origin, shift=(0, 0)):
             if qualifier:
                 if sheet and ("[" in sheet or ":" in sheet):
                     reasons.add("external" if "[" in sheet else "three_d")
+                    symbols.append(("external" if "[" in sheet else "three_d", sheet, ""))
                     position = cursor
                 elif name := WORD.match(formula, cursor):
                     symbols.append(("named", sheet, name[0]))

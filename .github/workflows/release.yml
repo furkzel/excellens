@@ -38,7 +38,7 @@ jobs:
           if ($refName -and $refName.StartsWith("v")) {
             $archiveName = "ExcelLens-$refName-Windows.zip"
           } else {
-            $archiveName = "ExcelLens-v3.0.0-Windows.zip"
+            $archiveName = "ExcelLens-v3.1.0-Windows.zip"
           }
           New-Item -ItemType Directory -Force -Path .\ci_release | Out-Null
           .\.venv\Scripts\python.exe -m tools.build_pilot --output-dir .\ci_release --name "$archiveName"

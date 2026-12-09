@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ExcelLens 3.0 — Workbook Explorer</title>
-<meta name="description" content="ExcelLens 3.0 Workbook Explorer: Explore large and complex Excel workbooks (.xlsx / .xlsm) offline and read-only without opening Microsoft Excel.">
+<title>ExcelLens 3.1 — Workbook Intelligence</title>
+<meta name="description" content="ExcelLens 3.1 Workbook Intelligence: See the architecture behind your Excel workbooks, trace formula lineage, and map dependencies offline without opening Excel.">
 <style>
   :root {
     --bg: #f4f7fa;
@@ -17,8 +17,6 @@
     --accent-dark: #0a5496;
     --teal: #0e7490;
     --border: #d6e0ea;
-    --ok-bg: #e7f6ec;
-    --ok-fg: #14532d;
   }
   * { box-sizing: border-box; }
   body {
@@ -35,7 +33,7 @@
     padding: 2.6rem 1.25rem 2.4rem;
     border-bottom: 3px solid var(--teal);
   }
-  .wrap { max-width: 1080px; margin: 0 auto; }
+  .wrap { max-width: 1100px; margin: 0 auto; }
   .top-row {
     display: flex;
     flex-wrap: wrap;
@@ -49,7 +47,7 @@
     background: rgba(255, 255, 255, 0.14);
     border: 1px solid rgba(255, 255, 255, 0.28);
     color: #eef6fb;
-    padding: 0.22rem 0.72rem;
+    padding: 0.22rem 0.75rem;
     border-radius: 999px;
     font-size: 0.84rem;
     font-weight: 600;
@@ -67,16 +65,30 @@
   }
   .lang-btn.active { background: #ffffff; color: var(--navy); border-color: #ffffff; }
   h1 {
-    margin: 0 0 0.5rem;
-    font-size: clamp(1.9rem, 3.4vw, 2.7rem);
+    margin: 0 0 0.55rem;
+    font-size: clamp(1.95rem, 3.4vw, 2.75rem);
     line-height: 1.15;
     letter-spacing: -0.02em;
   }
   .subtitle {
-    margin: 0 0 1.4rem;
-    max-width: 720px;
+    margin: 0 0 1.2rem;
+    max-width: 760px;
     color: #d7e5f0;
-    font-size: 1.06rem;
+    font-size: 1.05rem;
+  }
+  .flow-bar {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 8px;
+    padding: 0.4rem 0.85rem;
+    margin-bottom: 1.35rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: #eef6fb;
   }
   .cta-row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
   .btn {
@@ -84,7 +96,7 @@
     align-items: center;
     gap: 0.45rem;
     text-decoration: none;
-    padding: 0.7rem 1.2rem;
+    padding: 0.72rem 1.25rem;
     border-radius: 7px;
     font-weight: 600;
     font-size: 0.95rem;
@@ -106,8 +118,8 @@
     padding: 1.4rem 1.5rem;
     margin-bottom: 1.25rem;
   }
-  h2 { margin: 0 0 0.8rem; font-size: 1.25rem; color: var(--navy); }
-  h3 { margin: 0 0 0.4rem; font-size: 1.02rem; color: var(--navy); }
+  h2 { margin: 0 0 0.85rem; font-size: 1.25rem; color: var(--navy); }
+  h3 { margin: 0 0 0.35rem; font-size: 1rem; color: var(--navy); }
   p { margin: 0 0 0.75rem; }
   .grid {
     display: grid;
@@ -120,10 +132,10 @@
     border-radius: 8px;
     padding: 0.95rem 1rem;
   }
-  .tile p { margin: 0; color: var(--muted); font-size: 0.92rem; }
+  .tile p { margin: 0; color: var(--muted); font-size: 0.91rem; }
   .shots {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
     gap: 1rem;
   }
   figure.shot {
@@ -135,7 +147,7 @@
   }
   figure.shot img { display: block; width: 100%; height: auto; }
   figure.shot figcaption {
-    padding: 0.55rem 0.8rem;
+    padding: 0.6rem 0.85rem;
     font-size: 0.88rem;
     color: var(--muted);
     border-top: 1px solid var(--border);
@@ -151,7 +163,7 @@
     line-height: 1.45;
   }
   ul { margin: 0.3rem 0 0; padding-left: 1.2rem; }
-  li { margin-bottom: 0.35rem; }
+  li { margin-bottom: 0.38rem; }
   footer {
     text-align: center;
     padding: 1.2rem 1rem 2.2rem;
@@ -165,36 +177,42 @@
   body.tr section[data-lang="tr"],
   body.tr ul[data-lang="tr"],
   body.tr p[data-lang="tr"] { display: block; }
+  body.tr span[data-lang="tr"].flow-bar { display: inline-flex; }
 </style>
 </head>
 <body>
 <header class="hero">
   <div class="wrap">
     <div class="top-row">
-      <span class="pill">ExcelLens 3.0 · Workbook Explorer · v3.0.0</span>
+      <span class="pill">ExcelLens 3.1 · Workbook Intelligence · v3.1.0</span>
       <div class="lang-switch" role="group" aria-label="Language">
         <button type="button" id="btn-en" class="lang-btn active" onclick="setLang('en')">EN</button>
         <button type="button" id="btn-tr" class="lang-btn" onclick="setLang('tr')">TR</button>
       </div>
     </div>
 
-    <h1 data-lang="en">Explore Excel without opening Excel.</h1>
-    <h1 data-lang="tr">Excel açmadan Excel çalışma kitaplarını keşfedin.</h1>
+    <h1 data-lang="en">See the architecture behind your Excel workbooks.</h1>
+    <h1 data-lang="tr">Excel çalışma kitaplarının arkasındaki mimariyi görün.</h1>
 
     <p class="subtitle" data-lang="en">
-      Offline, read-only desktop Workbook Explorer for large and complex <code>.xlsx</code> and <code>.xlsm</code> files. Drop a file, inspect worksheets, formulas, structure, dependencies, and findings immediately—with zero cloud dependency.
+      Explore large spreadsheets, understand formula relationships, trace data lineage and discover workbook dependencies — without opening Excel.
     </p>
     <p class="subtitle" data-lang="tr">
-      Büyük ve karmaşık <code>.xlsx</code> ve <code>.xlsm</code> dosyaları için çevrimdışı, salt okunur masaüstü Çalışma Kitabı Gezgini. Dosyayı bırakın; sayfaları, formülleri, yapıyı, bağımlılıkları ve bulguları hemen inceleyin.
+      Büyük elektronik tabloları inceleyin, formül ilişkilerini anlayın, veri kökenini takip edin ve çalışma kitabı bağımlılıklarını keşfedin — Excel açmadan.
     </p>
 
+    <div>
+      <span class="flow-bar" data-lang="en">Drop → Discover → Understand → Extract</span>
+      <span class="flow-bar" data-lang="tr">Bırak → Keşfet → Anla → Çıkar</span>
+    </div>
+
     <div class="cta-row">
-      <a class="btn btn-primary" href="https://github.com/furkzel/excellens/releases/download/v3.0.0/ExcelLens-v3.0.0-Windows.zip">
-        <span data-lang="en">Download v3.0.0 (Windows ZIP)</span>
-        <span data-lang="tr">v3.0.0 İndir (Windows ZIP)</span>
+      <a class="btn btn-primary" href="https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Windows.zip">
+        <span data-lang="en">Download v3.1.0 (Windows ZIP)</span>
+        <span data-lang="tr">v3.1.0 İndir (Windows ZIP)</span>
       </a>
-      <a class="btn btn-secondary" href="https://github.com/furkzel/excellens/releases/download/v3.0.0/ExcelLens-v3.0.0-Windows.zip.sha256">SHA-256</a>
-      <a class="btn btn-secondary" href="https://github.com/furkzel/excellens/releases/tag/v3.0.0">
+      <a class="btn btn-secondary" href="https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Windows.zip.sha256">SHA-256</a>
+      <a class="btn btn-secondary" href="https://github.com/furkzel/excellens/releases/tag/v3.1.0">
         <span data-lang="en">Release Notes</span>
         <span data-lang="tr">Sürüm Notları</span>
       </a>
@@ -205,54 +223,88 @@
 
 <main class="wrap">
   <section class="card">
-    <h2 data-lang="en">Built for One Clear Purpose</h2>
-    <h2 data-lang="tr">Tek Bir Net Amaç İçin Tasarlandı</h2>
+    <h2 data-lang="en">Workbook Intelligence Capabilities</h2>
+    <h2 data-lang="tr">Çalışma Kitabı Zekâsı Yetenekleri</h2>
     <div class="grid">
       <div class="tile">
-        <h3 data-lang="en">1. Drag &amp; Drop Inspection</h3>
-        <h3 data-lang="tr">1. Sürükle ve Bırak</h3>
-        <p data-lang="en">Drop any local <code>.xlsx</code> / <code>.xlsm</code> file, pick via dialog, or paste a quoted path (Turkish/Unicode and long paths supported).</p>
+        <h3 data-lang="en">Native Drag &amp; Drop</h3>
+        <h3 data-lang="tr">Doğal Sürükle ve Bırak</h3>
+        <p data-lang="en">Drop any local <code>.xlsx</code> / <code>.xlsm</code> file, pick via dialog, or paste a quoted path (Unicode and Windows long paths supported).</p>
         <p data-lang="tr">Yerel bir <code>.xlsx</code> / <code>.xlsm</code> dosyasını bırakın, seçiciyle açın veya tırnaklı/Türkçe karakterli yolu yapıştırın.</p>
       </div>
       <div class="tile">
-        <h3 data-lang="en">2. Responsive Sheet Explorer</h3>
-        <h3 data-lang="tr">2. Hızlı Sayfa Gezgini</h3>
-        <p data-lang="en">Bounded virtualized <code>QTableView</code> grid powered by secure OOXML streaming, <code>python-calamine</code>, and <code>openpyxl</code> fallback.</p>
-        <p data-lang="tr">Güvenli OOXML akışı, <code>python-calamine</code> ve <code>openpyxl</code> desteğiyle sayfalı, akıcı tablo gezgini.</p>
+        <h3 data-lang="en">Responsive Workbook Preview</h3>
+        <h3 data-lang="tr">Hızlı Sayfa Önizleme</h3>
+        <p data-lang="en">Bounded virtualized <code>QTableView</code> grid with secure OOXML streaming, <code>python-calamine</code>, formula bar, and clickable precedents.</p>
+        <p data-lang="tr">Güvenli OOXML akışı, <code>python-calamine</code>, formül çubuğu ve tıklanabilir öncüllerle akıcı sanal <code>QTableView</code> gezgini.</p>
       </div>
       <div class="tile">
-        <h3 data-lang="en">3. Formula &amp; Dependency View</h3>
-        <h3 data-lang="tr">3. Formül ve Bağımlılıklar</h3>
-        <p data-lang="en">Inspect formula text vs. cached values, cross-sheet references, external links, and dynamic formulas without executing anything.</p>
-        <p data-lang="tr">Formül metni ile önbellek değerlerini, sayfalar arası bağlantıları ve dinamik formülleri çalıştırmadan inceleyin.</p>
+        <h3 data-lang="en">Interactive Architecture Maps</h3>
+        <h3 data-lang="tr">Etkileşimli Mimari Haritalar</h3>
+        <p data-lang="en">Deterministic left-to-right <code>Precedent → Dependent</code> graphs, SCC cycle groups, degree metrics, zoom/pan, and explicit edge limits.</p>
+        <p data-lang="tr">Soldan sağa deterministik <code>Öncül → Bağımlı</code> graflar, SCC döngü grupları, derece metrikleri ve açık kenar sınırları.</p>
       </div>
       <div class="tile">
-        <h3 data-lang="en">4. Actionable Findings &amp; Extract</h3>
-        <h3 data-lang="tr">4. Bulgular ve Veri Çıkarma</h3>
-        <p data-lang="en">Coverage-labeled findings (Exact / Sampled / Metadata) plus optional extraction to CSV, SQLite, or DuckDB.</p>
-        <p data-lang="tr">Kapsam etiketli bulgular (Tam / Örneklem / Üstveri) ve isteğe bağlı CSV, SQLite veya DuckDB dışa aktarımı.</p>
+        <h3 data-lang="en">Cell Formula Lineage</h3>
+        <h3 data-lang="tr">Hücre Formül Kökeni</h3>
+        <p data-lang="en">Trace static upstream precedents and downstream dependents with compact range nodes and on-demand <em>What depends on this?</em> scan.</p>
+        <p data-lang="tr">Kompakt aralık düğümleri ve isteğe bağlı <em>Buna ne bağlı?</em> taramasıyla öncül ve bağımlı hücre izini sürün.</p>
+      </div>
+      <div class="tile">
+        <h3 data-lang="en">External Dependency Discovery</h3>
+        <h3 data-lang="tr">Dış Bağımlılık Keşfi</h3>
+        <p data-lang="en">Inspect OOXML external workbook links, connections, Power Query metadata, and hyperlinks with automatic path masking.</p>
+        <p data-lang="tr">OOXML harici kitap bağlantılarını, veri bağlantılarını, Power Query üstverisini ve köprüleri maskelenmiş yollarla görün.</p>
+      </div>
+      <div class="tile">
+        <h3 data-lang="en">Dependency Heatmaps</h3>
+        <h3 data-lang="tr">Bağımlılık Isı Haritası</h3>
+        <p data-lang="en">Compact <code>Precedent × Dependent</code> matrix distinguishing observed zero, partial coverage (<code>?</code>), and restricted sheets (<code>🔒</code>).</p>
+        <p data-lang="tr">Gözlenen sıfırı, kısmi kapsamı (<code>?</code>) ve kısıtlı sayfaları (<code>🔒</code>) ayıran kompakt <code>Öncül × Bağımlı</code> matrisi.</p>
+      </div>
+      <div class="tile">
+        <h3 data-lang="en">Explainable Structural Findings</h3>
+        <h3 data-lang="tr">Açıklanabilir Yapısal Bulgular</h3>
+        <p data-lang="en">Coverage-labeled findings (formula errors, missing caches, inconsistent neighbors, cyclic groups) with click-to-navigate evidence.</p>
+        <p data-lang="tr">Kapsam etiketli bulgular (formül hataları, eksik önbellekler, tutarsız komşu formüller, döngü grupları) ve kanıta doğrudan geçiş.</p>
+      </div>
+      <div class="tile">
+        <h3 data-lang="en">Safe Extraction &amp; Offline Posture</h3>
+        <h3 data-lang="tr">Güvenli Çıkarma ve Çevrimdışı Yapı</h3>
+        <p data-lang="en">Streaming CSV (formula-prefix safe), SQLite, and optional DuckDB with atomic staged writes, collision checks, and 100% offline execution.</p>
+        <p data-lang="tr">Formül korumalı akışlı CSV, SQLite ve isteğe bağlı DuckDB ile atomik aşamalı yazım, çakışma koruması ve %100 çevrimdışı çalışma.</p>
       </div>
     </div>
   </section>
 
   <section class="card">
-    <h2 data-lang="en">Screenshots (ExcelLens 3.0)</h2>
-    <h2 data-lang="tr">Ekran Görüntüleri (ExcelLens 3.0)</h2>
+    <h2 data-lang="en">Screenshots (ExcelLens 3.1 — Synthetic Workbook)</h2>
+    <h2 data-lang="tr">Ekran Görüntüleri (ExcelLens 3.1 — Sentetik Çalışma Kitabı)</h2>
     <div class="shots">
       <figure class="shot">
-        <img src="screenshots/v3_drop_zone.png" alt="ExcelLens 3.0 drop zone screen">
-        <figcaption data-lang="en">Clean drop-zone landing screen with file picker and path input.</figcaption>
-        <figcaption data-lang="tr">Dosya seçici ve yol yapıştırma destekli sade açılış ekranı.</figcaption>
+        <img src="screenshots/v31_drop_zone.png" alt="ExcelLens 3.1 initial drop zone">
+        <figcaption data-lang="en">Clean drop-zone landing screen with drag-and-drop, file picker, and path input.</figcaption>
+        <figcaption data-lang="tr">Sürükle-bırak, dosya seçici ve yol yapıştırma destekli sade açılış ekranı.</figcaption>
       </figure>
       <figure class="shot">
-        <img src="screenshots/v3_worksheet_explorer.png" alt="ExcelLens 3.0 worksheet explorer grid">
-        <figcaption data-lang="en">Virtualized Worksheet Explorer with formula bar and Cell/Sheet Inspector.</figcaption>
-        <figcaption data-lang="tr">Formül çubuğu ve Hücre/Sayfa Denetçisi ile sanal Sayfa Gezgini.</figcaption>
+        <img src="screenshots/v31_worksheet_explorer.png" alt="ExcelLens 3.1 worksheet explorer and formula inspector">
+        <figcaption data-lang="en">Worksheet Explorer with formula bar, clickable Direct Precedents, and Explore Lineage.</figcaption>
+        <figcaption data-lang="tr">Formül çubuğu, tıklanabilir Doğrudan Öncüller ve Kökeni İncele özellikli Sayfa Gezgini.</figcaption>
       </figure>
       <figure class="shot">
-        <img src="screenshots/v3_overview_dependencies.png" alt="ExcelLens 3.0 overview view">
-        <figcaption data-lang="en">Executive Overview with native Qt distributions and key findings.</figcaption>
-        <figcaption data-lang="tr">Yerel Qt dağılım grafikleri ve öne çıkan bulgularla Genel Bakış.</figcaption>
+        <img src="screenshots/v31_workbook_map.png" alt="ExcelLens 3.1 workbook architecture map">
+        <figcaption data-lang="en">Hierarchical Left-to-Right Workbook Map with graph metrics and isolated sheets preserved.</figcaption>
+        <figcaption data-lang="tr">Çizge metrikleri ve izole sayfaları koruyan hiyerarşik Sol-Sağ Kitap Haritası.</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="screenshots/v31_formula_lineage.png" alt="ExcelLens 3.1 formula lineage graph">
+        <figcaption data-lang="en">Focused cell-level Formula Lineage tracing Precedents → Focus → Downstream Dependents.</figcaption>
+        <figcaption data-lang="tr">Öncüller → Odak → Alt Bağımlılar akışını izleyen odaklı hücre Formül Kökeni.</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="screenshots/v31_dependency_matrix.png" alt="ExcelLens 3.1 dependency heatmap matrix">
+        <figcaption data-lang="en">Virtualized Precedent × Dependent Dependency Matrix with heat intensity and jump to evidence.</figcaption>
+        <figcaption data-lang="tr">Yoğunluk renklendirmeli ve kanıta atlamalı sanal Öncül × Bağımlı Bağımlılık Matrisi.</figcaption>
       </figure>
     </div>
   </section>
@@ -260,9 +312,9 @@
   <section class="card">
     <h2 data-lang="en">Offline Installation (Windows x64 · Python 3.13)</h2>
     <h2 data-lang="tr">Çevrimdışı Kurulum (Windows x64 · Python 3.13)</h2>
-    <p data-lang="en">The v3.0.0 Windows archive includes the application source, launcher (<code>ExcelLens.cmd</code>), and 6 hash-pinned offline wheels (<code>defusedxml</code>, <code>PySide6-Essentials</code>, <code>shiboken6</code>, <code>python-calamine</code>, <code>openpyxl</code>, <code>et_xmlfile</code>). No internet access is required.</p>
-    <p data-lang="tr">v3.0.0 Windows arşivi uygulama kodunu, başlatıcıyı (<code>ExcelLens.cmd</code>) ve hash sabitli 6 çevrimdışı wheel paketini (<code>defusedxml</code>, <code>PySide6-Essentials</code>, <code>shiboken6</code>, <code>python-calamine</code>, <code>openpyxl</code>, <code>et_xmlfile</code>) içerir. İnternet gerekmez.</p>
-<pre>Expand-Archive .\ExcelLens-v3.0.0-Windows.zip -DestinationPath .\ExcelLens
+    <p data-lang="en">The v3.1.0 Windows archive includes the application source, launcher (<code>ExcelLens.cmd</code>), and 6 hash-pinned offline wheels (<code>defusedxml</code>, <code>PySide6-Essentials</code>, <code>shiboken6</code>, <code>python-calamine</code>, <code>openpyxl</code>, <code>et_xmlfile</code>). No internet access is required.</p>
+    <p data-lang="tr">v3.1.0 Windows arşivi uygulama kodunu, başlatıcıyı (<code>ExcelLens.cmd</code>) ve hash sabitli 6 çevrimdışı wheel paketini (<code>defusedxml</code>, <code>PySide6-Essentials</code>, <code>shiboken6</code>, <code>python-calamine</code>, <code>openpyxl</code>, <code>et_xmlfile</code>) içerir. İnternet gerekmez.</p>
+<pre>Expand-Archive .\ExcelLens-v3.1.0-Windows.zip -DestinationPath .\ExcelLens
 Set-Location .\ExcelLens
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --no-index --only-binary=:all: --require-hashes --find-links .\wheelhouse `
@@ -275,16 +327,16 @@ python -m venv .venv
     <h2 data-lang="tr">Desteklenen Biçimler, Güvenlik ve Bilinen Sınırlar</h2>
     <ul data-lang="en">
       <li><strong>Supported formats:</strong> Static <code>.xlsx</code> and <code>.xlsm</code> only. Password-encrypted workbooks, legacy <code>.xls</code>, and binary <code>.xlsb</code> are unsupported.</li>
-      <li><strong>Strict read-only posture:</strong> Source files are never modified; VBA macros, Power Query, external connections, and Excel formulas are never executed or recalculated.</li>
-      <li><strong>Privacy &amp; storage policy:</strong> Hidden, <code>veryHidden</code>, and protected sheets/rows/columns are not silently disclosed. UNC shares, mapped network drives, and reparse-point folders are blocked with clear explanations.</li>
-      <li><strong>Bounded discovery:</strong> Interactive discovery inspects up to 200,000 cells per sheet (1,500,000 per workbook) and labels partial scans clearly as <code>Sampled</code>.</li>
+      <li><strong>Strict read-only posture:</strong> Source files are never modified; VBA macros, Power Query, external workbooks/connections, and Excel formulas are never opened, executed, or recalculated.</li>
+      <li><strong>Privacy &amp; storage policy:</strong> Hidden, <code>veryHidden</code>, and protected sheets/rows/columns are never silently disclosed. External link paths are masked; UNC shares, mapped network drives, and reparse-point folders are blocked with clear explanations.</li>
+      <li><strong>Bounded discovery &amp; static analysis:</strong> Default inspection scans up to 200,000 cells per sheet (1,500,000 per workbook) and labels bounded metrics as <code>Leading-Region Bounded</code>; contextual <em>Inspect Further</em> extends a selected sheet up to 1,000,000 cells. Dynamic formulas (<code>INDIRECT</code>, <code>OFFSET</code>, <code>FILTER</code>) and 3D references remain explicitly marked as unresolved/dynamic.</li>
       <li><strong>Runtime requirement:</strong> Validated on Windows x64 with Python 3.13 (<code>3.13-win_amd64</code>). Corporate rollout remains subject to your organization's IT approval.</li>
     </ul>
     <ul data-lang="tr">
       <li><strong>Desteklenen biçimler:</strong> Yalnızca statik <code>.xlsx</code> ve <code>.xlsm</code>. Şifreli dosyalar, eski <code>.xls</code> ve ikili <code>.xlsb</code> desteklenmez.</li>
-      <li><strong>Kesin salt-okunur çalışma:</strong> Kaynak dosyalar değiştirilmez; VBA makroları, Power Query, dış bağlantılar ve Excel formülleri çalıştırılmaz veya yeniden hesaplanmaz.</li>
-      <li><strong>Gizlilik ve depolama sınırı:</strong> Gizli, <code>veryHidden</code> ve korumalı sayfa/satır/sütunlar açığa çıkarılmaz; UNC, eşlenmiş ağ sürücüsü ve reparse-point klasörler politika gereği engellenir.</li>
-      <li><strong>Sınırlı keşif bütçesi:</strong> Etkileşimli tarama sayfa başına en fazla 200.000 hücre (kitap başına 1.500.000) tarar ve sınıra ulaşan sonuçları açıkça <code>Sampled</code> olarak etiketler.</li>
+      <li><strong>Kesin salt-okunur çalışma:</strong> Kaynak dosyalar değiştirilmez; VBA makroları, Power Query, dış kitaplar/bağlantılar ve Excel formülleri açılmaz, çalıştırılmaz veya yeniden hesaplanmaz.</li>
+      <li><strong>Gizlilik ve depolama sınırı:</strong> Gizli, <code>veryHidden</code> ve korumalı sayfa/satır/sütunlar açığa çıkarılmaz; dış bağlantı yolları maskelenir; UNC, eşlenmiş ağ sürücüsü ve reparse-point klasörler politika gereği engellenir.</li>
+      <li><strong>Sınırlı keşif ve statik analiz:</strong> Varsayılan tarama sayfa başına 200.000 hücre (kitap başına 1.500.000) ile sınırlıdır ve <code>Başlangıç Bölgesi Sınırlı</code> olarak etiketlenir; <em>Daha Derin İncele</em> seçili sayfayı 1.000.000 hücreye kadar genişletir. Dinamik formüller (<code>INDIRECT</code>, <code>OFFSET</code>, <code>FILTER</code>) ve 3B referanslar açıkça işaretlenir.</li>
       <li><strong>Çalışma ortamı:</strong> Windows x64 üzerinde Python 3.13 (<code>3.13-win_amd64</code>) ile doğrulanmıştır. Kurumsal kullanım kurum IT onayına tabidir.</li>
     </ul>
   </section>
@@ -292,13 +344,13 @@ python -m venv .venv
   <section class="card">
     <h2 data-lang="en">Previous Releases</h2>
     <h2 data-lang="tr">Önceki Sürümler</h2>
-    <p data-lang="en">Historical V2 and V1 releases remain preserved as downloadable alternatives on <a href="https://github.com/furkzel/excellens/releases">GitHub Releases</a> (<a href="https://github.com/furkzel/excellens/releases/tag/v2.0.0">v2.0.0 Stable</a> · <a href="https://github.com/furkzel/excellens/releases/tag/v1.0.0">v1.0.0 Stable</a>).</p>
-    <p data-lang="tr">Önceki V2 ve V1 sürümleri alternatif indirme olarak <a href="https://github.com/furkzel/excellens/releases">GitHub Releases</a> üzerinde korunmaktadır (<a href="https://github.com/furkzel/excellens/releases/tag/v2.0.0">v2.0.0 Stable</a> · <a href="https://github.com/furkzel/excellens/releases/tag/v1.0.0">v1.0.0 Stable</a>).</p>
+    <p data-lang="en">Historical V3.0, V2, and V1 releases remain preserved as downloadable archives on <a href="https://github.com/furkzel/excellens/releases">GitHub Releases</a> (<a href="https://github.com/furkzel/excellens/releases/tag/v3.0.0">v3.0.0</a> · <a href="https://github.com/furkzel/excellens/releases/tag/v2.0.0">v2.0.0 Stable</a> · <a href="https://github.com/furkzel/excellens/releases/tag/v1.0.0">v1.0.0 Stable</a>).</p>
+    <p data-lang="tr">Önceki V3.0, V2 ve V1 sürümleri <a href="https://github.com/furkzel/excellens/releases">GitHub Releases</a> üzerinde korunmaktadır (<a href="https://github.com/furkzel/excellens/releases/tag/v3.0.0">v3.0.0</a> · <a href="https://github.com/furkzel/excellens/releases/tag/v2.0.0">v2.0.0 Stable</a> · <a href="https://github.com/furkzel/excellens/releases/tag/v1.0.0">v1.0.0 Stable</a>).</p>
   </section>
 </main>
 
 <footer>
-  ExcelLens 3.0 — Workbook Explorer · Offline · Read-Only · Local · <a href="https://github.com/furkzel/excellens/blob/main/LICENSE">All Rights Reserved</a>
+  ExcelLens 3.1 — Workbook Intelligence · Offline · Read-Only · Local · <a href="https://github.com/furkzel/excellens/blob/main/LICENSE">All Rights Reserved</a>
 </footer>
 
 <script>

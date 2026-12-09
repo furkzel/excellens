@@ -7,9 +7,9 @@ import threading
 from PySide6.QtCore import QObject, QThread, Signal, Slot
 
 from .diagnostics import classify_runtime_error
-from .discovery import discover_workbook
+from .discovery import deep_inspect_sheet, discover_workbook, search_reverse_dependents
 from .export import ExtractionTarget, export_selected_data
-from .models import RegionInfo, SheetSummary, WorkbookOverview
+from .models import LineageGraph, RegionInfo, SheetSummary, WorkbookIntelligence, WorkbookOverview
 from .reader import DEFAULT_PAGE_SIZE, open_workbook_stage1, read_sheet_page
 
 
@@ -20,7 +20,9 @@ class _WorkerTask(QObject):
     stage1_ready = Signal(int, object)
     sheet_page_ready = Signal(int, object)
     sheet_discovered = Signal(int, object)
-    insights_ready = Signal(int, object, object)
+    insights_ready = Signal(int, object)
+    intelligence_updated = Signal(int, object)
+    lineage_ready = Signal(int, object)
     extract_progress = Signal(int, str)
     extract_finished = Signal(int, str)
     error_occurred = Signal(int, object)
@@ -60,7 +62,7 @@ class _WorkerTask(QObject):
             if self.cancel_event.is_set():
                 return
             self.stage_changed.emit(self.job_id, "stage_discovering")
-            edges, findings = discover_workbook(
+            intel = discover_workbook(
                 path,
                 overview,
                 cancel_event=self.cancel_event,
@@ -69,7 +71,7 @@ class _WorkerTask(QObject):
                 else None,
             )
             if not self.cancel_event.is_set():
-                self.insights_ready.emit(self.job_id, edges, findings)
+                self.insights_ready.emit(self.job_id, intel)
                 self.stage_changed.emit(
                     self.job_id,
                     "stage_partial" if overview.stage == "partial" else "stage_ready",
@@ -111,7 +113,70 @@ class _WorkerTask(QObject):
         finally:
             self.finished.emit(self.job_id)
 
-    @Slot(object, object, object, str, object)
+    @Slot(object, object, object, str)
+    def run_deep_inspect(
+        self,
+        path: Path,
+        overview: WorkbookOverview,
+        intelligence: WorkbookIntelligence,
+        sheet_name: str,
+    ) -> None:
+        try:
+            self.stage_changed.emit(self.job_id, "stage_deep_inspect")
+            sh, new_intel = deep_inspect_sheet(
+                path,
+                overview,
+                intelligence,
+                sheet_name,
+                cancel_event=self.cancel_event,
+            )
+            if not self.cancel_event.is_set():
+                self.sheet_discovered.emit(self.job_id, sh)
+                self.intelligence_updated.emit(self.job_id, new_intel)
+                self.stage_changed.emit(
+                    self.job_id,
+                    "stage_partial" if overview.stage == "partial" else "stage_ready",
+                )
+        except Exception as exc:
+            if not self.cancel_event.is_set():
+                self.error_occurred.emit(self.job_id, classify_runtime_error(exc, self.lang))
+        finally:
+            self.finished.emit(self.job_id)
+
+    @Slot(object, object, object, str, int, int)
+    def run_reverse_lineage(
+        self,
+        path: Path,
+        overview: WorkbookOverview,
+        intelligence: WorkbookIntelligence,
+        target_sheet: str,
+        target_row: int,
+        target_col: int,
+    ) -> None:
+        try:
+            self.stage_changed.emit(self.job_id, "stage_reverse_lineage")
+            lineage = search_reverse_dependents(
+                path,
+                overview,
+                intelligence,
+                target_sheet,
+                target_row,
+                target_col,
+                cancel_event=self.cancel_event,
+            )
+            if not self.cancel_event.is_set():
+                self.lineage_ready.emit(self.job_id, lineage)
+                self.stage_changed.emit(
+                    self.job_id,
+                    "stage_partial" if overview.stage == "partial" else "stage_ready",
+                )
+        except Exception as exc:
+            if not self.cancel_event.is_set():
+                self.error_occurred.emit(self.job_id, classify_runtime_error(exc, self.lang))
+        finally:
+            self.finished.emit(self.job_id)
+
+    @Slot(object, object, object, str, object, bool, bool)
     def run_extract(
         self,
         path: Path,
@@ -119,6 +184,8 @@ class _WorkerTask(QObject):
         targets: list[ExtractionTarget],
         fmt: str,
         destination: Path,
+        allow_overwrite: bool,
+        escape_csv_formulas: bool,
     ) -> None:
         try:
             out_path = export_selected_data(
@@ -127,6 +194,8 @@ class _WorkerTask(QObject):
                 targets,
                 fmt,
                 destination,
+                allow_overwrite=allow_overwrite,
+                escape_csv_formulas=escape_csv_formulas,
                 cancel_event=self.cancel_event,
                 progress_cb=lambda msg: self.extract_progress.emit(self.job_id, msg),
             )
@@ -146,7 +215,9 @@ class ExplorerController(QObject):
     stage1_ready = Signal(object)
     sheet_page_ready = Signal(object)
     sheet_discovered = Signal(object)
-    insights_ready = Signal(object, object)
+    insights_ready = Signal(object)
+    intelligence_updated = Signal(object)
+    lineage_ready = Signal(object)
     extract_progress = Signal(str)
     extract_finished = Signal(str)
     error_occurred = Signal(object)
@@ -202,6 +273,8 @@ class ExplorerController(QObject):
         task.sheet_page_ready.connect(self._on_page)
         task.sheet_discovered.connect(self._on_sheet)
         task.insights_ready.connect(self._on_insights)
+        task.intelligence_updated.connect(self._on_intel_updated)
+        task.lineage_ready.connect(self._on_lineage_ready)
         task.extract_progress.connect(self._on_extract_progress)
         task.extract_finished.connect(self._on_extract_finished)
         task.error_occurred.connect(self._on_error)
@@ -237,6 +310,38 @@ class ExplorerController(QObject):
         )
         thread.start()
 
+    def deep_inspect_sheet(
+        self,
+        path: Path,
+        overview: WorkbookOverview,
+        intelligence: WorkbookIntelligence,
+        sheet_name: str,
+        lang: str,
+    ) -> None:
+        _, thread, task = self._spawn(lang, is_primary=False)
+        thread.started.connect(
+            lambda: task.run_deep_inspect(path, overview, intelligence, sheet_name)
+        )
+        thread.start()
+
+    def run_reverse_lineage(
+        self,
+        path: Path,
+        overview: WorkbookOverview,
+        intelligence: WorkbookIntelligence,
+        target_sheet: str,
+        target_row: int,
+        target_col: int,
+        lang: str,
+    ) -> None:
+        _, thread, task = self._spawn(lang, is_primary=False)
+        thread.started.connect(
+            lambda: task.run_reverse_lineage(
+                path, overview, intelligence, target_sheet, target_row, target_col
+            )
+        )
+        thread.start()
+
     def extract_data(
         self,
         path: Path,
@@ -245,10 +350,15 @@ class ExplorerController(QObject):
         fmt: str,
         destination: Path,
         lang: str,
+        *,
+        allow_overwrite: bool = False,
+        escape_csv_formulas: bool = True,
     ) -> None:
         _, thread, task = self._spawn(lang, is_primary=False)
         thread.started.connect(
-            lambda: task.run_extract(path, overview, targets, fmt, destination)
+            lambda: task.run_extract(
+                path, overview, targets, fmt, destination, allow_overwrite, escape_csv_formulas
+            )
         )
         thread.start()
 
@@ -278,10 +388,20 @@ class ExplorerController(QObject):
         if jid == self._primary_job_id:
             self.sheet_discovered.emit(sheet)
 
-    @Slot(int, object, object)
-    def _on_insights(self, jid: int, edges: object, findings: object) -> None:
+    @Slot(int, object)
+    def _on_insights(self, jid: int, intelligence: object) -> None:
         if jid == self._primary_job_id:
-            self.insights_ready.emit(edges, findings)
+            self.insights_ready.emit(intelligence)
+
+    @Slot(int, object)
+    def _on_intel_updated(self, jid: int, intelligence: object) -> None:
+        if self._valid_page(jid):
+            self.intelligence_updated.emit(intelligence)
+
+    @Slot(int, object)
+    def _on_lineage_ready(self, jid: int, lineage: object) -> None:
+        if self._valid_page(jid):
+            self.lineage_ready.emit(lineage)
 
     @Slot(int, str)
     def _on_extract_progress(self, jid: int, msg: str) -> None:

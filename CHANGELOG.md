@@ -1,5 +1,16 @@
 # Değişiklikler
 
+## 3.1.0 (Workbook Intelligence — Nihai Sürüm)
+
+- **Birleşik Bağımlılık ve Köken Zekâsı (`src/explorer/intelligence.py`, `models.py`, `discovery.py`, `formulas.py`)**: Tüm görünümler için ortak `WorkbookIntelligence` modeli eklendi; kullanıcıya dönük akış **Öncül → Bağımlı (Precedent → Dependent)** yönünde standartlaştırıldı. Harici çalışma kitabı kimlikleri, adlandırılmış aralıklar, yapılandırılmış tablo referansları, tam satır/sütun aralıkları ve paylaşımlı formüller kompakt biçimde çözümlendi; oturum sırasında kaynak dosya değişim kontrolü (`source_changed`) eklendi.
+- **Etkileşimli Bağımlılık Çalışma Alanı (`src/explorer/ui/dependencies_view.py`)**: 4 entegre alt görünüm oluşturuldu:
+  - **Kitap Haritası (Workbook Map)**: Sol-sağ hiyerarşik düzen, SCC döngü grupları, kategori renkleri, yakınlaştırma/kaydırma/arama/filtreleme, açık kenar sınırı bildirimi ve çizge kuramı metrikleri (derece, ağırlıklı referans, en uzun zincir, alt akış erişimi).
+  - **Formül Kökeni (Formula Lineage)**: Odaklı hücre köken grafiği, **"Buna ne bağlı? (What depends on this?)"** arka plan ters taraması ve doğrulanmış hücre döngüsü tespiti.
+  - **Dış Bağlantılar (External Links)**: OOXML `externalLink`, veri bağlantıları, Power Query ve dış köprülerin yol maskelemeli statik görünümü.
+  - **Bağımlılık Matrisi (Dependency Matrix)**: Sanal `QTableView` ısı haritası (`0` / `?` / `🔒` ayrımı ve doğrudan kanıta atlama).
+- **Formül Denetçisi, Genel Bakış ve Kapsam Şeffaflığı (`overview_view.py`, `worksheet_view.py`, `findings_view.py`, `main_window.py`, `worker.py`)**: Hücre denetçisine fonksiyonlar, iç içe derinlik, tıklanabilir doğrudan öncüller ve **Kökeni İncele (Explore Lineage)** eklendi; büyük sayfalar için **"Daha Derin İncele (Inspect Further)"** ve bulgulardan kanıta çift tıkla geçiş sağlandı.
+- **Dışa Aktarma Güvenliği (`src/explorer/export.py`, `extract_dialog.py`)**: Satırlar tam bellek birikimi yerine akışlı kümeler halinde yazıldı; kaynak-hedef çakışması engellendi; mevcut SQLite/DuckDB/CSV hedefleri için açık onay zorunlu kılındı; aşamalı atomik yazım (`os.replace`) ve CSV formül ön eki (`=`, `+`, `-`, `@`) koruması eklendi.
+
 ## 3.0.0 (Workbook Explorer — PySide6 Essentials)
 
 - **ExcelLens 3.0 — Workbook Explorer (`src/explorer/`)**: Uygulama tek bir net amaç etrafında yeniden kuruldu: Microsoft Excel açmadan büyük ve karmaşık `.xlsx`/`.xlsm` çalışma kitaplarını sürükle-bırak ile anında keşfetmek.

@@ -121,6 +121,7 @@ class WorksheetView(QWidget):
 
     page_requested = Signal(str, int, bool, object)  # sheet_name, page_index, include_formulas, RegionInfo|None
     cell_selected = Signal(object)  # CellInfo | None
+    explore_lineage_requested = Signal(str, int, int)  # sheet_name, row, col
 
     def __init__(self, lang: str = "en", parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -223,10 +224,14 @@ class WorksheetView(QWidget):
         self.formula_bar_lbl = QLabel()
         self.formula_bar_lbl.setWordWrap(False)
         self.formula_bar_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.explore_lineage_btn = QPushButton()
+        self.explore_lineage_btn.setEnabled(False)
+        self.explore_lineage_btn.clicked.connect(self._on_explore_lineage_clicked)
         self.reader_badge = QLabel("")
         self.reader_badge.setObjectName("VersionPill")
         fb_lay.addWidget(self.coord_badge)
         fb_lay.addWidget(self.formula_bar_lbl, 1)
+        fb_lay.addWidget(self.explore_lineage_btn)
         fb_lay.addWidget(self.reader_badge)
         g_lay.addWidget(f_bar)
 
@@ -266,6 +271,7 @@ class WorksheetView(QWidget):
         self.restricted_body.setText(tr(lang, "ws_restricted_body"))
         self.search_edit.setPlaceholderText(tr(lang, "ws_search_placeholder"))
         self.copy_btn.setText(tr(lang, "ws_copy"))
+        self.explore_lineage_btn.setText(tr(lang, "ws_explore_lineage"))
         self.prev_btn.setText(tr(lang, "ws_prev_page"))
         self.next_btn.setText(tr(lang, "ws_next_page"))
         if self._page is None:
@@ -318,6 +324,21 @@ class WorksheetView(QWidget):
             idx = self.model.index(0, 0)
             self.table.setCurrentIndex(idx)
             self._on_current_cell_changed(idx, QModelIndex())
+
+    def select_cell_coord(self, row: int, col: int) -> bool:
+        """Select and scroll to a cell coordinate inside the currently loaded page."""
+        if self._page is None or not self._page.rows:
+            return False
+        for r_idx, row_cells in enumerate(self._page.rows):
+            if row_cells and row_cells[0].row == row:
+                c_idx = col - row_cells[0].col
+                if 0 <= c_idx < len(row_cells):
+                    idx = self.model.index(r_idx, c_idx)
+                    self.table.setCurrentIndex(idx)
+                    self.table.scrollTo(idx)
+                    self._on_current_cell_changed(idx, QModelIndex())
+                    return True
+        return False
 
     def _refresh_page_labels(self) -> None:
         if self._page is None:
@@ -405,13 +426,16 @@ class WorksheetView(QWidget):
             self.coord_badge.setText("—")
             self.formula_bar_lbl.setText(tr(self._lang, "ws_formula_bar_empty"))
             self.col_summary_lbl.setText("")
+            self.explore_lineage_btn.setEnabled(False)
             self.cell_selected.emit(None)
             return
         cell = self.model.cell_at(current.row(), current.column())
         self.cell_selected.emit(cell)
         if cell is None:
+            self.explore_lineage_btn.setEnabled(False)
             return
         self.coord_badge.setText(cell.coord)
+        self.explore_lineage_btn.setEnabled(cell.formula is not None)
         if cell.formula is not None:
             cache_note = cell.display if cell.has_cached_value else tr(self._lang, "insp_no_cache")
             self.formula_bar_lbl.setText(f"{cell.formula}   →   {cache_note}")
@@ -436,6 +460,16 @@ class WorksheetView(QWidget):
                 )
             else:
                 self.col_summary_lbl.setText("")
+
+    def _on_explore_lineage_clicked(self) -> None:
+        if not self._sheet or not self._sheet.accessible:
+            return
+        cur = self.table.currentIndex()
+        if not cur.isValid():
+            return
+        cell = self.model.cell_at(cur.row(), cur.column())
+        if cell is not None and cell.formula is not None:
+            self.explore_lineage_requested.emit(self._sheet.name, cell.row, cell.col)
 
     def copy_selection(self) -> None:
         """Copy authorized selected grid cells to clipboard as TSV."""

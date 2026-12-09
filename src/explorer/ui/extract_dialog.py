@@ -20,13 +20,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..export import ExtractionTarget, duckdb_available
+from ..export import ExtractionTarget, _sanitize_name, duckdb_available
 from ..i18n import tr
 from ..models import WorkbookOverview
 
 
 class ExtractDialog(QDialog):
-    """Modal dialog collecting explicit sheet/region selection, format, and destination."""
+    """Modal dialog collecting explicit sheet/region selection, format, and safety options."""
 
     def __init__(self, overview: WorkbookOverview, lang: str = "en", parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -35,9 +35,11 @@ class ExtractDialog(QDialog):
         self.selected_targets: list[ExtractionTarget] = []
         self.selected_format: str = "csv"
         self.selected_destination: Path | None = None
+        self.allow_overwrite: bool = False
+        self.escape_csv_formulas: bool = True
 
         self.setWindowTitle(tr(lang, "ext_title"))
-        self.resize(520, 460)
+        self.resize(560, 520)
 
         lay = QVBoxLayout(self)
         lay.setSpacing(10)
@@ -78,6 +80,17 @@ class ExtractDialog(QDialog):
         fmt_lay.addWidget(self.rb_sqlite)
         fmt_lay.addWidget(self.rb_duckdb)
         lay.addWidget(fmt_box)
+
+        self.escape_csv_chk = QCheckBox(tr(lang, "ext_escape_csv"))
+        self.escape_csv_chk.setChecked(True)
+        self.escape_csv_chk.setToolTip(tr(lang, "ext_escape_csv_tip"))
+        self.rb_csv.toggled.connect(self.escape_csv_chk.setEnabled)
+        lay.addWidget(self.escape_csv_chk)
+
+        self.schema_note_lbl = QLabel(tr(lang, "ext_schema_note"))
+        self.schema_note_lbl.setObjectName("Muted")
+        self.schema_note_lbl.setWordWrap(True)
+        lay.addWidget(self.schema_note_lbl)
 
         self.confirm_chk = QCheckBox(tr(lang, "ext_confirm"))
         self.confirm_chk.toggled.connect(self._update_btn)
@@ -132,7 +145,45 @@ class ExtractDialog(QDialog):
 
         if not dest_str:
             return
+        dest_path = Path(dest_str)
+        if dest_path.resolve(strict=False) == self._overview.source_path.resolve(strict=False):
+            QMessageBox.warning(self, tr(self._lang, "ext_title"), tr(self._lang, "ext_source_collision"))
+            return
+
+        allow_replace = False
+        if fmt in ("sqlite", "duckdb") and dest_path.exists():
+            ans = QMessageBox.question(
+                self,
+                tr(self._lang, "ext_title"),
+                tr(self._lang, "ext_overwrite_confirm", path=dest_path.name),
+            )
+            if ans != QMessageBox.StandardButton.Yes:
+                return
+            allow_replace = True
+        elif fmt == "csv" and dest_path.exists():
+            used: set[str] = set()
+            conflicts: list[str] = []
+            for idx, tgt in enumerate(targets, start=1):
+                base = _sanitize_name(tgt.label, f"sheet_{idx}")
+                fname = f"{base}.csv"
+                while fname.lower() in used:
+                    fname = f"{base}_{idx}.csv"
+                used.add(fname.lower())
+                if (dest_path / fname).exists():
+                    conflicts.append(fname)
+            if conflicts:
+                ans = QMessageBox.question(
+                    self,
+                    tr(self._lang, "ext_title"),
+                    tr(self._lang, "ext_overwrite_confirm", path=", ".join(conflicts[:4])),
+                )
+                if ans != QMessageBox.StandardButton.Yes:
+                    return
+                allow_replace = True
+
         self.selected_targets = targets
         self.selected_format = fmt
-        self.selected_destination = Path(dest_str)
+        self.selected_destination = dest_path
+        self.allow_overwrite = allow_replace
+        self.escape_csv_formulas = self.escape_csv_chk.isChecked()
         self.accept()

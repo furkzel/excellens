@@ -101,12 +101,12 @@ def _check_storage_policy(path: Path, lang: str) -> ErrorReport | None:
             lang,
             (
                 "Network UNC path blocked by storage policy",
-                "ExcelLens 3.0 only reads approved direct local storage and does not open UNC network shares.",
+                "ExcelLens only reads approved direct local storage and does not open UNC network shares.",
                 "Copy the workbook to an approved local drive (e.g. C:\\) using Windows Explorer, then drop it again.",
             ),
             (
                 "Ağ (UNC) yolu depolama politikası tarafından engellendi",
-                "ExcelLens 3.0 yalnızca doğrudan yerel sürücüleri okur; UNC ağ paylaşımlarını açmaz.",
+                "ExcelLens yalnızca doğrudan yerel sürücüleri okur; UNC ağ paylaşımlarını açmaz.",
                 "Çalışma kitabını Windows Gezgini ile yerel bir sürücüye (ör. C:\\) kopyalayıp yeniden bırakın.",
             ),
         )
@@ -296,8 +296,8 @@ def resolve_workbook_path(raw: object, lang: str = "en") -> tuple[Path | None, E
         return None, _make_error(
             "unsupported_format",
             lang,
-            ("Folder dropped instead of workbook", "ExcelLens 3.0 inspects individual .xlsx or .xlsm files, not folders.", "Drop a single .xlsx or .xlsm workbook file."),
-            ("Çalışma kitabı yerine klasör bırakıldı", "ExcelLens 3.0 klasörleri değil tekil .xlsx veya .xlsm dosyalarını inceler.", "Tek bir .xlsx veya .xlsm dosyası bırakın."),
+            ("Folder dropped instead of workbook", "ExcelLens inspects individual .xlsx or .xlsm files, not folders.", "Drop a single .xlsx or .xlsm workbook file."),
+            ("Çalışma kitabı yerine klasör bırakıldı", "ExcelLens klasörleri değil tekil .xlsx veya .xlsm dosyalarını inceler.", "Tek bir .xlsx veya .xlsm dosyası bırakın."),
         )
     if not stat.S_ISREG(st.st_mode):
         return None, _make_error(
@@ -314,12 +314,12 @@ def resolve_workbook_path(raw: object, lang: str = "en") -> tuple[Path | None, E
             lang,
             (
                 f"Unsupported file type ({ext})",
-                "ExcelLens 3.0 supports static .xlsx and .xlsm workbooks only. Legacy .xls and binary .xlsb are unsupported.",
+                "ExcelLens supports static .xlsx and .xlsm workbooks only. Legacy .xls and binary .xlsb are unsupported.",
                 "Save or export the workbook as .xlsx in Excel if needed, then reopen it.",
             ),
             (
                 f"Desteklenmeyen dosya türü ({ext})",
-                "ExcelLens 3.0 yalnızca statik .xlsx ve .xlsm dosyalarını destekler. Eski .xls ve ikili .xlsb desteklenmez.",
+                "ExcelLens yalnızca statik .xlsx ve .xlsm dosyalarını destekler. Eski .xls ve ikili .xlsb desteklenmez.",
                 "Gerekirse dosyayı .xlsx biçiminde kaydedip yeniden açın.",
             ),
         )
@@ -411,6 +411,14 @@ def classify_runtime_error(exc: BaseException, lang: str = "en") -> ErrorReport:
             "local_required": (
                 ("Restricted storage location", "Corporate storage policy restricts opening files from network shares, mapped drives, or reparse points.", "Copy the workbook to a direct local folder (e.g., C:\\Work) and reopen."),
                 ("Kısıtlı depolama konumu", "Depolama politikası ağ paylaşımları, eşlenmiş sürücüler veya reparse klasörlerden açmayı kısıtlar.", "Dosyayı doğrudan yerel bir klasöre kopyalayıp yeniden açın."),
+            ),
+            "source_changed": (
+                ("Source workbook modified during session", "The source file changed on disk since it was opened. Cached previews and lineage were invalidated for integrity.", "Reopen the workbook to inspect the updated file safely."),
+                ("Kaynak çalışma kitabı oturum sırasında değişti", "Kaynak dosya açıldıktan sonra diskte değişti. Bütünlük için önbellek ve köken sonuçları geçersiz kılındı.", "Güncel dosyayı güvenle incelemek için çalışma kitabını yeniden açın."),
+            ),
+            "output_collision": (
+                ("Unsafe export destination", "The export destination matches the source workbook or an existing file without replacement approval.", "Choose a new destination filename or explicitly confirm replacing the existing file."),
+                ("Güvenli olmayan dışa aktarma hedefi", "Hedef yol kaynak çalışma kitabıyla çakışıyor veya üzerine yazma onayı olmadan mevcut bir dosyayı gösteriyor.", "Yeni bir hedef dosya adı seçin veya mevcut dosyanın değiştirilmesini açıkça onaylayın."),
             ),
         }
         if exc.code in mapping:

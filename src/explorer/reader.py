@@ -14,6 +14,7 @@ from src.models import AnalysisResult, Limits, Policy
 from src.security import AuditError, Package, digest
 from src.v2.inventory import build_workbook_inventory
 
+from .intelligence import check_source_unchanged
 from .models import (
     CellInfo,
     NamedRangeInfo,
@@ -99,7 +100,8 @@ def _restriction_reason(workbook_protected: bool, sheet_obj: Any, lang: str = "e
 def open_workbook_stage1(path: Path, limits: Limits | None = None, lang: str = "en") -> WorkbookOverview:
     """Stage 1 Open: validate ZIP/OOXML safely and build workbook & worksheet inventory."""
     eff_limits = limits or Limits.for_profile("standard")
-    file_size = path.stat().st_size
+    st = path.stat()
+    file_size = st.st_size
     file_type = path.suffix.lower().lstrip(".").upper() or "XLSX"
 
     with path.open("rb") as stream:
@@ -217,6 +219,8 @@ def open_workbook_stage1(path: Path, limits: Limits | None = None, lang: str = "
                 named_ranges=named_ranges,
                 inventory_counts=dict(inv.status_counts),
                 stage="opened",
+                source_mtime_ns=st.st_mtime_ns,
+                source_size_snapshot=st.st_size,
             )
 
 
@@ -397,6 +401,7 @@ def _read_page_ooxml(
             last_row_seen = 0
             reached_eof = True
             tags_by_ns: dict[str, tuple[str, str, str, str]] = {}
+            shared_anchors: dict[str, str] = {}
 
             for path_nodes, elem in reader.spreadsheet(
                 target_sh.part,
@@ -451,7 +456,15 @@ def _read_page_ooxml(
                         continue
 
                     if has_formula:
-                        formula_txt = "=" + c_obj.formula if not str(c_obj.formula).startswith("=") else str(c_obj.formula)
+                        raw_f = str(c_obj.formula or "")
+                        if c_obj.formula_kind == "shared" and c_obj.shared_index:
+                            if raw_f:
+                                shared_anchors[c_obj.shared_index] = raw_f
+                            elif c_obj.shared_index in shared_anchors:
+                                raw_f = f"{shared_anchors[c_obj.shared_index]}  [shared #{c_obj.shared_index}]"
+                            else:
+                                raw_f = f"[shared formula #{c_obj.shared_index}]"
+                        formula_txt = raw_f if (raw_f.startswith("=") or raw_f.startswith("[")) else ("=" + raw_f)
                         if has_cache and c_obj.value is not None:
                             disp = format_cell_display(c_obj.kind, c_obj.value, c_obj.raw_numeric)
                         elif has_cache and c_obj.kind == "text":
@@ -602,6 +615,7 @@ def read_sheet_page(
     if not sheet.accessible:
         raise AuditError("sheet_metadata", 2)
 
+    check_source_unchanged(path, overview)
     eff_limits = limits or Limits.for_profile("standard")
     page_idx = max(0, page_index)
     if region is not None:
