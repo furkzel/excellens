@@ -6,7 +6,7 @@ Kurumunuzun onayladığı yerel çalışma klasörüne ZIP paketini indirdikten/
 
 ~~~powershell
 # 1. ZIP SHA-256 doğrulaması ve onaylı yerel klasöre açma
-$Zip = '.\ExcelLens-2.0.0-rc1-Windows.zip'
+$Zip = '.\ExcelLens-v2.0.0-Windows.zip'
 (Get-FileHash $Zip -Algorithm SHA256).Hash
 Get-Content "$Zip.sha256"
 Expand-Archive $Zip -DestinationPath .\ExcelLens-App

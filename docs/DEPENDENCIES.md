@@ -12,7 +12,7 @@
 | pyarrow | 26.0.1 | v2-arrow | cp313-cp313-win_amd64 | 3.11+ | Apache-2.0 |
 | fastexcel | 0.22.0 | v2-experimental | cp311-abi3-win_amd64 | 3.11+ | MIT |
 
-ExcelLens targets Python 3.12+, **however for V2 (`2.0.0-rc1`) the only completely verified runtime & wheelhouse matrix is Windows x64 + CPython 3.13 (`3.13-win_amd64`, validated on Python 3.13.17 x64)** because the bundled `pyarrow==26.0.1` wheel is ABI-tagged `cp313-cp313-win_amd64`. Kurulum çevrimdışı Python `.venv` içinde `wheelhouse/manifest.json`, `wheelhouse/SHA256SUMS.txt` ve hash sabitlemeli `requirements*.txt` dosyalarıyla yapılır:
+ExcelLens targets Python 3.12+, **however for V2 (`2.0.0`) the only completely verified runtime & wheelhouse matrix is Windows x64 + CPython 3.13 (`3.13-win_amd64`, validated on Python 3.13.17 x64)** because the bundled `pyarrow==26.0.1` wheel is ABI-tagged `cp313-cp313-win_amd64`. Kurulum çevrimdışı Python `.venv` içinde `wheelhouse/manifest.json`, `wheelhouse/SHA256SUMS.txt` ve hash sabitlemeli `requirements*.txt` dosyalarıyla yapılır:
 
 - **requirements.txt**: güvenli XML çekirdeği (`defusedxml`).
 - **requirements-optional.txt**: XLSX yazıcı ve geçişli bağımlılığı (`openpyxl`, `et_xmlfile`).

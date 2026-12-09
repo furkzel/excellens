@@ -1,5 +1,11 @@
 # Değişiklikler
 
+## 2.0.0 (Stable — Nihai V2 Sürümü)
+
+- **Stable Sürüm Yükseltmesi (`src/version.py`, `pyproject.toml`, `tools/build_pilot.py`, `.github/workflows/release.yml`)**: `2.0.0-rc1` üzerinde doğrulanan tüm Workbook Intelligence, Relational Schema Advisor, Batch & Partner Intelligence, Bronze/Silver/Gold mutabakatı, 7 bölümlü Light/Dark masaüstü arayüzü (`src/gui.py`, `src/v2/gui_theme.py`) ve 8/8 zorunlu performans kapısı **2.0.0 Stable** olarak yayımlandı.
+- **Windows Yerel Ayar & Uzaktan CI Düzeltmesi (`main.py`, `tests/test_r01_duckdb_polars.py`)**: `configure_stdio()` çağrısı doğrudan `main.main()` giriş noktasına eklenerek `cp1252` gibi UTF-8 olmayan Windows konsol kodlamalarında Türkçe CLI çıktılarında oluşan `UnicodeEncodeError` giderildi; uzaktan `windows-latest` CI koşumunda **166/166 test** doğrulandı.
+- **Kanoni̇k Dağıtım & Ürün Sitesi (`ExcelLens-v2.0.0-Windows.zip`, `docs/index.html`, `docs/RELEASE_NOTES_v2.0.0.md`)**: Hash sabitlenmiş varsayılan 8 çevrimdışı wheel (`requirements-experimental.txt` kurulum dışında) ile resmi `ExcelLens-v2.0.0-Windows.zip` paketi ve `.sha256` yan dosyası oluşturuldu; `dist/ExcelLens-1.0.0-Stable-Windows.zip` (`sha256=37203be0...`) ve `v1.0.0` sürümü bozulmadan korundu.
+
 ## 2.0.0-rc1 (V2 Release Candidate — Nihai Ürün, Priority Zero, Masaüstü UX ve Salt-Python Performans Kapanışı)
 
 - **Merkezi Sürüm ve Taşınabilir Çıktılar (`src/version.py`, `main.py`)**: Ürün, motor (`2.0.0-rc1`), rapor/plan şema sürümleri ve build kimliği (`v2.0.0-rc1-offline-win64`) tek modülde toplandı; CLI `--version` bayrağı ve temsilî çıktı klasörlerinde sıfır geliştirici mutlak yolu garantisi sağlandı.

@@ -17,7 +17,7 @@ from tools.wheel_manifest import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_BASENAME = "ExcelLens-2.0.0-rc1-Windows.zip"
+DEFAULT_BASENAME = "ExcelLens-v2.0.0-Windows.zip"
 V1 = "ExcelLens-V1.0.0-Workplace-Pilot.zip"
 V2 = "ExcelLens-V2.0.0-Workplace-Pilot.zip"
 V1_STABLE = "ExcelLens-1.0.0-Stable-Windows.zip"

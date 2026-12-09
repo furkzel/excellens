@@ -1,7 +1,7 @@
 # Bakım
 
 | `main.py`, `Run.cmd`, `ExcelLens.cmd` | Masaüstü GUI başlatıcı (`--version` dahil), CLI, toplu iş akışı ve SHA-256 kapısı |
-| `src/version.py` | Merkezi ürün/motor/şema sürüm ve build kimliği (`2.0.0-rc1`) |
+| `src/version.py` | Merkezi ürün/motor/şema sürüm ve build kimliği (`2.0.0`) |
 | `src/gui.py`, `src/v2/gui_theme.py`, `src/guidance.py` | Çevrimdışı 7 bölümlü Tkinter/ttk masaüstü kabuğu (Light/Dark, TR/EN, Hızlı/Gelişmiş) ve öneri motoru |
 | `check_environment.py` | Yerel Python, V2 bağımlılık özellikleri, maskeleme ve yazma denemesi |
 | `src/security.py`, `src/capabilities.py`, `src/contracts.py` | ZIP/XML/yol sınırları, 7 kabiliyet durumu ve kararlı V2 modül sözleşmeleri |
@@ -15,7 +15,7 @@
 | `tests/`, `examples/` | Sentetik kabul senaryoları, R00–R04 red-team testleri |
 | `tools/` | Sentetik performans ölçümü, wheelhouse manifesti ve yeniden üretilebilir dağıtım ZIP |
 
-Paket üreticisi V2 sürüm adayı için **dist/ExcelLens-2.0.0-rc1-Windows.zip** adını kullanır ve önceki **ExcelLens-1.0.0-Stable-Windows.zip**, V1 ve V2 pilot arşivlerinin üzerine yazmayı açıkça reddeder; korunan arşivlerin SHA-256 özeti her paketleme sırasında doğrulanır. Bağımlılık kilidi, wheel adı ve SHA-256 manifestini birlikte güncelleyin (`requirements-experimental.txt` varsayılan kuruluma dahil edilmez).
+Paket üreticisi V2 Stable sürümü için **dist/ExcelLens-v2.0.0-Windows.zip** adını kullanır ve önceki **ExcelLens-1.0.0-Stable-Windows.zip**, V1 ve V2 pilot arşivlerinin üzerine yazmayı açıkça reddeder; korunan arşivlerin SHA-256 özeti her paketleme sırasında doğrulanır. Bağımlılık kilidi, wheel adı ve SHA-256 manifestini birlikte güncelleyin (`requirements-experimental.txt` varsayılan kuruluma dahil edilmez).
 
 ## Sürüm ve bağımlılık değişiklikleri
 

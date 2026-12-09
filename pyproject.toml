@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "excellens"
-version = "2.0.0-rc1"
-description = "Offline local spreadsheet audit, architecture discovery, and lossless SQLite export utility for .xlsx and .xlsm workbooks."
+version = "2.0.0"
+description = "Offline local Workbook Intelligence, Relational Schema Advisor, and Batch Data Engineering desktop application & CLI for .xlsx and .xlsm workbooks."
 readme = "README.md"
 license = { file = "LICENSE" }
 classifiers = [

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ExcelLens v2.0.0-rc1 · Çevrimdışı Workbook Intelligence &amp; Masaüstü Uygulaması</title>
-<meta name="description" content="ExcelLens v2.0.0-rc1: Çevrimdışı, salt okunur 7 bölümlü masaüstü uygulamasıyla .xlsx/.xlsm denetimi, DuckDB/Polars ilişki keşfi, iş ortağı toplu iş ve mutabakatı.">
+<title>ExcelLens v2.0.0 (Stable) · Çevrimdışı Workbook Intelligence &amp; Veri Mühendisliği</title>
+<meta name="description" content="ExcelLens v2.0.0 Stable: Çevrimdışı, salt okunur masaüstü uygulamasıyla karmaşık .xlsx/.xlsm denetimi, DuckDB/Polars ilişki keşfi, iş ortağı toplu iş, sapma analizi ve kesin finansal mutabakat.">
 <style>
   :root {
     --bg: #f1f5f8;
@@ -71,7 +71,7 @@
   }
   .lang-btn.active { background: #fff; color: var(--navy); border-color: #fff; }
   h1 { margin: 0 0 .5rem; font-size: clamp(1.85rem, 3.2vw, 2.55rem); line-height: 1.15; }
-  .subtitle { margin: 0 0 1.4rem; max-width: 800px; color: #dbe9ef; font-size: 1.05rem; }
+  .subtitle { margin: 0 0 1.4rem; max-width: 820px; color: #dbe9ef; font-size: 1.05rem; }
   .cta-row { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
   .btn {
     display: inline-flex;
@@ -135,11 +135,12 @@
     background: var(--warn-bg);
     color: var(--warn-fg);
     border-left: 4px solid var(--warn-border);
-    padding: .75rem 1rem;
+    padding: .85rem 1rem;
     border-radius: 6px;
     margin-bottom: 1.25rem;
     font-size: .93rem;
   }
+  .scope-note ul { margin: .45rem 0 0; padding-left: 1.25rem; }
   .hash-box {
     display: flex;
     flex-wrap: wrap;
@@ -151,7 +152,7 @@
     border-left: 4px solid var(--teal);
     border-radius: 6px;
     padding: .75rem .95rem;
-    margin-top: 1rem;
+    margin-top: .85rem;
   }
   .hash-box code { font-family: ui-monospace, Consolas, monospace; font-size: .88rem; word-break: break-all; }
   .copy-btn {
@@ -170,6 +171,31 @@
     grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
     gap: .85rem;
   }
+  .gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+    gap: 1rem;
+    margin-top: .85rem;
+  }
+  figure.shot {
+    margin: 0;
+    background: #f8fbfc;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  figure.shot img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-bottom: 1px solid var(--border);
+  }
+  figure.shot figcaption {
+    padding: .6rem .8rem;
+    font-size: .87rem;
+    color: var(--muted);
+  }
+  figure.shot figcaption strong { color: var(--navy); }
   .tile {
     background: #f8fbfc;
     border: 1px solid var(--border);
@@ -248,9 +274,11 @@
   [data-lang="en"] { display: none; }
   html.en [data-lang="tr"] { display: none; }
   html.en [data-lang="en"] { display: block; }
-  html.en span[data-lang="en"], html.en a[data-lang="en"], html.en strong[data-lang="en"] { display: inline; }
+  html.en span[data-lang="en"], html.en a[data-lang="en"], html.en strong[data-lang="en"], html.en li[data-lang="en"] { display: inline; }
+  html.en li[data-lang="en"] { display: list-item; }
   span[data-lang="tr"], a[data-lang="tr"], strong[data-lang="tr"] { display: inline; }
-  html.en span[data-lang="tr"], html.en a[data-lang="tr"], html.en strong[data-lang="tr"] { display: none; }
+  li[data-lang="tr"] { display: list-item; }
+  html.en span[data-lang="tr"], html.en a[data-lang="tr"], html.en strong[data-lang="tr"], html.en li[data-lang="tr"] { display: none; }
   @media print {
     header.hero { background: #102838; -webkit-print-color-adjust: exact; }
     .copy-btn, .lang-switch, .subnav { display: none; }
@@ -261,7 +289,7 @@
 <header class="hero">
   <div class="hero-inner">
     <div class="top-bar">
-      <span class="badge">v2.0.0-rc1 (Release Candidate) · Offline Desktop &amp; CLI · All Rights Reserved</span>
+      <span class="badge">v2.0.0 Stable · Offline Desktop &amp; CLI · Zero Network Telemetry · All Rights Reserved</span>
       <div class="lang-switch" role="group" aria-label="Language">
         <button type="button" class="lang-btn active" id="btn-tr" onclick="setLang('tr')">TR</button>
         <button type="button" class="lang-btn" id="btn-en" onclick="setLang('en')">EN</button>
@@ -269,19 +297,23 @@
     </div>
     <h1>ExcelLens</h1>
     <p class="subtitle" data-lang="tr">
-      Finansal planlama ve veri mimarisi ekipleri için terminal bağımlılığı olmayan, tamamen çevrimdışı ve salt okunur <code>.xlsx</code> / <code>.xlsm</code> denetim, ilişki keşfi, akıllı yönlendirme ve kayıpsız SQLite ihracı uygulaması.
+      Finansal planlama, aktüerya, sigortacılık ve veri mühendisliği ekipleri için hafif, tamamen çevrimdışı ve salt okunur <strong>Workbook Intelligence</strong> ve <strong>Batch Data Engineering</strong> masaüstü uygulaması. Karmaşık çalışma kitaplarını inceleyin, ilişkisel modelleri keşfedin ve tam finansal mutabakatla DuckDB / SQLite veritabanları üretin.
     </p>
     <p class="subtitle" data-lang="en">
-      Zero-terminal, offline, read-only desktop GUI &amp; CLI for <code>.xlsx</code> / <code>.xlsm</code> workbook auditing, dependency &amp; architecture discovery, actionable guidance, and lossless canonical SQLite export.
+      Lightweight, completely offline, read-only <strong>Workbook Intelligence</strong> and <strong>Batch Data Engineering</strong> desktop application &amp; CLI for financial planning, actuarial, and data engineering teams. Inspect complex workbooks, discover verified relational schemas, orchestrate partner batches, and build reconciled DuckDB / SQLite databases.
     </p>
     <div class="cta-row">
-      <a class="btn btn-primary" href="https://github.com/furkzel/excellens/releases/tag/v1.0.0">
-        <span data-lang="tr">Mevcut v1.0.0 Stable (GitHub Releases)</span>
-        <span data-lang="en">Current v1.0.0 Stable Release</span>
+      <a class="btn btn-primary" href="https://github.com/furkzel/excellens/releases/download/v2.0.0/ExcelLens-v2.0.0-Windows.zip">
+        <span data-lang="tr">v2.0.0 Stable İndir (ZIP)</span>
+        <span data-lang="en">Download v2.0.0 Stable (ZIP)</span>
       </a>
-      <a class="btn btn-secondary" href="https://github.com/furkzel/excellens/releases">
-        <span data-lang="tr">Tüm Sürümler (V2 RC1 hazırlıkta)</span>
-        <span data-lang="en">All Releases (v2.0.0-rc1 staged)</span>
+      <a class="btn btn-secondary" href="https://github.com/furkzel/excellens/releases/download/v2.0.0/ExcelLens-v2.0.0-Windows.zip.sha256">
+        <span data-lang="tr">SHA-256 Dosyası</span>
+        <span data-lang="en">SHA-256 Checksum</span>
+      </a>
+      <a class="btn btn-secondary" href="https://github.com/furkzel/excellens/releases/tag/v2.0.0">
+        <span data-lang="tr">Sürüm Notları (v2.0.0)</span>
+        <span data-lang="en">Release Notes (v2.0.0)</span>
       </a>
       <a class="btn btn-secondary" href="https://github.com/furkzel/excellens">
         <span data-lang="tr">Kaynak Depo</span>
@@ -294,10 +326,10 @@
 <nav class="subnav" aria-label="Page sections">
   <div class="subnav-inner">
     <a href="#download"><span data-lang="tr">1. İndirme &amp; SHA-256</span><span data-lang="en">1. Download &amp; SHA-256</span></a>
-    <a href="#gui"><span data-lang="tr">2. Masaüstü Arayüz</span><span data-lang="en">2. Desktop GUI</span></a>
+    <a href="#gui"><span data-lang="tr">2. Masaüstü Arayüz &amp; Yetenekler</span><span data-lang="en">2. Desktop UX &amp; Capabilities</span></a>
     <a href="#modes"><span data-lang="tr">3. Analiz Modları</span><span data-lang="en">3. Audit Modes</span></a>
     <a href="#quickstart"><span data-lang="tr">4. Kurulum &amp; Başlatma</span><span data-lang="en">4. Install &amp; Launch</span></a>
-    <a href="#guide"><span data-lang="tr">5. Kapsamlı Dokümantasyon</span><span data-lang="en">5. Reference &amp; Troubleshooting</span></a>
+    <a href="#guide"><span data-lang="tr">5. Kılavuz &amp; Sorun Giderme</span><span data-lang="en">5. Reference &amp; Troubleshooting</span></a>
     <a href="#benchmarks"><span data-lang="tr">6. Performans</span><span data-lang="en">6. Benchmarks</span></a>
   </div>
 </nav>
@@ -305,80 +337,148 @@
 <main>
   <div class="notice">
     <span data-lang="tr">
-      <strong>v2.0.0-rc1 Sürüm Adayı Hazır:</strong> Birleşik 7 bölümlü masaüstü arayüzü (Light/Dark, TR/EN, Hızlı/Gelişmiş), DuckDB/Polars/Arrow analitik motorları, iş ortağı şema kontratları, drift ve Bronze/Silver/Gold mutabakatı ile <strong>166/166</strong> test ve <strong>8/8</strong> zorunlu performans hedefi Windows 11 x64 + Python 3.13 üzerinde doğrulandı.
+      <strong>v2.0.0 Stable Yayımlandı:</strong> Birleşik 7 bölümlü masaüstü arayüzü (Light/Dark tema, TR/EN, Hızlı/Gelişmiş mod), DuckDB/Polars/Arrow analitik motorları, iş ortağı şema kontratları, şema/dağılım sapması ve Bronze/Silver/Gold mutabakatı ile <strong>166/166</strong> birim/adversarial test ve <strong>8/8</strong> zorunlu performans hedefi Windows 11 x64 + CPython 3.13 üzerinde doğrulandı.
     </span>
     <span data-lang="en">
-      <strong>v2.0.0-rc1 Release Candidate Ready:</strong> Verified on Windows 11 x64 + Python 3.13 with the unified 7-section Desktop UI (Light/Dark, TR/EN, Quick/Advanced), DuckDB/Polars/Arrow engines, partner schema contracts, drift &amp; Bronze/Silver/Gold reconciliation, <strong>166/166</strong> passing tests, and all <strong>8/8</strong> mandatory benchmark targets closed in pure Python.
+      <strong>v2.0.0 Stable Released:</strong> Unified 7-section desktop interface (Light/Dark themes, TR/EN localization, Quick/Advanced modes), DuckDB/Polars/Arrow analytical engines, partner schema contracts, schema/distribution drift, and exact Bronze/Silver/Gold reconciliation — verified with <strong>166/166</strong> passing regression &amp; red-team tests and <strong>8/8</strong> closed mandatory performance targets on Windows x64 + CPython 3.13.
     </span>
   </div>
 
   <div class="scope-note">
-    <span data-lang="tr">
-      <strong>Doğrulanan Kapsam Sınırları:</strong> Yalnızca <code>.xlsx</code>/<code>.xlsm</code> (statik okuma; formül yeniden hesaplama, VBA/Power Query çalıştırma, şifreli/.xls/.xlsb yok) desteklenir. V2 tam wheelhouse yalnıca Windows x64 + Python <strong>3.13</strong> (<code>3.13-win_amd64</code>) için doğrulanmıştır; 500 MiB üzerinde yalnızca <code>metadata</code> ve <code>structure</code> doğrulanmıştır (<strong>NOT VALIDATED AT 500 MB</strong> tam profil/ihraç). Kurumsal IT, sahip onayı ve uzaktan CI kapıları <code>Stable</code> öncesi ayrıdır.
-    </span>
-    <span data-lang="en">
-      <strong>Validated Scope Envelope:</strong> Static <code>.xlsx</code>/<code>.xlsm</code> only (no formula recalculation, no VBA/Power Query execution, no encrypted/<code>.xls</code>/<code>.xlsb</code>). V2 offline wheels are verified strictly on Windows x64 + Python <strong>3.13</strong> (<code>3.13-win_amd64</code>); at 500 MiB only <code>metadata</code> and <code>structure</code> are validated (full profile/export <strong>NOT VALIDATED AT 500 MB</strong>). Owner, IT, and remote CI sign-off remain separate before any <code>Stable</code> release.
-    </span>
+    <strong data-lang="tr">Doğrulanan Çalışma Sınırları ve Dürüst Kapsam Beyanı</strong>
+    <strong data-lang="en">Validated Operating Boundaries &amp; Honest Support Scope</strong>
+    <ul>
+      <li data-lang="tr"><strong>Çalışma Zamanı &amp; Biçimler:</strong> Windows x64 + CPython <strong>3.13</strong> (<code>3.13-win_amd64</code>) üzerinde tam doğrulandı; yalnızca statik <code>.xlsx</code> / <code>.xlsm</code> desteklenir (şifreli kitaplar, <code>.xls</code>, <code>.xlsb</code> desteklenmez).</li>
+      <li data-lang="en"><strong>Verified Runtime &amp; Formats:</strong> Fully verified on Windows x64 + CPython <strong>3.13</strong> (<code>3.13-win_amd64</code>); supports static <code>.xlsx</code> and <code>.xlsm</code> only (encrypted workbooks, <code>.xls</code>, and <code>.xlsb</code> are unsupported).</li>
+      <li data-lang="tr"><strong>Statik İnceleme (Çalıştırma Yok):</strong> VBA makroları, Power Query bağlantıları, dış bağlantılar veya Excel formülleri asla çalıştırılmaz/yeniden hesaplanmaz; önbellek değerleri pasif veri olarak ele alınır.</li>
+      <li data-lang="en"><strong>Static Inspection Only:</strong> Never executes VBA macros, Power Query, external links, or Excel formulas; cached formula values represent passive state rather than recalculated results.</li>
+      <li data-lang="tr"><strong>Ölçek, Örneklem &amp; Deneysel Bileşenler:</strong> <code>500 MiB</code> düzeyinde yalnızca <code>metadata</code> ve <code>structure</code> doğrulanmıştır. Örneklem gözlemleri tam nüfus doğrulaması yerine geçmez; <code>fastexcel</code> varsayılan kurulum dışındadır. Kurumsal dağıtım ilgili kurumun IT ve bilgi güvenliği onayına tabidir.</li>
+      <li data-lang="en"><strong>Scale, Sampling &amp; Governance:</strong> At <code>500 MiB</code>, only <code>metadata</code> and <code>structure</code> are validated. Sampled metrics are never equivalent to full-population verification; experimental readers are excluded by default; corporate deployment remains subject to organizational IT and info-sec approval.</li>
+    </ul>
   </div>
 
   <section class="card" id="download">
-    <h2 data-lang="tr">1. İndirilebilir Paket ve Bütünlük Doğrulama</h2>
-    <h2 data-lang="en">1. Downloadable Package &amp; Integrity Verification</h2>
+    <h2 data-lang="tr">1. İndirilebilir Paketler ve Bütünlük Doğrulama</h2>
+    <h2 data-lang="en">1. Downloadable Archives &amp; Cryptographic Verification</h2>
     <div class="kpi-row">
-      <div class="kpi"><span>Current Version</span><b>v2.0.0-rc1 (Candidate)</b></div>
-      <div class="kpi"><span>Verified Python Matrix</span><b>3.13-win_amd64 (3.13.17)</b></div>
-      <div class="kpi"><span>Default Offline Wheels</span><b>8 wheels (DuckDB · Polars · Arrow)</b></div>
-      <div class="kpi"><span>Desktop Shell</span><b>7-Section Tkinter (Light / Dark)</b></div>
+      <div class="kpi"><span>Current Stable Version</span><b>v2.0.0 (Latest)</b></div>
+      <div class="kpi"><span>Verified Python Matrix</span><b>3.13-win_amd64</b></div>
+      <div class="kpi"><span>Default Offline Wheels</span><b>8 pinned wheels</b></div>
+      <div class="kpi"><span>Desktop Shell</span><b>7 Sections · Light / Dark</b></div>
     </div>
     <p data-lang="tr">
-      V2 Release Candidate paketi (<code>ExcelLens-2.0.0-rc1-Windows.zip</code>) birleşik 7 bölümlü masaüstü arayüzü, CLI, toplu iş/ortak zekâsı, tüm testleri ve hash sabitlenmiş varsayılan 8 çevrimdışı wheel’i içerir (<code>fastexcel</code> deneysel olarak kurulum dışındadır). Önceki <code>v1.0.0 (Stable)</code> arşivi bozulmadan korunur:
+      Resmî <code>ExcelLens-v2.0.0-Windows.zip</code> arşivi (~101.7 MB); 7 bölümlü masaüstü uygulamasını, CLI iş akışlarını, toplu iş / iş ortağı motorunu, 166 testi ve varsayılan 8 hash sabitlenmiş çevrimdışı wheel’i içerir (<code>requirements-experimental.txt</code> kurulum dışındadır). Doğrudan indirme bağlantıları:
+      <a href="https://github.com/furkzel/excellens/releases/download/v2.0.0/ExcelLens-v2.0.0-Windows.zip">ExcelLens-v2.0.0-Windows.zip</a> ·
+      <a href="https://github.com/furkzel/excellens/releases/download/v2.0.0/ExcelLens-v2.0.0-Windows.zip.sha256">ExcelLens-v2.0.0-Windows.zip.sha256</a>.
     </p>
     <p data-lang="en">
-      The V2 Release Candidate archive (<code>ExcelLens-2.0.0-rc1-Windows.zip</code>) bundles the 7-section Desktop UI, CLI, batch/partner intelligence, full test suite, and the default 8 hash-pinned wheels (<code>fastexcel</code> is excluded by default). The preserved <code>v1.0.0 (Stable)</code> archive remains untouched:
+      The official <code>ExcelLens-v2.0.0-Windows.zip</code> archive (~101.7 MB) bundles the 7-section desktop application, CLI pipelines, batch/partner engine, 166 tests, and the 8 default hash-pinned offline wheels (<code>requirements-experimental.txt</code> excluded). Direct release links:
+      <a href="https://github.com/furkzel/excellens/releases/download/v2.0.0/ExcelLens-v2.0.0-Windows.zip">ExcelLens-v2.0.0-Windows.zip</a> ·
+      <a href="https://github.com/furkzel/excellens/releases/download/v2.0.0/ExcelLens-v2.0.0-Windows.zip.sha256">ExcelLens-v2.0.0-Windows.zip.sha256</a>.
     </p>
     <div class="hash-box">
       <div>
-        <strong>Preserved v1.0.0 Stable SHA-256 (ExcelLens-1.0.0-Stable-Windows.zip):</strong><br>
-        <code id="release-sha256">37203be00d783339a72b1b3dcb76534f5cff57bfc3941272cca05925f377f4cb</code>
+        <strong>v2.0.0 Stable SHA-256 (ExcelLens-v2.0.0-Windows.zip):</strong><br>
+        <code id="release-v2-sha256">8ff8e059eb56bdaf00c052ae59952c9e03f4580ff2db9674f0de87cae3237228</code>
       </div>
-      <button type="button" class="copy-btn" onclick="copyText('release-sha256', this)">Copy SHA-256</button>
+      <button type="button" class="copy-btn" onclick="copyText('release-v2-sha256', this)">Copy SHA-256</button>
+    </div>
+    <div class="hash-box">
+      <div>
+        <strong>Preserved Previous v1.0.0 Stable (<a href="https://github.com/furkzel/excellens/releases/tag/v1.0.0">v1.0.0 Release</a> · ExcelLens-1.0.0-Stable-Windows.zip):</strong><br>
+        <code id="release-v1-sha256">37203be00d783339a72b1b3dcb76534f5cff57bfc3941272cca05925f377f4cb</code>
+      </div>
+      <button type="button" class="copy-btn" onclick="copyText('release-v1-sha256', this)">Copy SHA-256</button>
     </div>
   </section>
 
   <section class="card" id="gui">
-    <h2 data-lang="tr">2. Terminal Bağımsız Masaüstü Arayüzü (ExcelLens.cmd)</h2>
-    <h2 data-lang="en">2. Terminal-Free Desktop Interface (ExcelLens.cmd)</h2>
+    <h2 data-lang="tr">2. Temel Yetenekler ve Masaüstü Deneyimi (Light / Dark · TR / EN)</h2>
+    <h2 data-lang="en">2. Core Capabilities &amp; Desktop Experience (Light / Dark · TR / EN)</h2>
     <p data-lang="tr">
-      Ek paket gerektirmeden doğrudan Python standart kütüphanesiyle çalışan modern yerel arayüz; kullanıcıyı minimum hatayla doğru sonuca yönlendirmek üzere tasarlanmıştır:
+      Tamamen yerel Python ortamında, tek pencereden yönetilen görev odaklı arayüz; karmaşık çalışma kitaplarından doğrulanmış veritabanlarına ve iş ortağı mutabakatına kadar tüm adımları açık onay kapılarıyla yürütür:
     </p>
     <p data-lang="en">
-      Running purely on the Python standard library without extra GUI wheels, the desktop interface guides users step-by-step and prevents common configuration mistakes:
+      Running 100% locally in a task-first desktop shell (<code>ExcelLens.cmd</code>), ExcelLens connects workbook inspection, schema engineering, and partner batch governance behind explicit user consent gates:
     </p>
     <div class="grid">
       <div class="tile">
-        <strong data-lang="tr">Kapatılabilir Animasyonlu Rehber</strong>
-        <strong data-lang="en">Dismissible Animated Guide</strong>
-        <span data-lang="tr">Üst bölümdeki 4 adımlı akıcı rehber bulunduğunuz adımı ve sıradaki işlemi gösterir; tek tıkla kapatılıp <code>? Rehber</code> ile tekrar açılabilir.</span>
-        <span data-lang="en">A smooth 4-step animated header stepper highlights what to do next and can be collapsed/restored anytime via <code>? Guide</code>.</span>
+        <strong data-lang="tr">Karmaşık Kitap İncelemesi</strong>
+        <strong data-lang="en">Complex Workbook Inspection</strong>
+        <span data-lang="tr">Çok bölgeli sayfalar, birleşik başlıklar, gizli/korumalı sınırlar ve manuel bölge düzeltme sözleşmesi.</span>
+        <span data-lang="en">Multi-table sheets, merged headers, hidden/protected isolation, and manual region boundary overrides.</span>
       </div>
       <div class="tile">
-        <strong data-lang="tr">Açık Dosya &amp; Klasör İzin Onayları</strong>
-        <strong data-lang="en">Explicit File &amp; Folder Approvals</strong>
-        <span data-lang="tr">Kaynak dosya salt-okunur erişimi, hedef yerel klasör yazma doğrulaması (OneDrive/ağ engeli kontrollü), görünür ortak metin, formül ve ham veri ihracı ayrı butonlarla onaylanır.</span>
-        <span data-lang="en">Explicit consent buttons verify read-only source access, local non-OneDrive folder writability, visible sharedStrings scope, formula storage, and raw export.</span>
+        <strong data-lang="tr">Yapı ve Bağımlılık Analizi</strong>
+        <strong data-lang="en">Structure &amp; Dependency Analysis</strong>
+        <span data-lang="tr">Tek geçişli XML taraması, nesne envanteri, 15 rol sınıflandırması, aralık-duyarlı DAG/SCC ve pasif VBA/SQL envanteri.</span>
+        <span data-lang="en">Single-pass XML scan, object inventory, 15-role classification, range-aware DAG/SCC, and static VBA/SQL inspection.</span>
       </div>
       <div class="tile">
-        <strong data-lang="tr">Akıllı Hata Çözümü &amp; Öneriler</strong>
-        <strong data-lang="en">1-Click Remediation &amp; Advice</strong>
-        <span data-lang="tr">Örneğin <code>incomplete_export</code> veya gizli sütun engeli oluştuğunda gizli değer sızdırmadan nedeni açıklar ve tek tıkla çözüm butonları sunar.</span>
-        <span data-lang="en">When blocked (e.g., <code>incomplete_export</code> or hidden columns), explains the exact rule without leaking data and provides 1-click fix buttons.</span>
+        <strong data-lang="tr">İlişkisel Şema Keşfi</strong>
+        <strong data-lang="en">Relational Schema Discovery</strong>
+        <span data-lang="tr">Aday üretimi sonrası DuckDB üzerinde tam nüfus PK, bileşik anahtar, FK ve FD doğrulaması; ayrı AS-IS / TO-BE diyagramları.</span>
+        <span data-lang="en">Candidate discovery followed by full-population DuckDB PK, composite key, FK, and FD checks with AS-IS &amp; TO-BE ERDs.</span>
       </div>
       <div class="tile">
-        <strong data-lang="tr">Bölge &amp; Model Planı İnceleyici</strong>
-        <strong data-lang="en">Region Picker &amp; Plan Reviewer</strong>
-        <span data-lang="tr">Mimari modunun ürettiği <code>model_plan.json</code> içindeki <code>decompose</code>/<code>append</code> önerilerini çakışma kontrollü onay kutularıyla seçmenizi sağlar.</span>
-        <span data-lang="en">Inspect discovered regions and approve non-conflicting <code>decompose</code>/<code>append</code> transformations in <code>model_plan.json</code> safely.</span>
+        <strong data-lang="tr">DuckDB ve SQLite Veritabanı Üretimi</strong>
+        <strong data-lang="en">DuckDB &amp; SQLite Database Generation</strong>
+        <span data-lang="tr">Onaylı planlardan <code>BIGINT</code>, <code>DECIMAL(p,s)</code>, <code>DATE</code> tipli DuckDB/SQLite katalogları ve çalıştırılabilir SQL DDL.</span>
+        <span data-lang="en">Generates typed DuckDB &amp; SQLite databases (<code>BIGINT</code>, <code>DECIMAL(p,s)</code>, <code>DATE</code>) and executable SQL DDL after approval.</span>
       </div>
+      <div class="tile">
+        <strong data-lang="tr">Toplu İş ve İş Ortağı Zekâsı</strong>
+        <strong data-lang="en">Batch &amp; Partner Intelligence</strong>
+        <span data-lang="tr">Versiyonlu iş ortağı şema kontratları, SQLite checkpoint/resume, yinelenen/revize teslim kararı ve TR/EN sütun eşleştirme.</span>
+        <span data-lang="en">Versioned PartnerContracts, SQLite checkpoint/resume, explicit duplicate/revision disposition, and TR/EN column matching.</span>
+      </div>
+      <div class="tile">
+        <strong data-lang="tr">Veri Kalitesi &amp; Şema Sapması</strong>
+        <strong data-lang="en">Data Quality &amp; Schema Drift</strong>
+        <span data-lang="tr">Polars destekli kalite kontrolleri, ham başlık vs anlamsal konsept sapması ayrımı ve karşılaştırılabilirlik denetimi.</span>
+        <span data-lang="en">Polars quality checks, raw header vs canonical semantic drift separation, and currency/grain comparability checks.</span>
+      </div>
+      <div class="tile">
+        <strong data-lang="tr">Kesin Finansal Mutabakat</strong>
+        <strong data-lang="en">Exact Financial Reconciliation</strong>
+        <span data-lang="tr">Öncü sıfırlar, 64 basamak <code>Decimal</code>, koordinat kökeni (<code>_gold_lineage</code>) ve <code>EXCEPT ALL</code> Bronze→Silver→Gold denkliği.</span>
+        <span data-lang="en">Leading zeros, 64-digit <code>Decimal</code> totals, source lineage (<code>_gold_lineage</code>), and <code>EXCEPT ALL</code> bag equivalence.</span>
+      </div>
+      <div class="tile">
+        <strong data-lang="tr">Açık/Koyu Tema · TR/EN · Yerel</strong>
+        <strong data-lang="en">Light/Dark · TR/EN · 100% Local</strong>
+        <span data-lang="tr">7 bölümlü Tkinter masaüstü arayüzü (~0.58s soğuk açılış), arka plan iş parçacığı ve tam çevrimdışı yerel işlem.</span>
+        <span data-lang="en">7-section Tkinter shell (~0.58s cold startup), Light &amp; Dark themes, TR/EN UI &amp; reports, and strictly offline execution.</span>
+      </div>
+    </div>
+
+    <h3 data-lang="tr">Masaüstü Uygulama Görünümleri (v2.0.0)</h3>
+    <h3 data-lang="en">Desktop Application Showcase (v2.0.0)</h3>
+    <div class="gallery">
+      <figure class="shot">
+        <img src="screenshots/01_home.png" alt="ExcelLens v2.0.0 Home view" loading="lazy">
+        <figcaption><strong>Home · Light Theme</strong> — <span data-lang="tr">4 temel görev kartı, ortam kontrolü ve 7 bölümlü gezinme.</span><span data-lang="en">4 task-first entry actions, environment check, and 7-section sidebar.</span></figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="screenshots/02_workbook_results.png" alt="ExcelLens v2.0.0 Workbook results" loading="lazy">
+        <figcaption><strong>Workbook · Inspection &amp; Overrides</strong> — <span data-lang="tr">Açık izin kapıları, keşfedilen bölgeler ve manuel sınır düzeltme.</span><span data-lang="en">Explicit consent gates, region discovery, and manual boundary overrides.</span></figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="screenshots/04_data_model.png" alt="ExcelLens v2.0.0 Data Models" loading="lazy">
+        <figcaption><strong>Data Models · Schema Advisor</strong> — <span data-lang="tr">Doğrulanmış PK/FK kanıtları, plan onayı ve DuckDB/SQLite üretimi.</span><span data-lang="en">Verified PK/FK evidence, plan approval, and DuckDB/SQLite database generation.</span></figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="screenshots/05_mapping_review.png" alt="ExcelLens v2.0.0 Batch and Partner mapping review" loading="lazy">
+        <figcaption><strong>Batch &amp; Partners · Mapping Approval</strong> — <span data-lang="tr">İş ortağı kuyruğu, imzalı eşleştirme onayı ve konsolidasyon kapsamı.</span><span data-lang="en">Partner queue, signed mapping approval snapshots, and consolidation coverage.</span></figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="screenshots/06_quality_drift.png" alt="ExcelLens v2.0.0 Quality and Period Comparison" loading="lazy">
+        <figcaption><strong>Quality &amp; Compare · Drift &amp; Reconciliation</strong> — <span data-lang="tr">Önem dereceli bulgular, dönem sapması ve finansal mutabakat.</span><span data-lang="en">Severity-grouped findings, semantic period drift, and financial reconciliation.</span></figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="screenshots/09_exports_dark_compact.png" alt="ExcelLens v2.0.0 Dark Theme Exports and History" loading="lazy">
+        <figcaption><strong>Exports &amp; History · Dark Theme</strong> — <span data-lang="tr">Koyu tema (960×680 uyumlu), oturum çıktıları ve rapor açma.</span><span data-lang="en">Compact 960×680 Dark theme with session artifacts and output shortcuts.</span></figcaption>
+      </figure>
     </div>
   </section>
 
@@ -398,48 +498,52 @@
       </div>
       <div class="tile">
         <strong>profile</strong>
-        <span data-lang="tr">64 basamak Decimal Welford, tip-7 IQR, MAD, benzersizlik ve gizlilik eşikli (min=10) özetler.</span>
-        <span data-lang="en">64-digit Decimal Welford variance, type-7 IQR, MAD, distinctness with small-group suppression.</span>
+        <span data-lang="tr">Polars &amp; 64 basamak Decimal Welford, tip-7 IQR, MAD, benzersizlik ve gizlilik eşikli (min=10) özetler.</span>
+        <span data-lang="en">Polars &amp; 64-digit Decimal Welford variance, type-7 IQR, MAD, distinctness with small-group suppression.</span>
       </div>
       <div class="tile">
         <strong>architecture</strong>
-        <span data-lang="tr">Çok bölgeli keşif, 6 kovalı kapsam muhasebesi, PK/FK/FD adayları, erişilebilir SVG diyagramları ve model planı.</span>
-        <span data-lang="en">Multi-region discovery, 6-bucket coverage accounting, PK/FK/FD candidates, accessible SVGs, and model plan.</span>
+        <span data-lang="tr">Çok bölgeli keşif, DuckDB tam-nüfus PK/FK/FD doğrulaması, 15 rol sınıflandırması, AS-IS / TO-BE diyagramları ve plan üretimi.</span>
+        <span data-lang="en">Multi-region discovery, full-population DuckDB PK/FK/FD verification, 15-role classifier, AS-IS / TO-BE ERDs, and v2 plans.</span>
       </div>
       <div class="tile">
-        <strong>export (+ --analytical-sql)</strong>
-        <span data-lang="tr">Açık izinle kayıpsız canonical SQLite, tam satır mutabakatı ve sorgulanabilir analitik projeksiyon.</span>
-        <span data-lang="en">Opt-in lossless canonical SQLite, roundtrip verification, and safe typed analytical SQL projection.</span>
+        <strong>export (+ DuckDB / SQLite / Batch)</strong>
+        <span data-lang="tr">Açık izinle kayıpsız canonical SQLite, tipli DuckDB veritabanı, tam satır/ondalık mutabakatı ve Bronze/Silver/Gold birleştirme.</span>
+        <span data-lang="en">Opt-in lossless canonical SQLite, typed DuckDB models, roundtrip reconciliation, and Bronze/Silver/Gold consolidation.</span>
       </div>
     </div>
     <p style="margin-top:.9rem; color:var(--muted);" data-lang="tr">
-      Salt okunur kaynak erişimi + öncesi/sonrası SHA-256 doğrulama · ağ/alt-süreç/VBA çalıştırmama · DTD/XXE ve ZIP bomba sınırları · varsayılan <code>redacted</code> rapor politikası · harici CDN/betik içermeyen CSP korumalı HTML ve literal metinli XLSX çıktıları.
+      Salt okunur kaynak erişimi + öncesi/sonrası SHA-256 doğrulama · sıfır ağ/alt-süreç/VBA çalıştırma · DTD/XXE ve ZIP bomba sınırları · varsayılan <code>redacted</code> rapor politikası · harici CDN/betik içermeyen CSP korumalı HTML ve literal metinli XLSX çıktıları.
     </p>
     <p style="margin-top:.9rem; color:var(--muted);" data-lang="en">
-      Read-only source access + pre/post SHA-256 gate · zero network/subprocess/VBA/Excel execution · defused XML &amp; ZIP ratio limits · default <code>redacted</code> policy · strict CSP offline HTML and literal-string XLSX outputs.
+      Read-only source access + pre/post SHA-256 integrity gate · zero network/subprocess/VBA/Excel execution · defused XML &amp; ZIP ratio limits · default <code>redacted</code> policy · strict CSP offline HTML and literal-string XLSX outputs.
     </p>
   </section>
 
   <section class="card" id="quickstart">
-    <h2 data-lang="tr">4. Çevrimdışı Kurulum ve Başlatma (GUI &amp; PowerShell)</h2>
-    <h2 data-lang="en">4. Offline Installation &amp; Launch (GUI &amp; PowerShell)</h2>
+    <h2 data-lang="tr">4. Çevrimdışı Kurulum ve Başlatma (Windows x64 · Python 3.13)</h2>
+    <h2 data-lang="en">4. Offline Installation &amp; Launch (Windows x64 · Python 3.13)</h2>
     <div class="code-wrap">
       <button type="button" class="copy-btn" onclick="copyText('ps-install', this)">Copy</button>
-      <pre id="ps-install"># 1. Verify archive hash and extract to an approved local path (outside OneDrive)
-Get-FileHash .\ExcelLens-2.0.0-rc1-Windows.zip -Algorithm SHA256
-Expand-Archive .\ExcelLens-2.0.0-rc1-Windows.zip -DestinationPath .\ExcelLens-App
+      <pre id="ps-install"># 1. Verify archive hash against .sha256 sidecar and extract locally (outside OneDrive)
+Get-FileHash .\ExcelLens-v2.0.0-Windows.zip -Algorithm SHA256
+Get-Content .\ExcelLens-v2.0.0-Windows.zip.sha256
+Expand-Archive .\ExcelLens-v2.0.0-Windows.zip -DestinationPath .\ExcelLens-App
 Set-Location .\ExcelLens-App
 
-# 2. Create clean venv and install strictly offline from pinned wheelhouse
+# 2. Create clean Python 3.13 venv and install strictly offline from pinned 8-wheel baseline
 python -m venv .venv
 $Py = (Resolve-Path '.\.venv\Scripts\python.exe').Path
 $Wheels = (Resolve-Path '.\wheelhouse').Path
-&amp; $Py -m pip --disable-pip-version-check install --no-index --only-binary=:all: --require-hashes --find-links "$Wheels" -r requirements.txt -r requirements-optional.txt -r requirements-sql.txt -r requirements-v2.txt -r requirements-arrow.txt
+&amp; $Py -m pip --disable-pip-version-check install --no-index --only-binary=:all: --require-hashes --find-links "$Wheels" `
+  -r requirements.txt -r requirements-optional.txt -r requirements-sql.txt -r requirements-v2.txt -r requirements-arrow.txt
+&amp; $Py -m pip check
+&amp; $Py main.py --version
 
-# 3. Launch the modern Desktop GUI (zero console window)
+# 3. Launch Desktop GUI (or CLI automation via .\Run.cmd)
 .\ExcelLens.cmd
 
-# Or run CLI automation directly:
+# Optional synthetic architecture smoke test:
 New-Item -ItemType Directory -Force -Path .\out | Out-Null
 .\Run.cmd --check --output .\out
 &amp; $Py examples\generate_samples.py --output .\out --name "Sentetik Mimari.xlsx" --architecture-fixture
@@ -476,20 +580,26 @@ New-Item -ItemType Directory -Force -Path .\out | Out-Null
             <tr>
               <td><code>--allow-temp-data</code></td>
               <td><code>profile</code>, <code>architecture</code>, <code>export</code></td>
-              <td data-lang="tr">Ortak metin havuzu bellek bütçesini aşarsa onaylı çıktı dizininde sınırlı geçici SQLite indeksi kullanır.</td>
-              <td data-lang="en">Allows bounded temporary SQLite string spill inside the approved local output folder.</td>
+              <td data-lang="tr">Ortak metin havuzu bellek bütçesini aşarsa onaylı çıktı dizininde sınırlı geçici depolama kullanır; kapanışta temizlenir.</td>
+              <td data-lang="en">Allows bounded temporary spill inside the approved local output folder with guaranteed cleanup.</td>
             </tr>
             <tr>
               <td><code>--report-policy internal --allow-internal-names</code></td>
               <td><code>architecture</code>, <code>export</code></td>
-              <td data-lang="tr">Varsayılan <code>redacted</code> (<code>S001/T001</code>) yerine görünür tablo ve sütun adlarını rapora yazar.</td>
-              <td data-lang="en">Discloses visible sheet/table/column names instead of anonymized <code>S001/T001</code> aliases.</td>
+              <td data-lang="tr">Varsayılan <code>redacted</code> (<code>S001/T001</code>) yerine izinli görünür tablo ve sütun adlarını rapora yazar.</td>
+              <td data-lang="en">Discloses authorized visible sheet/table/column names instead of anonymized <code>S001/T001</code> aliases.</td>
             </tr>
             <tr>
-              <td><code>--allow-data-export</code> + <code>--analytical-sql</code></td>
+              <td><code>--allow-data-export</code> + <code>--export-duckdb</code> / <code>--model-sqlite</code></td>
               <td><code>export</code></td>
-              <td data-lang="tr">Kayıpsız canonical SQLite (<code>extracted/tables.sqlite</code>) ve güvenli tipli analitik SQLite (<code>analytics/analytical.sqlite</code>) üretir.</td>
-              <td data-lang="en">Writes verified canonical SQLite and type-safe analytical SQLite tables with pre-publish roundtrip checks.</td>
+              <td data-lang="tr">Kayıpsız canonical SQLite (<code>extracted/tables.sqlite</code>), tipli DuckDB ve katalog mutabakatlı veritabanı üretir.</td>
+              <td data-lang="en">Writes verified canonical SQLite, typed DuckDB, and catalog-reconciled relational outputs.</td>
+            </tr>
+            <tr>
+              <td><code>--allow-consolidation</code></td>
+              <td><code>batch export</code></td>
+              <td data-lang="tr">Açık eşleştirme ve teslim kararları onaylandıktan sonra Bronze/Silver/Gold mutabakatlı havuz üretir.</td>
+              <td data-lang="en">Produces consolidated Bronze/Silver/Gold DuckDB only after signed mappings and dispositions are approved.</td>
             </tr>
             <tr>
               <td><code>--allow-formula-data</code></td>
@@ -508,10 +618,10 @@ New-Item -ItemType Directory -Force -Path .\out | Out-Null
         <span data-lang="en">Common Errors &amp; Solutions</span>
       </summary>
       <ul>
-        <li data-lang="tr"><strong><code>incomplete_export [shared_strings_restricted]</code>:</strong> Kitapta en az bir gizli sayfa/satır/sütun var. GUI'de <em>Görünür Ortak Metin İzni</em> butonunu veya CLI'da <code>--allow-visible-shared-strings</code> bayrağını ekleyin.</li>
+        <li data-lang="tr"><strong><code>incomplete_export [shared_strings_restricted]</code>:</strong> Kitapta en az bir gizli sayfa/satır/sütun var. GUI'de <em>Görünür Ortak Metin İzni</em> seçeneğini veya CLI'da <code>--allow-visible-shared-strings</code> bayrağını ekleyin.</li>
         <li data-lang="en"><strong><code>incomplete_export [shared_strings_restricted]</code>:</strong> Workbook has hidden sheets/rows/columns. Enable <em>Visible Shared Strings Scope</em> in GUI or <code>--allow-visible-shared-strings</code> in CLI.</li>
-        <li data-lang="tr"><strong><code>incomplete_export [S001/T002:hidden_intersection / merged_body]</code>:</strong> İlgili tablo gizli sütunla veya birleşik hücreyle kesişiyor. GUI'deki <em>Bölge Seç</em> ile yalnızca temiz bölgeleri seçin.</li>
-        <li data-lang="en"><strong><code>incomplete_export [S001/T002:hidden_intersection / merged_body]</code>:</strong> That region overlaps hidden columns or merged body cells. Select clean regions via <em>Pick Regions</em> or <code>--region</code>.</li>
+        <li data-lang="tr"><strong><code>incomplete_export [S001/T002:hidden_intersection / merged_body]</code>:</strong> İlgili tablo gizli sütunla veya birleşik hücreyle kesişiyor. Temiz bölgeleri seçin veya manuel bölge düzeltmesi uygulayın.</li>
+        <li data-lang="en"><strong><code>incomplete_export [S001/T002:hidden_intersection / merged_body]</code>:</strong> That region overlaps hidden columns or merged body cells. Select clean regions or apply manual boundary overrides.</li>
         <li data-lang="tr"><strong><code>local_required</code>:</strong> OneDrive eşitlemeli klasörler (Desktop/Documents) veya ağ sürücüleri güvenlik gereği reddedilir. <code>C:\ExcelLensOut</code> gibi doğrudan yerel bir klasör kullanın.</li>
         <li data-lang="en"><strong><code>local_required</code>:</strong> OneDrive-synced folders and network/junction paths are rejected for isolation. Use a direct local path such as <code>C:\ExcelLensOut</code>.</li>
       </ul>
@@ -523,12 +633,12 @@ New-Item -ItemType Directory -Force -Path .\out | Out-Null
         <span data-lang="en">Output Folder Artifacts &amp; Exit Codes (0 / 2 / 3 / 4 / 5 / 130)</span>
       </summary>
       <p data-lang="tr">
-        Her çalışma benzersiz <code>ExcelLens-&lt;hex&gt;\</code> klasörü üretir: <code>report.html</code>, <code>report.xlsx</code>, <code>model_plan.json</code> (mimari plan), <code>extracted/tables.sqlite</code>, <code>analytics/analytical.sqlite</code> + <code>schema.sql</code> + <code>example_queries.sql</code>, <code>documentation/validation.json</code>, <code>documentation/source_mapping.json</code> ve <code>manifest.json</code> (SHA-256).<br>
-        <strong>Çıkış Kodları:</strong> <code>0</code> Tam başarılı · <code>2</code> Geçersiz argüman/biçim/onay · <code>3</code> Kısmi sonuç (ayrıntılar <em>Denetim Sınırları</em> içinde) · <code>4</code> Güvenlik/bütünlük/<code>incomplete_export</code> reddi · <code>5</code> G/Ç veya disk hatası · <code>130</code> Kullanıcı kesmesi.
+        Her çalışma benzersiz <code>ExcelLens-&lt;hex&gt;\</code> klasörü üretir: <code>report.html</code>, <code>report.xlsx</code>, <code>model_plan.json</code>, <code>transformation_plan_v2.json</code>, <code>extracted/tables.sqlite</code>, <code>analytics/analytical.duckdb</code>, <code>schema.sql</code>, <code>documentation/validation.json</code>, <code>documentation/source_mapping.json</code> ve <code>manifest.json</code> (SHA-256).<br>
+        <strong>Çıkış Kodları:</strong> <code>0</code> Tam başarılı · <code>2</code> Geçersiz argüman/biçim/onay · <code>3</code> Kısmi sonuç (<em>Denetim Sınırları</em>) · <code>4</code> Güvenlik/bütünlük/<code>incomplete_export</code> reddi · <code>5</code> G/Ç hatası · <code>130</code> Kullanıcı kesmesi.
       </p>
       <p data-lang="en">
-        Each run creates a unique <code>ExcelLens-&lt;hex&gt;\</code> folder: <code>report.html</code>, <code>report.xlsx</code>, <code>model_plan.json</code>, <code>extracted/tables.sqlite</code>, <code>analytics/analytical.sqlite</code> + <code>schema.sql</code> + <code>example_queries.sql</code>, <code>documentation/validation.json</code>, <code>documentation/source_mapping.json</code>, and <code>manifest.json</code> (SHA-256).<br>
-        <strong>Exit Codes:</strong> <code>0</code> Complete · <code>2</code> Invalid option/format/consent · <code>3</code> Partial result (see <em>Audit Limits</em>) · <code>4</code> Security/integrity/<code>incomplete_export</code> halt · <code>5</code> I/O or disk error · <code>130</code> User interrupt.
+        Each run creates a unique <code>ExcelLens-&lt;hex&gt;\</code> folder: <code>report.html</code>, <code>report.xlsx</code>, <code>model_plan.json</code>, <code>transformation_plan_v2.json</code>, <code>extracted/tables.sqlite</code>, <code>analytics/analytical.duckdb</code>, <code>schema.sql</code>, <code>documentation/validation.json</code>, <code>documentation/source_mapping.json</code>, and <code>manifest.json</code> (SHA-256).<br>
+        <strong>Exit Codes:</strong> <code>0</code> Complete · <code>2</code> Invalid option/format/consent · <code>3</code> Partial result (see <em>Audit Limits</em>) · <code>4</code> Security/integrity/<code>incomplete_export</code> halt · <code>5</code> I/O error · <code>130</code> User interrupt.
       </p>
     </details>
   </section>
@@ -568,16 +678,18 @@ New-Item -ItemType Directory -Force -Path .\out | Out-Null
   </section>
 
   <section class="card" id="docs">
-    <h2 data-lang="tr">7. Belgeler ve İnceleme Kayıtları</h2>
-    <h2 data-lang="en">7. Documentation &amp; Review Records</h2>
+    <h2 data-lang="tr">7. Belgeler ve Kabul Kayıtları</h2>
+    <h2 data-lang="en">7. Documentation &amp; Acceptance Records</h2>
     <div class="doc-links">
       <a href="https://github.com/furkzel/excellens/blob/main/README.md">README</a>
+      <a href="https://github.com/furkzel/excellens/blob/main/docs/RELEASE_NOTES_v2.0.0.md">RELEASE_NOTES_v2.0.0.md</a>
       <a href="https://github.com/furkzel/excellens/blob/main/docs/USER_GUIDE.md">USER_GUIDE.md</a>
+      <a href="https://github.com/furkzel/excellens/blob/main/V2_ARCHITECTURE.md">V2_ARCHITECTURE.md</a>
+      <a href="https://github.com/furkzel/excellens/blob/main/V2_RELEASE_ACCEPTANCE.md">V2_RELEASE_ACCEPTANCE.md</a>
       <a href="https://github.com/furkzel/excellens/blob/main/docs/METHODOLOGY.md">METHODOLOGY.md</a>
       <a href="https://github.com/furkzel/excellens/blob/main/docs/VERIFICATION.md">VERIFICATION.md</a>
       <a href="https://github.com/furkzel/excellens/blob/main/docs/DEPENDENCIES.md">DEPENDENCIES.md</a>
       <a href="https://github.com/furkzel/excellens/blob/main/docs/MAINTENANCE.md">MAINTENANCE.md</a>
-      <a href="https://github.com/furkzel/excellens/blob/main/docs/FINAL_REVIEW_REPORT.md">FINAL_REVIEW_REPORT.md</a>
       <a href="https://github.com/furkzel/excellens/blob/main/CHANGELOG.md">CHANGELOG.md</a>
       <a href="https://github.com/furkzel/excellens/blob/main/LICENSE">LICENSE (All Rights Reserved)</a>
     </div>
@@ -585,7 +697,7 @@ New-Item -ItemType Directory -Force -Path .\out | Out-Null
 </main>
 
 <footer>
-  ExcelLens v2.0.0-rc1 (Release Candidate) · Offline Workbook Intelligence &amp; Batch Data Engineering · All Rights Reserved ·
+  ExcelLens v2.0.0 (Stable) · Offline Workbook Intelligence &amp; Batch Data Engineering · All Rights Reserved ·
   <a href="https://github.com/furkzel/excellens">github.com/furkzel/excellens</a>
 </footer>
 

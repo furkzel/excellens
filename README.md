@@ -1,13 +1,14 @@
-# ExcelLens v2.0.0-rc1 (Release Candidate)
+# ExcelLens v2.0.0 (Stable)
 
-> **Release Status:** Release Candidate (`2.0.0-rc1`). Not yet tagged or released as `Stable`; `dist/ExcelLens-1.0.0-Stable-Windows.zip` (`sha256=37203be00d783339a72b1b3dcb76534f5cff57bfc3941272cca05925f377f4cb`) remains preserved untouched. Final `Stable` release requires explicit owner acceptance, corporate IT review, and remote CI workflow verification.
+> **Release Status:** **v2.0.0 Stable** — Official offline release (`https://github.com/furkzel/excellens/releases/tag/v2.0.0`). Canonical Windows archive: `ExcelLens-v2.0.0-Windows.zip` (+ `.sha256` sidecar). Historical `dist/ExcelLens-1.0.0-Stable-Windows.zip` (`sha256=37203be00d783339a72b1b3dcb76534f5cff57bfc3941272cca05925f377f4cb`) and GitHub release `v1.0.0` remain preserved untouched.
 
 - **Web Sayfası ve Dokümantasyon**: https://furkzel.github.io/excellens/
-- **Sürümler (GitHub Releases)**: https://github.com/furkzel/excellens/releases
+- **Sürümler (GitHub Releases)**: https://github.com/furkzel/excellens/releases/tag/v2.0.0
+- **Doğrudan İndirme (v2.0.0 ZIP & SHA-256)**: https://github.com/furkzel/excellens/releases/download/v2.0.0/ExcelLens-v2.0.0-Windows.zip · https://github.com/furkzel/excellens/releases/download/v2.0.0/ExcelLens-v2.0.0-Windows.zip.sha256
 - **Kaynak Depo**: https://github.com/furkzel/excellens
 - **Lisans ve Haklar**: [Tüm Hakları Saklıdır (Personal / All Rights Reserved)](LICENSE)
 
-ExcelLens V2 (`2.0.0-rc1`), finansal planlama, aktüerya, sigortacılık ve veri mühendisliği ekipleri için **tamamen çevrimdışı, salt okunur** masaüstü Workbook Intelligence ve Batch Data Engineering uygulamasıdır. Yalnızca **.xlsx** ve **.xlsm** dosyalarını statik olarak denetler; makro/formül/Power Query **çalıştırmaz**; şifreli dosyalar, eski `.xls` ve ikili `.xlsb` kapsam dışındadır.
+ExcelLens v2.0.0, finansal planlama, aktüerya, sigortacılık ve veri mühendisliği ekipleri için **tamamen çevrimdışı, salt okunur** masaüstü Workbook Intelligence ve Batch Data Engineering uygulamasıdır. Yalnızca **.xlsx** ve **.xlsm** dosyalarını statik olarak denetler; makro/formül/Power Query **çalıştırmaz**; şifreli dosyalar, eski `.xls` ve ikili `.xlsb` kapsam dışındadır.
 
 ## Temel Yetenekler ve Güvenlik Sınırları
 
@@ -21,8 +22,10 @@ ExcelLens V2 (`2.0.0-rc1`), finansal planlama, aktüerya, sigortacılık ve veri
 - **Batch & Partner Intelligence (`src/v2/batch.py`, `consolidator.py`)**: Çoklu iş ortağı klasör/manifest işleme, onaylı iş ortağı kontratları, TR/EN açıklamalı sütun eşleştirme, şema vs dağılım sapması, dayanıklı SQLite checkpoint/resume ve açık tekil-karar kapılı Bronze/Silver/Gold mutabakatı (`EXCEPT ALL` ve 64-basamak `Decimal`).
 - **Kapsam ve Ortam Sınırları**:
   - **Doğrulanan Çalışma Zamanı Matrisi**: Windows x64 + CPython **3.13** (`3.13-win_amd64`, bundle `pyarrow==26.0.1` ABI sebebiyle).
+  - **Desteklenen Biçimler & Statik Sınır**: Yalnızca statik `.xlsx` ve `.xlsm`; şifreli dosyalar, `.xls` ve `.xlsb` desteklenmez; VBA, Power Query ve Excel formülleri çalıştırılmaz.
+  - **Önbellek vs Hesaplama & Örneklem**: Excel formülleri yeniden hesaplanmaz (yalnızca pasif formül metni ve önbellek durumu bildirilir); örneklem sonuçları tam nüfus doğrulaması yerine geçmez.
   - **500 MiB Ölçek Sınırı**: 500 MiB üzerinde yalnızca `metadata` (`1.04s`) ve `structure` (`138.01s`, 37.2 MiB Peak WS) doğrulanmıştır; tam profilleme/ihraç 500 MiB’de doğrulanmamıştır.
-  - **Önbellek vs Hesaplama**: Excel formülleri yeniden hesaplanmaz; yalnızca pasif formül metni ve önbellek tazeliği durumu bildirilir.
+  - **Deneysel Okuyucular & Kurumsal Onay**: `fastexcel` varsayılan kurulum dışındadır; kurumsal dağıtım ilgili kurumun IT ve bilgi güvenliği onayına tabidir.
 
 ---
 
@@ -33,9 +36,9 @@ ExcelLens V2 (`2.0.0-rc1`), finansal planlama, aktüerya, sigortacılık ve veri
 ```powershell
 $PackageDir = 'C:\Approved\ExcelLens'
 Set-Location $PackageDir
-Get-FileHash .\ExcelLens-2.0.0-rc1-Windows.zip -Algorithm SHA256
-Get-Content .\ExcelLens-2.0.0-rc1-Windows.zip.sha256
-Expand-Archive .\ExcelLens-2.0.0-rc1-Windows.zip -DestinationPath .\App
+Get-FileHash .\ExcelLens-v2.0.0-Windows.zip -Algorithm SHA256
+Get-Content .\ExcelLens-v2.0.0-Windows.zip.sha256
+Expand-Archive .\ExcelLens-v2.0.0-Windows.zip -DestinationPath .\App
 Set-Location .\App
 ```
 
