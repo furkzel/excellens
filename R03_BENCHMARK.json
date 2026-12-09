@@ -1,0 +1,181 @@
+{
+  "benchmark_phase": "R03",
+  "verdict": "R03_BATCH_INTELLIGENCE_PARTIAL_ACCEPTANCE",
+  "environment": {
+    "os": "Windows 11 x64",
+    "python": "3.13.17 (MSC v.1944 64 bit AMD64)",
+    "toolchain": {
+      "rustc": null,
+      "cargo": null,
+      "msvc_cl": null,
+      "gcc": "C:\\Strawberry\\c\\bin\\gcc.EXE",
+      "compiled_ooxml_reader_status": "environment_blocked_no_rustc_cargo_or_msvc"
+    },
+    "dependencies": {
+      "defusedxml": "0.7.1",
+      "duckdb": "2.0.1",
+      "polars": "2.2.0",
+      "polars_runtime_32": "2.2.0",
+      "pyarrow": "26.0.1",
+      "fastexcel": "0.22.0 (experimental_only)",
+      "openpyxl": "3.1.5",
+      "et_xmlfile": "2.0.0",
+      "sqlglot": "27.0.0"
+    }
+  },
+  "targets": {
+    "10mb_structure_le_8s": {
+      "target_seconds": 8.0,
+      "measured_seconds": 3.25223,
+      "pass": true,
+      "r00_baseline_seconds": 17.442442,
+      "r01_measured_seconds": 5.08364,
+      "r02_measured_seconds": 5.449695
+    },
+    "10mb_profile_le_12s": {
+      "target_seconds": 12.0,
+      "measured_seconds": 6.502114,
+      "pass": true,
+      "r00_baseline_seconds": 26.399159,
+      "r01_measured_seconds": 16.457303,
+      "r02_measured_seconds": 18.461436
+    },
+    "10mb_export_le_45s": {
+      "target_seconds": 45.0,
+      "measured_seconds": 10.243876,
+      "measured_duckdb_seconds": 13.1902,
+      "pass": true,
+      "r00_baseline_seconds": 167.36683,
+      "r01_measured_seconds": 42.577379,
+      "r02_measured_seconds": 28.84487,
+      "r02_duckdb_measured_seconds": 39.939639
+    },
+    "100mb_structure_le_30s": {
+      "target_seconds": 30.0,
+      "measured_seconds": 31.985709,
+      "pass": false,
+      "status": "missed_by_1.986s_pure_python_expat_floor",
+      "r00_baseline_seconds": 101.68405,
+      "r01_measured_seconds": 89.50307,
+      "r02_measured_seconds": 90.148143
+    },
+    "100mb_profile_le_60s": {
+      "target_seconds": 60.0,
+      "measured_seconds": 58.632418,
+      "pass": true,
+      "r00_baseline_seconds": 150.046901,
+      "r01_measured_seconds": 159.264546,
+      "r02_measured_seconds": 185.74293
+    },
+    "100mb_architecture_le_90s": {
+      "target_seconds": 90.0,
+      "measured_seconds": 78.173728,
+      "pass": true,
+      "r00_baseline_seconds": 159.459375,
+      "r01_measured_seconds": 172.641242,
+      "r02_measured_seconds": 205.970333
+    },
+    "100mb_export_le_120s": {
+      "target_seconds": 120.0,
+      "measured_seconds": 96.65498,
+      "pass": true,
+      "r00_baseline_seconds": "timeout_240s",
+      "r01_measured_seconds": "timeout_300s",
+      "r02_measured_seconds": 265.096868
+    },
+    "500mb_structure_le_240s": {
+      "target_seconds": 240.0,
+      "measured_seconds": 157.077715,
+      "pass": true,
+      "r00_baseline_seconds": "timeout_240s",
+      "r01_measured_seconds": "timeout_300s",
+      "r02_measured_seconds": "timeout_300s"
+    }
+  },
+  "scale_raw": {
+    "10_mib": {
+      "compressed_bytes": 10627423,
+      "expanded_bytes": 46111605,
+      "sheets": 2,
+      "body_rows": 30719,
+      "columns": 32,
+      "runs": [
+        {"mode": "metadata", "wall_seconds": 0.042554, "subprocess_wall_seconds": 0.293202, "cpu_seconds": 0.171875, "first_hash_seconds": 0.029564, "analysis_seconds": 0.002692, "publish_and_verify_seconds": 0.010298, "peak_working_set_bytes": 33873920, "observed_temp_disk_bytes": 0, "xml_read_bytes": 2045, "output_dir_bytes": 0, "status": "completed"},
+        {"mode": "structure", "wall_seconds": 3.25223, "subprocess_wall_seconds": 3.509436, "cpu_seconds": 3.1875, "first_hash_seconds": 0.010063, "analysis_seconds": 3.23198, "publish_and_verify_seconds": 0.010187, "peak_working_set_bytes": 37150720, "observed_temp_disk_bytes": 0, "xml_read_bytes": 46091560, "row_count": 30723, "cell_count": 983046, "output_dir_bytes": 0, "status": "completed"},
+        {"mode": "profile", "wall_seconds": 6.502114, "subprocess_wall_seconds": 6.763221, "cpu_seconds": 6.234375, "first_hash_seconds": 0.009797, "analysis_seconds": 6.482696, "publish_and_verify_seconds": 0.00962, "peak_working_set_bytes": 75010048, "observed_temp_disk_bytes": 0, "xml_read_bytes": 92199275, "row_count": 30723, "cell_count": 983046, "partial": ["distinct_budget", "duplicate_budget"], "output_dir_bytes": 0, "status": "completed"},
+        {"mode": "architecture", "wall_seconds": 8.062492, "subprocess_wall_seconds": 8.352191, "cpu_seconds": 7.890625, "first_hash_seconds": 0.009937, "analysis_seconds": 8.035666, "publish_and_verify_seconds": 0.01689, "peak_working_set_bytes": 197070848, "observed_temp_disk_bytes": 0, "xml_read_bytes": 92199275, "row_count": 30723, "cell_count": 983046, "partial": ["distinct_budget", "duplicate_budget"], "output_dir_bytes": 0, "status": "completed"},
+        {"mode": "export", "export_duckdb": false, "wall_seconds": 10.243876, "subprocess_wall_seconds": 10.551862, "cpu_seconds": 9.828125, "first_hash_seconds": 0.010745, "analysis_seconds": 7.27323, "publish_and_verify_seconds": 2.959901, "peak_working_set_bytes": 277254144, "observed_temp_disk_bytes": 0, "xml_read_bytes": 92199275, "row_count": 30723, "cell_count": 983046, "partial": ["distinct_budget", "duplicate_budget"], "output_dir_bytes": 126225259, "status": "completed"},
+        {"mode": "export", "export_duckdb": true, "wall_seconds": 13.1902, "subprocess_wall_seconds": 13.514517, "cpu_seconds": 13.078125, "first_hash_seconds": 0.010488, "analysis_seconds": 7.215244, "publish_and_verify_seconds": 5.964468, "peak_working_set_bytes": 297922560, "observed_temp_disk_bytes": 0, "xml_read_bytes": 92199275, "row_count": 30723, "cell_count": 983046, "partial": ["distinct_budget", "duplicate_budget"], "output_dir_bytes": 142495440, "status": "completed"}
+      ]
+    },
+    "100_mib": {
+      "compressed_bytes": 104912623,
+      "expanded_bytes": 463908756,
+      "sheets": 2,
+      "body_rows": 302591,
+      "columns": 32,
+      "runs": [
+        {"mode": "metadata", "wall_seconds": 0.21933, "subprocess_wall_seconds": 0.496829, "cpu_seconds": 0.265625, "first_hash_seconds": 0.116202, "analysis_seconds": 0.003036, "publish_and_verify_seconds": 0.100093, "peak_working_set_bytes": 33841152, "observed_temp_disk_bytes": 0, "xml_read_bytes": 2045, "output_dir_bytes": 0, "status": "completed"},
+        {"mode": "structure", "wall_seconds": 31.985709, "subprocess_wall_seconds": 32.252865, "cpu_seconds": 31.515625, "first_hash_seconds": 0.101942, "analysis_seconds": 31.783595, "publish_and_verify_seconds": 0.100172, "peak_working_set_bytes": 37261312, "observed_temp_disk_bytes": 0, "xml_read_bytes": 463888711, "row_count": 302595, "cell_count": 9682950, "output_dir_bytes": 0, "status": "completed"},
+        {"mode": "profile", "wall_seconds": 58.632418, "subprocess_wall_seconds": 58.931639, "cpu_seconds": 57.296875, "first_hash_seconds": 0.101982, "analysis_seconds": 58.426455, "publish_and_verify_seconds": 0.103981, "peak_working_set_bytes": 75329536, "observed_temp_disk_bytes": 0, "xml_read_bytes": 927793576, "row_count": 302595, "cell_count": 9682950, "partial": ["distinct_budget", "duplicate_budget"], "output_dir_bytes": 0, "status": "completed"},
+        {"mode": "architecture", "wall_seconds": 78.173728, "subprocess_wall_seconds": 78.499613, "cpu_seconds": 78.765625, "first_hash_seconds": 0.104395, "analysis_seconds": 77.950195, "publish_and_verify_seconds": 0.119137, "peak_working_set_bytes": 518144000, "observed_temp_disk_bytes": 0, "xml_read_bytes": 927793576, "row_count": 302595, "cell_count": 9682950, "partial": ["distinct_budget", "duplicate_budget"], "output_dir_bytes": 0, "status": "completed"},
+        {"mode": "export", "export_duckdb": false, "wall_seconds": 96.65498, "subprocess_wall_seconds": 97.112742, "cpu_seconds": 94.046875, "first_hash_seconds": 0.100818, "analysis_seconds": 65.673248, "publish_and_verify_seconds": 30.880915, "peak_working_set_bytes": 841031680, "observed_temp_disk_bytes": 0, "xml_read_bytes": 927793576, "row_count": 302595, "cell_count": 9682950, "partial": ["distinct_budget", "duplicate_budget"], "output_dir_bytes": 1242623037, "status": "completed"}
+      ]
+    },
+    "500_mib": {
+      "compressed_bytes": 524407603,
+      "expanded_bytes": 2322106469,
+      "sheets": 5,
+      "body_rows": 1512303,
+      "columns": 32,
+      "runs": [
+        {"mode": "metadata", "wall_seconds": 1.036622, "subprocess_wall_seconds": 1.324926, "cpu_seconds": 1.078125, "first_hash_seconds": 0.531771, "analysis_seconds": 0.003463, "publish_and_verify_seconds": 0.501388, "peak_working_set_bytes": 33787904, "observed_temp_disk_bytes": 0, "xml_read_bytes": 3398, "output_dir_bytes": 0, "status": "completed"},
+        {"mode": "structure", "wall_seconds": 157.077715, "subprocess_wall_seconds": 157.347577, "cpu_seconds": 152.890625, "first_hash_seconds": 0.516505, "analysis_seconds": 156.050764, "publish_and_verify_seconds": 0.510446, "peak_working_set_bytes": 37896192, "observed_temp_disk_bytes": 0, "xml_read_bytes": 2322086424, "row_count": 1512310, "cell_count": 48393830, "output_dir_bytes": 0, "status": "completed"}
+      ]
+    }
+  },
+  "batch_benchmark": {
+    "partner_count": 3,
+    "period_count": 4,
+    "item_count": 8,
+    "mode": "architecture",
+    "serial_batch": {
+      "status": "partial",
+      "counts": {"total": 8, "completed": 6, "partial": 1, "failed": 0, "quarantined_review": 1, "restricted": 0, "cancelled": 0, "skipped": 0, "resumed_from_checkpoint": 0},
+      "wall_seconds": 1.558398,
+      "subprocess_wall_seconds": 1.89975,
+      "cpu_seconds": 1.125,
+      "peak_working_set_bytes": 103866368,
+      "output_bytes": 499548
+    },
+    "individual_sequential_sum": {
+      "item_count": 8,
+      "exit_codes": [0, 0, 0, 0, 0, 0, 3, 2],
+      "wall_seconds": 0.790169,
+      "subprocess_wall_seconds": 1.042794,
+      "cpu_seconds": 0.796875,
+      "peak_working_set_bytes": 99794944,
+      "output_bytes": 259444
+    },
+    "full_resume_cached": {
+      "status": "partial",
+      "counts": {"total": 8, "completed": 6, "partial": 1, "failed": 0, "quarantined_review": 1, "restricted": 0, "cancelled": 0, "skipped": 0, "resumed_from_checkpoint": 7},
+      "wall_seconds": 0.343458,
+      "subprocess_wall_seconds": 0.637667,
+      "cpu_seconds": 0.234375,
+      "peak_working_set_bytes": 40325120,
+      "output_bytes": 424660,
+      "notes": "Verified checkpoints reused for all 7 non-quarantined items without re-parsing workbooks."
+    },
+    "retry_failed_only": {
+      "status": "partial",
+      "counts": {"total": 8, "completed": 6, "partial": 1, "failed": 0, "quarantined_review": 1, "restricted": 0, "cancelled": 0, "skipped": 0, "resumed_from_checkpoint": 7},
+      "wall_seconds": 0.313271,
+      "subprocess_wall_seconds": 0.605185,
+      "cpu_seconds": 0.203125,
+      "peak_working_set_bytes": 40198144,
+      "output_bytes": 424660,
+      "notes": "Reused all 7 verified items and re-ran only quarantined item gamma_2025_02_bad."
+    }
+  }
+}

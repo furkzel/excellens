@@ -4,6 +4,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
+from functools import lru_cache
 from pathlib import Path
 import re
 import sqlite3
@@ -249,11 +250,23 @@ class Strings:
         return value
 
 
+@lru_cache(maxsize=8192)
+def _decode_int_date(date1904, days_int):
+    origin = datetime(1904, 1, 1) if date1904 else datetime(1899, 12, 30)
+    adj = days_int + (1 if (not date1904 and 0 < days_int < 60) else 0)
+    return origin + timedelta(days=adj)
+
+
 def decode_date_serial(date1904, value):
     if value < 0:
         return "date_serial", value
     if not date1904 and (0 <= value < 1 or 60 <= value < 61):
         return "date_fictitious", value
+    if value == value.to_integral_value() and value <= 2_958_465:
+        try:
+            return "date", _decode_int_date(date1904, int(value))
+        except (OverflowError, ValueError):
+            return "date_serial", value
     origin = datetime(1904, 1, 1) if date1904 else datetime(1899, 12, 30)
     try:
         days = value + int(not date1904 and 0 < value < 60)
@@ -341,7 +354,7 @@ class WorkbookReader:
         self.table_cache = {}
         self.strings = Strings(package.limits, policy.scratch, stack, result)
         self.strings_scoped_count = None
-        self.scanned_rows = self.scanned_cells = 0
+        self.scanned_rows = self.scanned_cells = self.budget_cells = 0
         self.read_limit = False
         self.connection_targets = {}
 
@@ -406,6 +419,67 @@ class WorkbookReader:
             target = None if mode == "External" else resolve_target(owner, e.get("Target", ""))
             rels[key] = Relationship(kind, target)
         return rels
+
+    def load_metadata(self):
+        """Parse workbook inventory, defined names, and styles without opening worksheets or sharedStrings."""
+        self.content_types()
+        root_rels = self.relationships("")
+        roots = [r.target for r in root_rels.values() if r.kind == "officeDocument"]
+        if len(roots) != 1 or self.parts.get(roots[0]) != "workbook":
+            raise AuditError("unsupported_workbook", 2)
+        self.workbook = roots[0]
+        self.workbook_rels = self.relationships(self.workbook)
+        tracked = ("sheets/sheet", "definedNames/definedName", "workbookProtection", "workbookPr",
+                   "pivotCaches/pivotCache", "externalReferences/externalReference")
+        seen_names = set()
+        seen_parts = set()
+        raw_defined = []
+        for path, e in self.spreadsheet(self.workbook, "workbook", track=tracked):
+            key = local(path[-1])
+            if key == "sheet":
+                if len(self.sheets) >= self.package.limits.entries:
+                    raise AuditError("directory_limit")
+                name = e.get("name", "")
+                if not 1 <= len(name) <= 31 or name.casefold() in seen_names:
+                    raise AuditError("sheet_metadata", 2)
+                seen_names.add(name.casefold())
+                rel = self.workbook_rels.get(relation_id(e), Relationship("", None))
+                if rel.target in seen_parts:
+                    raise AuditError("sheet_metadata", 2)
+                if rel.target is not None:
+                    seen_parts.add(rel.target)
+                state = e.get("state", "visible")
+                self.sheets.append(Sheet(f"S{len(self.sheets)+1:03}", name, rel.target,
+                                         state if state in VISIBILITY else "unknown",
+                                         kind=rel.kind if rel.kind in ("worksheet", "chartsheet") else "other"))
+            elif key == "workbookProtection":
+                self.workbook_protected |= protection_active(e.attrib, BOOK_FLAGS)
+            elif key == "workbookPr":
+                self.date1904 = e.get("date1904") in ("1", "true")
+            elif key == "definedName":
+                self.counts["defined_names"] += 1
+            elif key == "pivotCache":
+                self.counts["pivot_cache_refs"] += 1
+            else:
+                self.counts["external_refs"] += 1
+        if not self.sheets:
+            raise AuditError("sheet_metadata", 2)
+        if not self.workbook_protected:
+            custom_xml = sorted({r.target for r in (*root_rels.values(), *self.workbook_rels.values())
+                                 if r.kind == "customXml" and self.parts.get(r.target) == "other"
+                                 and r.target.casefold().endswith(".xml")})
+            if len(custom_xml) > 32:
+                self.result.partial.add("custom_xml_budget")
+            self.counts["power_query"] += sum(self.package.root_tag(part) == DATA_MASHUP
+                                             for part in custom_xml[:32])
+        self.load_names()
+        if self.policy.structure and not self.workbook_protected:
+            for sheet in self.sheets:
+                if sheet.visibility == "visible" and sheet.kind == "worksheet":
+                    if self.parts.get(sheet.part) != "worksheets":
+                        self.result.partial.add("worksheet_unavailable")
+                        sheet.protected = True
+            self.load_styles()
 
     def load(self):
         self.content_types()
@@ -713,7 +787,7 @@ class WorkbookReader:
             filters["sheetData/row"] = lambda attrs: not hidden(attrs)
             hidden_cols = {c for lo, hi in sheet.hidden_columns for c in range(lo, hi+1)}
         last = 0
-        progress_at = (self.scanned_cells//500_000+1)*500_000
+        progress_at = (self.budget_cells//500_000+1)*500_000
         tags_by_ns = {}
         for path, e in self.spreadsheet(sheet.part, "worksheet", retain=("sheetData/row",),
                                         track=tracked, conditional=filters):
@@ -739,7 +813,7 @@ class WorkbookReader:
             for child in e:
                 if child.tag != c_tag:
                     continue
-                if self.scanned_cells >= self.package.limits.cells:
+                if self.budget_cells >= self.package.limits.cells:
                     self.read_limit = True
                     self.result.partial.add("cell_budget")
                     break
@@ -747,11 +821,12 @@ class WorkbookReader:
                 if not location or location[0] != row or not previous < location[1] <= MAX_COL:
                     raise AuditError("cell_order", 2)
                 previous = location[1]
+                self.budget_cells += 1
                 if previous not in hidden_cols:
                     cells.append(self.cell(ns, child, row, previous, f_tag, v_tag, is_tag))
-                self.scanned_cells += 1
+                    self.scanned_cells += 1
             self.scanned_rows += 1
-            if self.policy.progress and self.scanned_cells >= progress_at:
+            if self.policy.progress and self.budget_cells >= progress_at:
                 self.policy.progress(self.scanned_cells)
                 progress_at += 500_000
             yield Row(sheet.alias, row, tuple(cells))

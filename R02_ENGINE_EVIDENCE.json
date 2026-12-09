@@ -1,0 +1,48 @@
+{
+  "evidence_phase": "R02",
+  "verdict": "R02_WORKBOOK_INTELLIGENCE_PARTIAL_ACCEPTANCE",
+  "regression_and_r02_tests": {
+    "command": ".\\.venv\\Scripts\\python.exe -m unittest discover -s tests -v",
+    "total_tests": 143,
+    "passed": 143,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0,
+    "duration_seconds": 77.261,
+    "r02_test_modules": [
+      "tests/test_r02_inventory_classification_regions.py",
+      "tests/test_r02_relational_lineage_advisor.py",
+      "tests/test_r02_plan_v2_and_fixtures.py",
+      "tests/test_r02_gui_workflow.py"
+    ]
+  },
+  "priority_a_staging_and_ingestion": {
+    "authorized_staging_session": "src/v2/staging.py:AuthorizedStagingSession reuses uncompressed Arrow IPC canonical batches across export and relational verification inside approved local output tempdir or :memory: DuckDB when temp storage is unapproved.",
+    "single_pass_export_speedup": "10 MiB raw canonical export improved 5.80x over R00 baseline (167.37s -> 28.84s) and 1.48x over R01 (42.58s -> 28.84s); 100 MiB export completed in 265.10s (previously timed out in R00/R01).",
+    "compiled_rust_pyo3_poc": {
+      "status": "environment_blocked",
+      "reason": "Host has neither rustc/cargo nor MSVC cl.exe (only C:\\Strawberry\\c\\bin\\gcc.exe).",
+      "architecture_rule": "No Rust toolchain added to workplace installation requirements; optional compiled wheels remain deferred to R03+ offline win_amd64 wheelhouse build."
+    }
+  },
+  "r02_implemented_capabilities": {
+    "workbook_inventory": "src/v2/inventory.py enumerates sheets, chartsheets, tables, named ranges, hyperlinks, drawings, charts, macro button refs, pivot tables, shared pivot caches, external workbooks, query tables, PQ/DataModel/VBA without ever opening pivotCacheRecords*.xml and redacts targets/names under redacted policy or restricted sheet scope.",
+    "classifier": "src/v2/classifier.py covers all 15 roles with multi-label evidence scores, is_calibrated_probability=false, safe_to_delete=false, requires_human_confirmation=true.",
+    "regions_and_overrides": "src/v2/regions.py + src/intelligence.py support unmerged multi-row subheaders, sparse >=4-col continuation, headerless 2-col parameter KV blocks, wide monthly matrix detection, and SHA-256/permission/geometry validated manual overrides (failing closed with restricted_override or stale_plan).",
+    "two_stage_discovery": "src/v2/discovery_engine.py + src/v2/relational.py execute Stage 1 bounded candidate generation (incl. small reference tables >=2 rows) and Stage 2 exact full-population DuckDB verification for single/composite PKs, orphan-aware single/composite FKs, and FD violations across 120K+ rows.",
+    "lineage_and_advisor": "src/v2/lineage.py + src/v2/schema_advisor.py separate static formula/pivot/named/structured/connection lineage from relational FK verification, mark fully_reconstructable=false when external/malformed/restricted blockers exist, generate conservative_relational vs star_schema_candidate proposals across 5 model layers, and render AS-IS/TO-BE SVG + Mermaid ERDs.",
+    "plan_v2_and_physical_builder": "src/v2/model_builder.py validates acyclic schema=2 transformation DAGs and executes all 9 operations (rename, reorder, safe_cast, split, append, validate_key, validate_fk, decompose with bidirectional EXCEPT ALL bag-semantics verification, unpivot with Decimal sum reconciliation) into model/data_model.duckdb and opt-in model/data_model.sqlite (--model-sqlite).",
+    "gui_integration": "src/v2/gui_advisor.py + src/gui.py add the Advisor & Model notebook tab, manual override writer, opt-in max-50-row fail-closed preview, ERD viewer triggers, Plan v2 approval, and optional SQLite toggle."
+  },
+  "packaging_and_clean_room_verification": {
+    "verify_wheels": "PASS (9 wheels, schema_version=1, platforms=[any, win_amd64])",
+    "candidate_zip_build_and_verify": "PASS (%TEMP%/ExcelLens-R02-Candidate-Windows.zip sha256=48bd78cda89dbfa1ce950e49418b22157688109d34629b74382b42c3557b8bd7, deleted after verify)",
+    "clean_room_offline_venv": {
+      "command": "pip install --no-index --only-binary=:all: --require-hashes --find-links wheelhouse -r requirements.txt -r requirements-optional.txt -r requirements-sql.txt -r requirements-v2.txt -r requirements-arrow.txt",
+      "pip_check": "No broken requirements found.",
+      "smoke_test": "tests.test_r02_inventory_classification_regions 4/4 PASS (2.457s)",
+      "cleaned_up": true
+    },
+    "preserved_v1_stable_zip_sha256": "37203be00d783339a72b1b3dcb76534f5cff57bfc3941272cca05925f377f4cb"
+  }
+}

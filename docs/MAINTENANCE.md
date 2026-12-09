@@ -1,21 +1,21 @@
 # Bakım
 
-| Dosya | Sorumluluk |
-|---|---|
-| main.py, Run.cmd, ExcelLens.cmd | Masaüstü GUI başlatıcı, CLI, çıkış kodları ve kaynak hash kontrolü |
-| src/gui.py, src/guidance.py | Çevrimdışı Tkinter arayüzü, animasyonlu rehber, izin onayları ve öneri/çözüm motoru |
-| check_environment.py | Yerel Python, paket özellikleri, maskeleme ve yazma denemesi |
-| src/security.py | ZIP, yol ve XML sınırları |
-| src/extractor.py | OpenXML bileşenleri, erişim ön koşulları, hücre ve satır okuyucu |
-| src/formulas.py, src/profiling.py | Statik bağımlılıklar, formül ve veri istatistikleri |
-| src/analyzer.py, src/models.py, src/vba_reader.py | İzinli iş akışı, ortak rapor modeli ve dahili MS-CFB/MS-OVBA statik VBA okuyucu |
-| src/reporter.py | HTML ve XLSX, güvenli literal, atomik yayın |
-| src/intelligence.py, src/optimizer.py | Bölge ve semantik keşif, typed ilişkiler ve plan adayları |
-| src/exporter.py | Plan şeması, canonical SQLite, tam mutabakat ve çıktı manifesti |
-| tests/, examples/ | Sentetik kabul senaryoları ve testler |
-| tools/ | Sentetik performans ölçümü ve yeniden üretilebilir dağıtım ZIP |
+| `main.py`, `Run.cmd`, `ExcelLens.cmd` | Masaüstü GUI başlatıcı (`--version` dahil), CLI, toplu iş akışı ve SHA-256 kapısı |
+| `src/version.py` | Merkezi ürün/motor/şema sürüm ve build kimliği (`2.0.0`) |
+| `src/gui.py`, `src/v2/gui_theme.py`, `src/guidance.py` | Çevrimdışı 7 bölümlü Tkinter/ttk masaüstü kabuğu (Light/Dark, TR/EN, Hızlı/Gelişmiş) ve öneri motoru |
+| `check_environment.py` | Yerel Python, V2 bağımlılık özellikleri, maskeleme ve yazma denemesi |
+| `src/security.py`, `src/capabilities.py`, `src/contracts.py` | ZIP/XML/yol sınırları, 7 kabiliyet durumu ve kararlı V2 modül sözleşmeleri |
+| `src/extractor.py`, `src/v2/ingest.py`, `src/v2/staging.py` | OpenXML ön denetim, tek geçişli güvenli Expat akışı ve sınırlı staging |
+| `src/formulas.py`, `src/profiling.py`, `src/v2/polars_engine.py` | Statik bağımlılıklar, 64-basamak Welford/kuantil ve Polars profilleme |
+| `src/analyzer.py`, `src/models.py`, `src/vba_reader.py` | İzinli iş akışı, ortak rapor modeli ve dahili MS-CFB/MS-OVBA statik VBA okuyucu |
+| `src/reporter.py`, `src/v2/schema_advisor.py`, `src/v2/model_builder.py` | HTML/XLSX rapor, bağımsız AS-IS/TO-BE Mermaid & SVG diyagramları, tipli DuckDB & DDL üretimi |
+| `src/v2/{inventory,regions,classifier,discovery_engine,lineage,gui_advisor}.py` | Kitap nesne envanteri, 15 rol sınıflandırması, iki aşamalı PK/FK/FD doğrulama ve manuel bölge düzeltme |
+| `src/v2/{partner_contracts,column_matcher,quality,drift,batch_store,batch,consolidator,batch_reporter,gui_batch}.py` | İş ortağı şema kontratları, TR/EN eşleştirme, sapma, SQLite checkpoint ve Bronze/Silver/Gold mutabakatı |
+| `src/exporter.py`, `src/v2/exporter.py`, `src/v2/duckdb_engine.py` | Canonical SQLite, gömülü DuckDB ve tam satır/ondalık mutabakatı |
+| `tests/`, `examples/` | Sentetik kabul senaryoları, R00–R04 red-team testleri |
+| `tools/` | Sentetik performans ölçümü, wheelhouse manifesti ve yeniden üretilebilir dağıtım ZIP |
 
-Paket üreticisi **dist/ExcelLens-1.0.0-Stable-Windows.zip** adını kullanır ve önceki V1/V2 pilot ZIP’lerinin üzerine yazmayı açıkça reddeder. V1/V2 arşivleri özgün dosyalarıyla korunur. Bağımlılık kilidi, wheel adı ve SHA-256 manifestini birlikte güncelleyin. SQLGlot kendi isteğe bağlı gereksinim dosyasından kurulur.
+Paket üreticisi V2 Stable sürümü için **dist/ExcelLens-v2.0.0-Windows.zip** adını kullanır ve önceki **ExcelLens-1.0.0-Stable-Windows.zip**, V1 ve V2 pilot arşivlerinin üzerine yazmayı açıkça reddeder; korunan arşivlerin SHA-256 özeti her paketleme sırasında doğrulanır. Bağımlılık kilidi, wheel adı ve SHA-256 manifestini birlikte güncelleyin (`requirements-experimental.txt` varsayılan kuruluma dahil edilmez).
 
 ## Sürüm ve bağımlılık değişiklikleri
 

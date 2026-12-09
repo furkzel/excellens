@@ -1,0 +1,2 @@
+# Experimental Rust/Calamine workbook reader evaluation (strictly policy-gated).
+fastexcel==0.22.0 --hash=sha256:22f9de1ac54e8465836c7f1c6f9f3d29088ddf2e85c13a5593f8519c6707f202

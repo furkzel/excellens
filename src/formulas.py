@@ -81,8 +81,9 @@ def coordinate_shape(raw, origin, shift):
 
 def shape(formula, origin, shift=(0, 0)):
     refs, reasons, functions, symbols = [], set(), Counter(), []
-    if not formula or len(formula) > 8192:
-        return Shape((), functions, {"formula_limit" if formula else "unsupported_syntax"}, 0, b"", None)
+    if not formula or not formula.strip() or len(formula) > 8192:
+        reason = "formula_limit" if formula and len(formula) > 8192 else "unsupported_syntax"
+        return Shape((), functions, {reason}, 0, b"", None)
     signature = blake2b(digest_size=16)
     parens = []
     max_depth = function_depth = 0
@@ -339,6 +340,10 @@ class FormulaAudit:
         self.candidate_shapes = set()
         self.name_index = {}
         self.table_index = {}
+        self.range_edges = []
+        self.resolved_named_edges = []
+        self.resolved_structured_edges = []
+        self.formula_region_cells = []
         if reader.policy.architecture:
             for label, scope, target in reader.defined:
                 scope_alias = reader.sheets[int(scope)].alias if scope is not None else None
@@ -417,6 +422,21 @@ class FormulaAudit:
                 if symbols and all(ref is not None for ref in resolved):
                     parsed.reasons.discard(reason)
                     self.stats[f"resolved_{reason}"] += len(resolved)
+                    for (qual_tok, sym_tok), ref_item in zip(symbols, resolved, strict=True):
+                        if ref_item is not None and len(self.range_edges) < self.limits.graph_edges:
+                            edge_rec = {
+                                "kind": reason,
+                                "symbol": sym_tok,
+                                "source_sheet": ref_item.sheet,
+                                "first": ref_item.first,
+                                "last": ref_item.last,
+                                "target_sheet": sheet.alias,
+                                "target_cell": current,
+                            }
+                            if reason == "named" and len(self.resolved_named_edges) < 1024:
+                                self.resolved_named_edges.append(edge_rec)
+                            elif reason == "structured" and len(self.resolved_structured_edges) < 1024:
+                                self.resolved_structured_edges.append(edge_rec)
         for reference in references:
             source = sheet if reference.sheet is None else self.sheets.get(reference.sheet.casefold())
             if source is None:
@@ -436,6 +456,15 @@ class FormulaAudit:
                 self.stats[reference.kind] += 1
             if source.alias != sheet.alias:
                 self.insert(self.sheet_edges, (source.alias, sheet.alias), "sheet_graph_budget")
+            if len(self.range_edges) < self.limits.graph_edges:
+                self.range_edges.append({
+                    "source_sheet": source.alias,
+                    "ref_kind": reference.kind,
+                    "first": reference.first,
+                    "last": reference.last,
+                    "target_sheet": sheet.alias,
+                    "target_cell": current,
+                })
             if reference.kind == "cell":
                 edge = ((source.alias, *reference.first), node)
                 if len(self.vertices) + sum(v not in self.vertices for v in set(edge)) <= self.limits.graph_edges:

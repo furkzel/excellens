@@ -17,24 +17,45 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: Install offline wheels & verify suite
+      - name: Verify wheelhouse, install offline wheels & run full suite
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m tools.build_pilot --verify-wheels
           python -m venv .venv
           $py = (Resolve-Path '.\.venv\Scripts\python.exe').Path
           $wh = (Resolve-Path '.\wheelhouse').Path
-          & $py -m pip --disable-pip-version-check install --no-index --only-binary=:all: --require-hashes --find-links "$wh" -r requirements.txt -r requirements-optional.txt -r requirements-sql.txt
+          & $py -m pip --disable-pip-version-check install --no-index --only-binary=:all: --require-hashes --find-links "$wh" -r requirements.txt -r requirements-optional.txt -r requirements-sql.txt -r requirements-v2.txt -r requirements-arrow.txt
+          & $py -m pip check
           & $py -m unittest discover -s tests -v
-      - name: Build and verify v1.0.0 Stable archive
+      - name: Build and verify release archive
         shell: pwsh
         run: |
-          .\.venv\Scripts\python.exe -m tools.build_pilot
-          .\.venv\Scripts\python.exe -m tools.build_pilot --verify dist\ExcelLens-1.0.0-Stable-Windows.zip
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $refName = "${{ github.ref_name }}"
+          if ($refName -and $refName.StartsWith("v")) {
+            $archiveName = "ExcelLens-$refName-Windows.zip"
+          } else {
+            $archiveName = "ExcelLens-v2.0.0-Windows.zip"
+          }
+          New-Item -ItemType Directory -Force -Path .\ci_release | Out-Null
+          .\.venv\Scripts\python.exe -m tools.build_pilot --output-dir .\ci_release --name "$archiveName"
+          .\.venv\Scripts\python.exe -m tools.build_pilot --verify ".\ci_release\$archiveName"
+          "ARCHIVE_NAME=$archiveName" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          if (Test-Path ".\docs\RELEASE_NOTES_$refName.md") {
+            "RELEASE_NOTES_PATH=docs/RELEASE_NOTES_$refName.md" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          }
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          name: ${{ !contains(github.ref_name, 'rc') && format('ExcelLens {0} — Stable', github.ref_name) || format('ExcelLens {0} (Pre-release)', github.ref_name) }}
+          draft: false
           prerelease: ${{ contains(github.ref_name, 'rc') }}
+          make_latest: ${{ !contains(github.ref_name, 'rc') && 'true' || 'false' }}
+          body_path: ${{ env.RELEASE_NOTES_PATH }}
           files: |
-            dist/ExcelLens-1.0.0-Stable-Windows.zip
-            dist/ExcelLens-1.0.0-Stable-Windows.zip.sha256
+            ci_release/${{ env.ARCHIVE_NAME }}
+            ci_release/${{ env.ARCHIVE_NAME }}.sha256

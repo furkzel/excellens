@@ -1,0 +1,145 @@
+{
+  "benchmark_phase": "R02",
+  "benchmark_date_utc": "2026-12-08T17:50:00+00:00",
+  "verdict": "R02_WORKBOOK_INTELLIGENCE_PARTIAL_ACCEPTANCE",
+  "environment": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.13.17",
+    "machine": "AMD64",
+    "toolchain": {
+      "rustc": null,
+      "cargo": null,
+      "msvc_cl": null,
+      "gcc": "C:\\Strawberry\\c\\bin\\gcc.exe",
+      "rust_pyo3_poc_status": "environment_blocked_no_rustc_cargo_or_msvc"
+    },
+    "dependencies": {
+      "defusedxml": "0.7.1",
+      "duckdb": "2.0.1",
+      "polars": "2.2.0",
+      "pyarrow": "26.0.1",
+      "fastexcel": "0.22.0",
+      "openpyxl": "3.1.5",
+      "sqlglot": "27.0.0"
+    }
+  },
+  "targets": {
+    "10mb_structure_le_8s": {
+      "target_seconds": 8.0,
+      "measured_seconds": 5.449695,
+      "pass": true,
+      "r00_baseline_seconds": 17.442442,
+      "r01_measured_seconds": 5.08364
+    },
+    "10mb_profile_le_12s": {
+      "target_seconds": 12.0,
+      "measured_seconds": 18.461436,
+      "pass": false,
+      "r00_baseline_seconds": 26.399159,
+      "r01_measured_seconds": 16.457303
+    },
+    "10mb_export_le_45s": {
+      "target_seconds": 45.0,
+      "measured_seconds": 28.84487,
+      "measured_duckdb_seconds": 39.939639,
+      "pass": true,
+      "r00_baseline_seconds": 167.36683,
+      "r01_measured_seconds": 42.577379
+    },
+    "100mb_structure_le_30s": {
+      "target_seconds": 30.0,
+      "measured_seconds": 90.148143,
+      "pass": false,
+      "r00_baseline_seconds": 101.68405,
+      "r01_measured_seconds": 89.50307
+    },
+    "100mb_profile_le_60s": {
+      "target_seconds": 60.0,
+      "measured_seconds": 185.74293,
+      "pass": false,
+      "r00_baseline_seconds": 150.046901,
+      "r01_measured_seconds": 159.264546
+    },
+    "100mb_architecture_le_90s": {
+      "target_seconds": 90.0,
+      "measured_seconds": 205.970333,
+      "pass": false,
+      "r00_baseline_seconds": 159.459375,
+      "r01_measured_seconds": 172.641242
+    },
+    "100mb_export_le_120s": {
+      "target_seconds": 120.0,
+      "measured_seconds": 265.096868,
+      "status": "completed_within_300s_above_120s_gate",
+      "pass": false,
+      "r00_baseline_seconds": 240.017439,
+      "r01_measured_seconds": 300.018
+    },
+    "500mb_structure_le_240s": {
+      "target_seconds": 240.0,
+      "measured_seconds": 300.026,
+      "status": "TIMEOUT_300S",
+      "pass": false,
+      "r00_baseline_seconds": 240.024769,
+      "r01_measured_seconds": 300.017
+    }
+  },
+  "scale_raw": {
+    "10_mib": {
+      "compressed_bytes": 10627423,
+      "expanded_bytes": 46111605,
+      "sheets": 2,
+      "body_rows": 30719,
+      "columns": 32,
+      "runs": [
+        {"mode": "metadata", "wall_seconds": 0.039031, "first_hash_seconds": 0.025743, "analysis_seconds": 0.002637, "publish_and_verify_seconds": 0.010651, "peak_working_set_bytes": 33742848, "xml_read_bytes": 2045, "output_dir_bytes": 0, "status": "completed"},
+        {"mode": "structure", "wall_seconds": 5.449695, "first_hash_seconds": 0.012889, "analysis_seconds": 5.416299, "publish_and_verify_seconds": 0.020507, "peak_working_set_bytes": 37179392, "xml_read_bytes": 46091560, "row_count": 30723, "cell_count": 983046, "output_dir_bytes": 0, "status": "completed"},
+        {"mode": "profile", "wall_seconds": 18.461436, "first_hash_seconds": 0.012535, "analysis_seconds": 18.430803, "publish_and_verify_seconds": 0.018098, "peak_working_set_bytes": 75722752, "xml_read_bytes": 92199275, "row_count": 30723, "cell_count": 983046, "output_dir_bytes": 0, "status": "completed"},
+        {"mode": "architecture", "wall_seconds": 21.128051, "first_hash_seconds": 0.011373, "analysis_seconds": 21.079766, "publish_and_verify_seconds": 0.036912, "peak_working_set_bytes": 197746688, "xml_read_bytes": 92199275, "row_count": 30723, "cell_count": 983046, "output_dir_bytes": 0, "status": "completed"},
+        {"mode": "export", "export_duckdb": false, "wall_seconds": 28.84487, "first_hash_seconds": 0.010479, "analysis_seconds": 19.376828, "publish_and_verify_seconds": 9.457563, "peak_working_set_bytes": 276058112, "xml_read_bytes": 92199275, "row_count": 30723, "cell_count": 983046, "output_dir_bytes": 126225260, "status": "completed"},
+        {"mode": "export", "export_duckdb": true, "wall_seconds": 39.939639, "first_hash_seconds": 0.01033, "analysis_seconds": 19.562421, "publish_and_verify_seconds": 20.366888, "peak_working_set_bytes": 293130240, "xml_read_bytes": 92199275, "row_count": 30723, "cell_count": 983046, "output_dir_bytes": 142495441, "status": "completed"}
+      ]
+    },
+    "100_mib": {
+      "compressed_bytes": 104912623,
+      "expanded_bytes": 463908756,
+      "sheets": 2,
+      "body_rows": 302591,
+      "columns": 32,
+      "runs": [
+        {"mode": "metadata", "wall_seconds": 0.272047, "first_hash_seconds": 0.156637, "analysis_seconds": 0.004054, "publish_and_verify_seconds": 0.111355, "peak_working_set_bytes": 33964032, "xml_read_bytes": 2045, "output_dir_bytes": 0, "status": "completed"},
+        {"mode": "structure", "wall_seconds": 90.148143, "first_hash_seconds": 0.145423, "analysis_seconds": 89.824395, "publish_and_verify_seconds": 0.178325, "peak_working_set_bytes": 37507072, "xml_read_bytes": 463888711, "row_count": 302595, "cell_count": 9682950, "output_dir_bytes": 0, "status": "completed"},
+        {"mode": "profile", "wall_seconds": 185.74293, "first_hash_seconds": 0.114216, "analysis_seconds": 185.450021, "publish_and_verify_seconds": 0.178693, "peak_working_set_bytes": 75796480, "xml_read_bytes": 927793576, "row_count": 302595, "cell_count": 9682950, "output_dir_bytes": 0, "status": "completed"},
+        {"mode": "architecture", "wall_seconds": 205.970333, "first_hash_seconds": 0.135275, "analysis_seconds": 205.602775, "publish_and_verify_seconds": 0.232283, "peak_working_set_bytes": 524509184, "xml_read_bytes": 927793576, "row_count": 302595, "cell_count": 9682950, "output_dir_bytes": 0, "status": "completed"},
+        {"mode": "export", "export_duckdb": false, "wall_seconds": 265.096868, "first_hash_seconds": 0.152288, "analysis_seconds": 159.684535, "publish_and_verify_seconds": 105.260045, "peak_working_set_bytes": 840790016, "xml_read_bytes": 927793576, "row_count": 302595, "cell_count": 9682950, "output_dir_bytes": 1242623038, "status": "completed"}
+      ]
+    },
+    "500_mib": {
+      "compressed_bytes": 524407603,
+      "expanded_bytes": 2322106469,
+      "sheets": 5,
+      "body_rows": 1512303,
+      "columns": 32,
+      "runs": [
+        {"mode": "metadata", "wall_seconds": 1.286623, "first_hash_seconds": 0.632599, "analysis_seconds": 0.004584, "publish_and_verify_seconds": 0.64944, "peak_working_set_bytes": 33648640, "xml_read_bytes": 3398, "output_dir_bytes": 0, "status": "completed"},
+        {"mode": "structure", "wall_seconds": 300.026, "timeout_seconds": 300, "status": "timeout"}
+      ]
+    }
+  },
+  "fixtures": {
+    "fixture_a_insurance": {
+      "source_bytes": 15066,
+      "architecture_emit_plan": {"rc": 3, "wall_seconds": 0.929227, "peak_working_set_bytes": 104505344, "regions": 10, "verified_fks": 4, "rejected_fks": 4, "output_dir_bytes": 169848},
+      "export_plan_v2_duckdb": {"rc": 3, "wall_seconds": 1.166506, "output_dir_bytes": 9440911}
+    },
+    "fixture_b_120k": {
+      "source_bytes": 4468764,
+      "fact_rows": 120000,
+      "customer_rows": 5000,
+      "product_rows": 500,
+      "architecture_emit_plan": {"rc": 3, "wall_seconds": 24.922165, "wall_seconds_isolated_rss": 12.779011, "peak_working_set_bytes": 159342592, "regions": 3, "verified_fks": 2, "rejected_fks": 6, "output_dir_bytes": 151353},
+      "export_plan_v2_duckdb_with_plan": {"rc": 3, "wall_seconds": 56.417213, "output_dir_bytes": 103099724},
+      "export_duckdb_no_plan": {"rc": 3, "wall_seconds": 20.802873, "peak_working_set_bytes": 235663360}
+    }
+  }
+}

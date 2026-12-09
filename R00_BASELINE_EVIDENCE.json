@@ -1,0 +1,144 @@
+{
+  "schema_version": 1,
+  "review_date": "2026-12-08",
+  "repository": "https://github.com/furkzel/excellens",
+  "branch": "main",
+  "reference_commit": "b03e96bfa7887397e426615c24bed726d0168484",
+  "r00_status": "R00_HARDENING_COMPLETE_NOT_STABLE_RELEASED",
+  "stable_claimed": false,
+  "environment": {
+    "os": "Microsoft Windows 11 Pro 10.0.26200 (64-bit)",
+    "python_validated": "3.13.17",
+    "architecture_bits": 64,
+    "cpu_count": 16,
+    "python_3_15": "not_evaluated",
+    "check_environment": {
+      "python": "3.13.17",
+      "architecture_bits": 64,
+      "interpreter": "[masked]",
+      "packages": {
+        "defusedxml": "0.7.1",
+        "openpyxl": "3.1.5",
+        "et_xmlfile": "2.0.0",
+        "oletools": null,
+        "olefile": null,
+        "sqlglot": "27.0.0",
+        "networkx": null
+      },
+      "output_write": "writable",
+      "features": {
+        "zip_inventory": true,
+        "safe_xml": true,
+        "html": true,
+        "xlsx": true,
+        "architecture": true,
+        "canonical_export": true,
+        "vba_static_builtin": true,
+        "vba_optional": false,
+        "sql_optional": true
+      }
+    }
+  },
+  "ci_run_48050211638": {
+    "workflow_name": "Release Package",
+    "url": "https://github.com/furkzel/excellens/actions/runs/48050211638",
+    "head_sha": "b03e96bfa7887397e426615c24bed726d0168484",
+    "conclusion": "failure",
+    "step_4_install_and_test": {
+      "conclusion": "success",
+      "tests_passed": 107,
+      "elapsed_seconds": 9.759,
+      "pip_require_hashes": true
+    },
+    "step_5_build_and_verify": {
+      "conclusion": "failure",
+      "error": "ValueError: Wheel SHA-256 mismatch at tools/build_pilot.py:54; secondary FileNotFoundError on dist\\ExcelLens-1.0.0-Stable-Windows.zip",
+      "root_cause": "Missing .gitattributes caused Windows runner core.autocrlf=true to checkout wheelhouse/SHA256SUMS.txt with CRLF, failing raw byte equality against LF manifest(expected), coupled with hard-coded len(expected) != 4 and missing $PSNativeCommandUseErrorActionPreference = $true.",
+      "reproduced": true,
+      "fixed_in_r00": true
+    }
+  },
+  "preserved_releases": {
+    "ExcelLens-V1.0.0-Workplace-Pilot.zip": {
+      "size_bytes": 347500,
+      "state": "restricted",
+      "reason": "OS ACL read denied (PermissionError); left untouched"
+    },
+    "ExcelLens-V2.0.0-Workplace-Pilot.zip": {
+      "size_bytes": 874416,
+      "state": "restricted",
+      "reason": "OS ACL read denied (PermissionError); left untouched"
+    },
+    "ExcelLens-1.0.0-Stable-Windows.zip": {
+      "size_bytes": 960440,
+      "sha256": "37203be00d783339a72b1b3dcb76534f5cff57bfc3941272cca05925f377f4cb",
+      "sidecar_matches": true,
+      "state": "verified",
+      "reason": "Verified via tools.build_pilot --verify; untouched"
+    }
+  },
+  "wheelhouse_verification": {
+    "command": ".\\.venv\\Scripts\\python.exe -m tools.build_pilot --verify-wheels",
+    "schema_version": 1,
+    "wheel_count": 4,
+    "platforms": ["any"],
+    "groups": {
+      "core": 1,
+      "optional": 2,
+      "sql": 1
+    },
+    "digests": {
+      "defusedxml-0.7.1-py2.py3-none-any.whl": "a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61",
+      "et_xmlfile-2.0.0-py3-none-any.whl": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa",
+      "openpyxl-3.1.5-py2.py3-none-any.whl": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2",
+      "sqlglot-27.0.0-py3-none-any.whl": "96722da415a607914b1c49acd8f4ffbe65e5c2feee9254a9edf63f70e0fe0208"
+    }
+  },
+  "candidate_archive_smoke": {
+    "archive_name": "ExcelLens-1.0.0-R00-Candidate-Windows.zip",
+    "sha256": "63fd3f866a96d589b54fd294f83549e7bb32e0a931dcd604db7b79c1d2ef1f0e",
+    "verified_in_temp_dir": true,
+    "published": false,
+    "state": "verified"
+  },
+  "regression_suite": {
+    "command": ".\\.venv\\Scripts\\python.exe -m unittest discover -s tests -v",
+    "baseline": {
+      "total": 107,
+      "passed": 107,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "duration_seconds": 28.226
+    },
+    "post_r00": {
+      "total": 117,
+      "passed": 117,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "duration_seconds": 13.127
+    }
+  },
+  "capability_gates": {
+    "offline_wheelhouse_verification": "verified",
+    "ci_48050211638_crlf_repro_and_fix": "verified",
+    "regression_suite_117_tests": "verified",
+    "hidden_column_coverage_conservation": "verified",
+    "gui_remediation_non_escalation": "verified",
+    "formula_cache_freshness": "not_evaluated",
+    "benchmark_10mb_metadata_structure": "verified",
+    "benchmark_10mb_profile_arch_export": "sampled",
+    "benchmark_100mb_metadata_structure": "verified",
+    "benchmark_100mb_profile_arch": "sampled",
+    "benchmark_100mb_export_240s_probe": "failed",
+    "benchmark_500mb_metadata": "verified",
+    "benchmark_500mb_structure_240s_probe": "failed",
+    "benchmark_500mb_profile_arch_export": "not_evaluated",
+    "preserved_v1_v2_pilot_zip_hash_read": "restricted",
+    "preserved_v1_stable_zip_hash": "verified",
+    "python_3_15_runtime": "not_evaluated",
+    "browser_visual_screenshot": "not_evaluated",
+    "corporate_it_and_owner_acceptance": "not_evaluated"
+  }
+}

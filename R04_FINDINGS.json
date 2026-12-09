@@ -1,0 +1,87 @@
+{
+  "phase": "R04",
+  "product_version": "2.0.0-rc1",
+  "r03_priority_zero_resolutions": [
+    {
+      "id": "P0-4.1",
+      "area": "mapping_approval_integrity",
+      "status": "resolved",
+      "files": ["src/v2/partner_contracts.py", "src/v2/consolidator.py", "tests/test_r04_priority_zero_integrity.py"],
+      "evidence": "build_approved_mapping_snapshot & validate_approved_mapping_snapshot bind mappings via canonical_content_sha256, source_sha256, contract_sha256, approved_regions, and authorization_scope; unapproved, stale, scope-mismatched, or tampered snapshots fail closed."
+    },
+    {
+      "id": "P0-4.2",
+      "area": "submission_disposition_and_coverage",
+      "status": "resolved",
+      "files": ["src/v2/consolidator.py", "src/v2/gui_batch.py", "src/gui.py", "tests/test_r04_priority_zero_integrity.py"],
+      "evidence": "build_pre_consolidation_coverage emits explicit per-item dispositions; unresolved duplicate or revision conflicts raise AuditError('disposition_required', 2) fail-closed instead of silently picking winners or deduplicating."
+    },
+    {
+      "id": "P0-4.3",
+      "area": "exact_financial_reconciliation",
+      "status": "resolved",
+      "files": ["src/v2/consolidator.py", "artifacts/r03_batch_outputs/consolidation_summary.json", "tests/test_r04_priority_zero_integrity.py"],
+      "evidence": "Verifies Bronze->Silver and Silver->Gold bidirectional EXCEPT ALL bag equivalence, 64-digit Decimal per-partner/period/measure reconciliation, and populates _gold_lineage provenance rows plus DB/Parquet SHA-256 digests."
+    },
+    {
+      "id": "P0-4.4",
+      "area": "physical_database_usability_and_typing",
+      "status": "resolved",
+      "files": ["src/v2/model_builder.py", "artifacts/r02_synthetic_outputs/schema.sql", "artifacts/r02_synthetic_outputs/model_validation.json"],
+      "evidence": "_infer_safe_analytical_column materializes lossless BIGINT, DECIMAL(p,s), DATE, TIMESTAMP, BOOLEAN, or documented VARCHAR fallbacks (preserving leading zeros and >38-digit precision) and reconciles duckdb_columns() catalogs against schema.sql."
+    },
+    {
+      "id": "P0-4.5",
+      "area": "artifact_and_approval_provenance",
+      "status": "resolved",
+      "files": ["src/v2/batch.py", "src/v2/batch_reporter.py", "src/v2/batch_store.py", "artifacts/r03_batch_outputs/reconciliation.json"],
+      "evidence": "Coherent unified run_id (e.g. 45124bf622094d16abf83fbc0c635e33), input_manifest_sha256, approval_snapshot_sha256, canonical vs file hashes, and binary DB/Parquet hash verification via compute_artifact_manifest_sha256."
+    },
+    {
+      "id": "P0-4.6",
+      "area": "semantic_vs_raw_drift",
+      "status": "resolved",
+      "files": ["src/v2/drift.py", "src/gui.py", "tests/test_r04_priority_zero_integrity.py"],
+      "evidence": "Separates raw_layout_header_drift from canonical_schema_drift, compares canonical concepts, flags cross-currency/unit/contract comparisons as not_comparable, and classifies same_period_revision vs subsequent_period_drift."
+    },
+    {
+      "id": "P0-4.7",
+      "area": "portability_and_version_centralization",
+      "status": "resolved",
+      "files": ["src/version.py", "src/__init__.py", "pyproject.toml", "main.py", "artifacts/r02_synthetic_outputs", "artifacts/r03_batch_outputs"],
+      "evidence": "Centralized PRODUCT_VERSION='2.0.0-rc1' in src/version.py with --version CLI flag and verified zero developer absolute paths across source/examples/regenerated artifacts."
+    }
+  ],
+  "r04_red_team_catches_fixed": [
+    {
+      "id": "R04-SEC-01",
+      "file": "src/analyzer.py",
+      "finding": "R03 stream_inline shortcut bypassed _xml_bytes_clearly_unrestricted when sharedStrings/tables were absent, risking missed trailing <sheetProtection>.",
+      "resolution": "Removed shortcut; _xml_bytes_clearly_unrestricted always runs before inline streaming. Verified via test_trailing_sheet_protection_fails_closed_even_without_sst_or_tables."
+    },
+    {
+      "id": "R04-PERF-01",
+      "file": "src/v2/ingest.py",
+      "finding": "ElementTree.XMLParser attached python DefaultHandler firing millions of unused text-node callbacks; 100 MiB structure previously took 31.986s (> 30s gate).",
+      "resolution": "Cleared expat.DefaultHandler and DefaultHandlerExpand while keeping DefusedXMLParser DTD/entity/external handlers intact; isolated 100 MiB structure dropped to median 27.556s (<= 30s) and 500 MiB structure to 138.011s (<= 240s)."
+    },
+    {
+      "id": "R04-UX-01",
+      "file": "src/gui.py",
+      "finding": "CancellationToken attribute check in refresh_ui used .is_cancelled instead of .cancelled; AnimatedGuide.collapse skipped pack_forget before first map; Dark theme reverse-hex mapping collided across bg/fg roles.",
+      "resolution": "Fixed .cancelled attribute, unconditional collapse pack_forget, and separate bg_map/fg_map theme recoloring; verified visually across 9 graphical Windows screenshots."
+    },
+    {
+      "id": "R04-PKG-01",
+      "files": ["tests/test_r01_duckdb_polars.py", "tests/test_r01_staging_export_relational.py", ".github/workflows/release.yml"],
+      "finding": "Default install tests and CI workflow previously required experimental fastexcel==0.22.0.",
+      "resolution": "Excluded requirements-experimental.txt from default install & CI release workflow; updated fastexcel tests to verify fail-closed refusal cleanly with or without fastexcel installed (zero skipped tests)."
+    }
+  ],
+  "open_external_and_scope_gates": [
+    "500_mib_advanced_modes_NOT_VALIDATED_AT_500_MB (only metadata and structure validated at 500 MiB)",
+    "python_version_matrix_restricted_to_3_13_win_amd64 (bundled pyarrow cp313-win_amd64)",
+    "owner_acceptance_and_workplace_it_approval_pending",
+    "remote_github_actions_release_workflow_pending_push_tag_authorization"
+  ]
+}

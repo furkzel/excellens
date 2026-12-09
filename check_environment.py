@@ -13,7 +13,10 @@ from src.security import AuditError, local_path
 STANDARD = ("zipfile", "xml.etree.ElementTree", "pathlib", "hashlib", "argparse", "collections",
             "statistics", "math", "decimal", "sqlite3", "html", "json", "dataclasses",
             "unittest", "tempfile", "time")
-PACKAGES = ("defusedxml", "openpyxl", "et_xmlfile", "oletools", "olefile", "sqlglot", "networkx")
+PACKAGES = (
+    "defusedxml", "openpyxl", "et_xmlfile", "oletools", "olefile", "sqlglot", "networkx",
+    "duckdb", "polars", "pyarrow", "fastexcel",
+)
 
 
 def probe_output(directory):
@@ -59,7 +62,11 @@ def check(directory=None, show_path=False):
                      "architecture": secure_xml, "canonical_export": secure_xml and util.find_spec("sqlite3") is not None,
                      "vba_static_builtin": True,
                      "vba_optional": bool(packages["oletools"] and packages["olefile"]),
-                     "sql_optional": bool(packages["sqlglot"])},
+                     "sql_optional": bool(packages["sqlglot"]),
+                     "v2_duckdb": bool(packages["duckdb"]),
+                     "v2_polars": bool(packages["polars"]),
+                     "v2_arrow": bool(packages["pyarrow"]),
+                     "v2_fast_reader_experimental": bool(packages["fastexcel"])},
     }
 
 

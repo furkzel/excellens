@@ -1,0 +1,65 @@
+{
+  "phase": "R02",
+  "verdict": "R02_WORKBOOK_INTELLIGENCE_PARTIAL_ACCEPTANCE",
+  "fixed_during_r02_verification": [
+    {
+      "id": "R02-SEC-001",
+      "severity": "high",
+      "title": "Named range referencing veryHidden sheet leaked raw target_ref under redacted report policy",
+      "file": "src/v2/inventory.py",
+      "resolution": "Added restricted sheet target detection in build_workbook_inventory (marking restricted status and 'restricted' target_ref) and masked external/named/hyperlink target_ref in InventoryObject.to_dict when report_policy=='redacted'."
+    },
+    {
+      "id": "R02-SEC-002",
+      "severity": "high",
+      "title": "Manual region override overlapping hidden columns checked only prior to sheet <cols> parse",
+      "file": "src/intelligence.py",
+      "resolution": "Added fail-closed AuditError('restricted_override', 4) inside Discovery.finish whenever a manual override region intersects sheet.hidden_columns or sheet.hidden_rows."
+    },
+    {
+      "id": "R02-BUG-001",
+      "severity": "medium",
+      "title": "Plan v2 rename double-reserved output_name before ensure_base",
+      "file": "src/v2/model_builder.py",
+      "resolution": "Assigned actual table name returned by ensure_base and added _resolve_col_ref + PRAGMA table_info SQLite mirroring + qualified b. column names in bidirectional EXCEPT ALL decompose verification."
+    },
+    {
+      "id": "R02-BUG-002",
+      "severity": "medium",
+      "title": "Pivot table attributes lost in streaming XML helper and FD column cap missed 7th key column in Fixture B",
+      "files": ["src/v2/inventory.py", "src/v2/discovery_engine.py"],
+      "resolution": "Parsed pivotTableDefinition with DefusedXMLParser for exact cacheId/shared_caches linkage; expanded Stage 1 FD determinant window to cand_cols[:10] and MAX_FD_CANDIDATES=96."
+    },
+    {
+      "id": "R02-BUG-003",
+      "severity": "low",
+      "title": "Fixture A unescaped quote inside XML numFmt formatCode and Schema Advisor decompose/append duplicate output names",
+      "files": ["examples/generate_r02_fixtures.py", "src/v2/schema_advisor.py"],
+      "resolution": "Escaped quotes as &quot; in formatCode, deduplicated Plan v2 decompose/append output names, and lowered FK index recommendation threshold to >=20 rows."
+    }
+  ],
+  "open_gates_and_limitations": [
+    {
+      "id": "R02-PERF-001",
+      "severity": "high",
+      "status": "open",
+      "title": "10 MB profile (18.46s > 12s) and 100 MB–500 MB multi-million cell throughput gates remain open under CPython pyexpat callbacks",
+      "evidence": "100 MB structure=90.15s (>30s), profile=185.74s (>60s), architecture=205.97s (>90s), export=265.10s (>120s); 500 MB structure=TIMEOUT at 300s (>240s).",
+      "root_cause": "CPython per-element callback dispatch in pure-Python XML parsing across 9.68M–46M+ cells; Rust/PyO3 compiled quick-xml evaluation could not run on host due to missing rustc/cargo/MSVC cl.exe."
+    },
+    {
+      "id": "R02-ENV-001",
+      "severity": "medium",
+      "status": "environment_blocked",
+      "title": "Rust/PyO3 compiled streaming XML reader not built on current host",
+      "evidence": "Only Strawberry Perl gcc.exe present; no rustc, cargo, or MSVC build tools installed."
+    },
+    {
+      "id": "R02-NOTE-001",
+      "severity": "info",
+      "status": "expected_design_boundary",
+      "title": "Export completeness and statistical heuristics maintain fail-closed boundaries",
+      "evidence": "Workbooks with unapproved hidden/restricted areas or unresolved regions fail closed in export mode with incomplete_export unless explicitly scoped by --region (only when export_blocks is empty); 15-role classifier outputs heuristic scores with is_calibrated_probability=false and safe_to_delete=false."
+    }
+  ]
+}

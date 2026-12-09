@@ -161,7 +161,7 @@ def remediate_error(code, details=(), lang="tr"):
                 "Hidden sheets, rows, or columns caused ExcelLens to lock the sharedStrings pool by default."
             )
             _add_action(actions, seen, "enable_visible_shared_strings",
-                        "Görünür Ortak Metin İznini Aç ve Tekrarla" if tr else "Allow Visible Shared Strings & Retry")
+                        "Görünür Ortak Metin İznini Aç" if tr else "Allow Visible Shared Strings")
         if region_issues or "no_resolved_regions" in detail_set:
             steps.append(
                 f"Sorunlu bölgeler ({', '.join(region_issues[:4]) or 'çözülen bölge yok'}) gizli sütun, birleşik hücre veya çakışma içeriyor. Temiz bölgeleri seçin."
@@ -327,8 +327,8 @@ def build_recommendations(result, lang="tr"):
                            if tr else
                            f"Verified regions: {aliases}." + (
                            f" ({len(formula_clean)} region(s) require passive formula permission.)" if formula_clean else "")),
-                "next_step": "Tek tıkla Veri İhracı (export + analytical-sql) moduna geçip sorgulanabilir SQLite üretebilirsiniz." if tr
-                else "Switch to Export (+ Analytical SQL) for clean regions to produce queryable SQLite tables.",
+                "next_step": "Veri İhracı (export) moduna geçip temiz bölgeleri ön seçebilirsiniz; ham veri ve varsa pasif formül izinleri ayrıca onaylanmalıdır." if tr
+                else "Switch to Export mode with clean regions pre-selected; raw data and any passive formula permissions still require explicit approval.",
                 "action_id": "prepare_clean_export",
             })
         if blocked:

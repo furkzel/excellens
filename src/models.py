@@ -55,6 +55,13 @@ class Policy:
     resource_profile: str = "standard"
     progress: Callable[[int], None] | None = None
     allow_visible_shared_strings: bool = False
+    engine: str = "auto"
+    cancellation: object | None = None
+    memory_limit_mb: int | None = None
+    threads: int | None = None
+    stage_hook: Callable[[str], None] | None = None
+    region_overrides: tuple | None = None
+    staging_session: object | None = None
 
     @property
     def structure(self):
@@ -104,6 +111,13 @@ class AnalysisResult:
     joins: list = field(default_factory=list)
     export_blocks: set[str] = field(default_factory=set)
     coverage: dict = field(default_factory=dict)
+    inventory: object | None = None
+    sheet_classifications: dict = field(default_factory=dict)
+    region_classifications: dict = field(default_factory=dict)
+    lineage: object | None = None
+    relational_report: object | None = None
+    schema_advice: object | None = None
+    stage_timings: dict = field(default_factory=dict)
 
     @property
     def sections(self):
