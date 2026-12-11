@@ -1,103 +1,75 @@
 ================================================================================
-EXCELLENS v3.1.0 — TXT-ONLY SOURCE ZIP INSTALLATION GUIDE (ENGLISH)
+EXCELLENS v3.2.0 — INSTALLATION & DEPLOYMENT GUIDE (ENGLISH)
 ================================================================================
 
+OPTION A — ONE-COMMAND WINDOWS OFFLINE PACKAGE (ExcelLens-v3.2.0-Windows.zip)
+--------------------------------------------------------------------------------
+1. Extract ExcelLens-v3.2.0-Windows.zip into a direct local directory
+   (e.g. C:\Approved\ExcelLens):
+     Expand-Archive .\ExcelLens-v3.2.0-Windows.zip -DestinationPath C:\Approved\ExcelLens
+2. Run the offline installer (creates/reuses .venv, verifies SHA-256 wheel
+   integrity, installs pinned wheels strictly offline, no admin rights needed):
+     Set-Location C:\Approved\ExcelLens
+     .\Install.ps1
+3. Launch ExcelLens:
+     .\ExcelLens.cmd
+
+OPTION B — TXT-ONLY SOURCE PACKAGE (ExcelLens-v3.2.0-Source-TXT.zip)
+--------------------------------------------------------------------------------
 IMPORTANT NOTES:
-- ExcelLens-v3.1.0-Source-TXT.zip contains 72 human-readable .txt source and
+- ExcelLens-v3.2.0-Source-TXT.zip contains human-readable .txt source and
   configuration files plus MANIFEST.json.txt, INSTALL_EN.txt, and INSTALL_TR.txt.
 - It does NOT contain binary wheels, DLLs, executables, or native dependencies.
 - Required runtime: Windows x64 + approved Python 3.13 (3.13-win_amd64).
 - Required 6 pinned packages:
     defusedxml==0.7.1, PySide6-Essentials==6.12.1, shiboken6==6.12.1,
     python-calamine==0.10.0, openpyxl==3.1.5, et_xmlfile==2.0.0
-- No administrator privileges, no internet access (when using the offline
-  wheelhouse), no PowerShell execution policy changes, and no endpoint
-  protection changes are required.
 
---------------------------------------------------------------------------------
 STEP 1 — VERIFY SHA-256 & EXTRACT INTO A REVIEW DIRECTORY
---------------------------------------------------------------------------------
-$WorkDir   = 'C:\Approved\ExcelLens'
-$ReviewDir = Join-Path $WorkDir 'Review'
-Set-Location $WorkDir
-(Get-FileHash .\ExcelLens-v3.1.0-Source-TXT.zip -Algorithm SHA256).Hash
-Get-Content .\ExcelLens-v3.1.0-Source-TXT.zip.sha256
-Expand-Archive .\ExcelLens-v3.1.0-Source-TXT.zip -DestinationPath $ReviewDir
+  $WorkDir   = 'C:\Approved\ExcelLens'
+  $ReviewDir = Join-Path $WorkDir 'Review'
+  Set-Location $WorkDir
+  (Get-FileHash .\ExcelLens-v3.2.0-Source-TXT.zip -Algorithm SHA256).Hash
+  Get-Content .\ExcelLens-v3.2.0-Source-TXT.zip.sha256
+  Expand-Archive .\ExcelLens-v3.2.0-Source-TXT.zip -DestinationPath $ReviewDir
 
---------------------------------------------------------------------------------
-STEP 2 — REVIEW THE SOURCE MANIFEST (MANIFEST.json.txt)
---------------------------------------------------------------------------------
-$Manifest = Get-Content (Join-Path $ReviewDir 'MANIFEST.json.txt') -Raw | ConvertFrom-Json
-$Manifest | Select-Object product, product_version, release_tag, source_commit, supported_runtime
-$Manifest.required_runtime_dependencies | Format-Table package, version, wheel_filename, license -AutoSize
-$Manifest.files | Format-Table distributed_path, original_path, size_bytes -AutoSize
-
---------------------------------------------------------------------------------
-STEP 3 — PROVISION APPROVED SOURCE FILES INTO A NEW APPLICATION DIRECTORY
---------------------------------------------------------------------------------
-# Rejects non-local/UNC paths, existing target folders, traversal, and hash mismatches.
-# Restores files using their original names without executing them.
-$AppDir = Join-Path $WorkDir 'App'
-if ($AppDir -match '^(\\\\|//)' -or (Test-Path -LiteralPath $AppDir)) {
-  throw "Destination must be a new local directory: $AppDir"
-}
-New-Item -ItemType Directory -Path $AppDir | Out-Null
-$ReviewRoot = (Resolve-Path -LiteralPath $ReviewDir).Path.TrimEnd('\') + '\'
-$AppRoot    = (Resolve-Path -LiteralPath $AppDir).Path.TrimEnd('\') + '\'
-foreach ($f in $Manifest.files) {
-  if ($f.original_path -match '(^|[\\/])\.\.([\\/]|$)|^[\\/]|:' -or
-      $f.distributed_path -match '(^|[\\/])\.\.([\\/]|$)|^[\\/]|:') {
-    throw "Unsafe path in manifest: $($f.original_path)"
+STEP 2 — REVIEW MANIFEST.json.txt & PROVISION APPROVED SOURCE FILES
+  $Manifest = Get-Content (Join-Path $ReviewDir 'MANIFEST.json.txt') -Raw | ConvertFrom-Json
+  $AppDir = Join-Path $WorkDir 'App'
+  if ($AppDir -match '^(\\\\|//)' -or (Test-Path -LiteralPath $AppDir)) {
+    throw "Destination must be a new local directory: $AppDir"
   }
-  $src = [System.IO.Path]::GetFullPath((Join-Path $ReviewRoot $f.distributed_path))
-  $dst = [System.IO.Path]::GetFullPath((Join-Path $AppRoot $f.original_path))
-  if (-not $src.StartsWith($ReviewRoot, [System.StringComparison]::OrdinalIgnoreCase) -or
-      -not $dst.StartsWith($AppRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
-    throw "Path traversal rejected: $($f.original_path)"
+  New-Item -ItemType Directory -Path $AppDir | Out-Null
+  $ReviewRoot = (Resolve-Path -LiteralPath $ReviewDir).Path.TrimEnd('\') + '\'
+  $AppRoot    = (Resolve-Path -LiteralPath $AppDir).Path.TrimEnd('\') + '\'
+  foreach ($f in $Manifest.files) {
+    if ($f.original_path -match '(^|[\\/])\.\.([\\/]|$)|^[\\/]|:' -or
+        $f.distributed_path -match '(^|[\\/])\.\.([\\/]|$)|^[\\/]|:') {
+      throw "Unsafe path in manifest: $($f.original_path)"
+    }
+    $src = [System.IO.Path]::GetFullPath((Join-Path $ReviewRoot $f.distributed_path))
+    $dst = [System.IO.Path]::GetFullPath((Join-Path $AppRoot $f.original_path))
+    if (-not $src.StartsWith($ReviewRoot, [System.StringComparison]::OrdinalIgnoreCase) -or
+        -not $dst.StartsWith($AppRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
+      throw "Path traversal rejected: $($f.original_path)"
+    }
+    if ((Get-FileHash -LiteralPath $src -Algorithm SHA256).Hash.ToLower() -ne $f.sha256) {
+      throw "SHA-256 mismatch: $($f.distributed_path)"
+    }
+    New-Item -ItemType Directory -Force -Path (Split-Path $dst -Parent) | Out-Null
+    Copy-Item -LiteralPath $src -Destination $dst
   }
-  if (Test-Path -LiteralPath $dst) { throw "Refusing to overwrite: $dst" }
-  if ((Get-FileHash -LiteralPath $src -Algorithm SHA256).Hash.ToLower() -ne $f.sha256) {
-    throw "SHA-256 mismatch: $($f.distributed_path)"
-  }
-  New-Item -ItemType Directory -Force -Path (Split-Path $dst -Parent) | Out-Null
-  Copy-Item -LiteralPath $src -Destination $dst
-}
 
---------------------------------------------------------------------------------
-STEP 4 — CREATE OR SELECT AN APPROVED PYTHON 3.13 x64 VIRTUAL ENVIRONMENT
---------------------------------------------------------------------------------
-Set-Location $AppDir
-py -3.13 -m venv .venv
-$Python = (Resolve-Path '.\.venv\Scripts\python.exe').Path
+STEP 3 — INSTALL DEPENDENCIES & LAUNCH
+  # With ExcelLens-v3.2.0-Wheelhouse-Windows-x64.zip extracted to $DepsDir:
+  $DepsDir = Join-Path $WorkDir 'Deps'
+  Expand-Archive (Join-Path $WorkDir 'ExcelLens-v3.2.0-Wheelhouse-Windows-x64.zip') -DestinationPath $DepsDir
+  Set-Location $AppDir
+  .\Install.ps1 -Wheelhouse (Join-Path $DepsDir 'wheelhouse')
+  .\ExcelLens.cmd
 
-# Note: If `python` on PATH is already Python 3.13 x64, `python -m venv .venv`
-# works identically. If an approved Python 3.13 x64 environment already has all
-# 6 pinned packages installed, point $Python to that environment's python.exe
-# and skip Step 5.
-
---------------------------------------------------------------------------------
-STEP 5 — INSTALL THE 6 PINNED DEPENDENCIES
---------------------------------------------------------------------------------
-# Option 5A — From ExcelLens-v3.1.0-Wheelhouse-Windows-x64.zip (Offline):
-$DepsDir = Join-Path $WorkDir 'Deps'
-(Get-FileHash (Join-Path $WorkDir 'ExcelLens-v3.1.0-Wheelhouse-Windows-x64.zip') -Algorithm SHA256).Hash
-Get-Content (Join-Path $WorkDir 'ExcelLens-v3.1.0-Wheelhouse-Windows-x64.zip.sha256')
-Expand-Archive (Join-Path $WorkDir 'ExcelLens-v3.1.0-Wheelhouse-Windows-x64.zip') -DestinationPath $DepsDir
-$Wheels = (Resolve-Path (Join-Path $DepsDir 'wheelhouse')).Path
-& $Python -m pip --disable-pip-version-check install --no-index --only-binary=:all: --require-hashes --find-links "$Wheels" `
-  -r requirements.txt -r requirements-optional.txt -r requirements-explorer.txt
-
-# Option 5B — From an approved institutional package index (no wheelhouse download needed):
-# $IndexUrl = '<ApprovedInternalIndexUrl>'
-# & $Python -m pip --disable-pip-version-check install --index-url "$IndexUrl" --only-binary=:all: --require-hashes `
-#   -r requirements.txt -r requirements-optional.txt -r requirements-explorer.txt
-
---------------------------------------------------------------------------------
-STEP 6 — VERIFY AND LAUNCH EXCELLENS
---------------------------------------------------------------------------------
-& $Python -m pip check
-& $Python main.py --version
-& $Python main.py --check
-.\ExcelLens.cmd
-
-# Direct GUI alternative: & .\.venv\Scripts\pythonw.exe .\main.py --gui
+  # Or using an approved internal Python index instead of the offline wheelhouse:
+  # py -3.13 -m venv .venv
+  # .\.venv\Scripts\python.exe -m pip install --index-url "<ApprovedInternalIndexUrl>" --only-binary=:all: --require-hashes `
+  #   -r requirements.txt -r requirements-optional.txt -r requirements-explorer.txt
+  # .\ExcelLens.cmd

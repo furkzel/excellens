@@ -1,91 +1,75 @@
-# ExcelLens 3.1.0 — Workbook Intelligence
+# ExcelLens 3.2.0 — Stabilization & Universal Discovery
 
-> **Release Status:** **v3.1.0** — Official offline final release (`https://github.com/furkzel/excellens/releases/tag/v3.1.0`). Available in three clearly separated artifacts: **Windows Offline Package** (`ExcelLens-v3.1.0-Windows.zip`), **TXT-Only Source Package** (`ExcelLens-v3.1.0-Source-TXT.zip`), and **Offline Dependency Wheelhouse** (`ExcelLens-v3.1.0-Wheelhouse-Windows-x64.zip`). Historical `v3.0.0`, `v2.0.0`, and `v1.0.0` releases remain preserved untouched.
+**Maximum Intelligence. Maximum Performance. Minimum Complexity.**
+
+ExcelLens is an **offline, read-only, local** desktop spreadsheet reverse-engineering application built with **PySide6 Essentials**, **python-calamine**, **openpyxl**, and **defusedxml**. Drop any previously unseen `.xlsx` or `.xlsm` workbook to discover, inspect, explain, and structurally understand its architecture without opening Microsoft Excel.
 
 - **Product Website**: https://furkzel.github.io/excellens/
-- **GitHub Releases**: https://github.com/furkzel/excellens/releases/tag/v3.1.0
-- **Windows Offline Package**: https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Windows.zip · https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Windows.zip.sha256
-- **TXT-Only Source Package**: https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Source-TXT.zip · https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Source-TXT.zip.sha256
-- **Offline Dependency Wheelhouse**: https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Wheelhouse-Windows-x64.zip · https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Wheelhouse-Windows-x64.zip.sha256
-- **Installation Guides**: [INSTALL_EN.txt](INSTALL_EN.txt) · [INSTALL_TR.txt](INSTALL_TR.txt) · [docs/INSTALL.md](docs/INSTALL.md)
+- **GitHub Release (v3.2.0)**: https://github.com/furkzel/excellens/releases/tag/v3.2.0
 - **Source Repository**: https://github.com/furkzel/excellens
+- **Installation Guides**: [INSTALL_EN.txt](INSTALL_EN.txt) · [INSTALL_TR.txt](INSTALL_TR.txt) · [docs/INSTALL.md](docs/INSTALL.md)
 - **License & Notices**: [All Rights Reserved](LICENSE) · [Third-Party Notices](THIRD_PARTY_NOTICES.txt)
 
-**See the architecture behind your Excel workbooks.**
+---
 
-ExcelLens 3.1 is an **offline, read-only, local** desktop Workbook Intelligence application built with **PySide6 Essentials**, **python-calamine**, **openpyxl**, and **defusedxml**. Drop an `.xlsx` or `.xlsm` workbook to inspect worksheets, trace formula lineage, map cross-sheet and external workbook dependencies, and review explainable structural findings—without opening Microsoft Excel.
+## Core Capabilities (v3.2.0)
+
+1. **Shared Session & Adaptive Resource Manager**: Single read-only `WorkbookSession` with bounded LRU page/observation/X-Ray/AST caches, string/formula interning, optional isolated temporary disk cache (`PRAGMA max_page_count`), and automatic abandoned-session cleanup.
+2. **Progressive Scanning**: **Quick Scan** (immediate inventory + Page 0), **Adaptive Scan** (background discovery yielding to interactive navigation/search), and **Deep Scan** (user-triggered sparse traversal up to 1,000,000 cells/sheet for distant populated regions).
+3. **Universal Mechanical Scanner & Region Discovery**: Domain-independent multi-signal segmentation (`conventional_table`, `cross_tab_matrix`, `triangular_structure`, `transposed_table`, `multi_level_header`, `merged_header`, `repeated_block`, `parameter_region`, `formula_dense_region`, `summary_region`, `sparse_structure`, `free_form`) plus session-scoped **Manual Regions** and explicit preservation of numeric zero vs empty vs empty string vs placeholder text vs Excel error vs missing formula cache.
+4. **Pivot & Universal Object Intelligence**: Static inspection of Pivot location, source range/table, cache peers, row/column/filter/value fields, aggregations, groupings, calculated fields, refresh metadata, Charts (`<c:f>` series refs), Named Ranges, Conditional Formatting, Data Validation, Comments, Drawings, Power Query metadata, and static VBA inventory.
+5. **Formula AST & Deterministic Explanations**: Bounded expression AST parser, anchor/complexity/wide-range/redundant-subexpression flags, and localized deterministic EN/TR explanations (no LLM or formula recalculation).
+6. **Workbook X-Ray (12 Layers)**: Scale-aware sparse-tile spatial visualization (`occupancy`, `types`, `formulas`, `families`, `regions`, `styles`, `errors`, `merges`, `pivots`, `named_ranges`, `objects`, `coverage`) with explicit hatched uninspected areas, collapsible Explorer mini-preview, Presentation Mode, and PNG/SVG export.
+7. **Advanced Graph Intelligence**: Precedent → Dependent Workbook Map, Formula Lineage, External Links, Dependency Matrix, Dependency Path Finder, structural bottlenecks (betweenness centrality), region/object dependencies, and SCC cycle inspection.
+8. **Advisory Health Score (0–100) & Improvement Advisor**: Deterministic, transparent weighted scoring (`Structural 25%`, `Formula 30%`, `Traceability 25%`, `Technical Errors 20%`) with provisional/withheld status handling and clickable recommendations.
+9. **Five Principal Workspaces + Universal Search (`Ctrl+F`)**: **Overview** (Health Score, KPIs, Architecture, Filterable Findings), **Explorer**, **X-Ray**, **Dependencies**, and **Data Studio** (CSV/SQLite/DuckDB extraction + observed summaries), with EN/TR localization and Light/Dark themes.
 
 ---
 
-## Core Workflow & Capabilities
+## Supported Environments, Scope & Limitations
 
-1. **Drop → Open**: Launch `ExcelLens.cmd` (drop a file onto the window, pick via dialog, or paste a local path—including quotes, spaces, Turkish/Unicode characters, and Windows long paths).
-2. **Discover → Progressive Exploration**:
-   - **Overview**: Executive KPI summary, native Qt distributions, heuristic roles, formula analytics (top functions, pattern diversity, nesting depth), and graph highlights.
-   - **Worksheets**: Virtualized `QTableView` spreadsheet explorer (`ooxml_stream`, `python-calamine`, and `openpyxl` fallback) with formula bar, **Explore Lineage** action, and contextual **Cell & Formula Inspector** (clickable direct precedents).
-3. **Understand → Dependency Workspace (4 Integrated Views)**:
-   - **Workbook Map**: Deterministic `Precedent → Dependent` left-to-right graph with category colors, SCC cycle groups, zoom/pan/search/filter, explicit edge limits, and graph-theory metrics.
-   - **Formula Lineage**: Bounded cell-level `Precedent → Focus → Dependent` tracing with compact range nodes and on-demand **"What depends on this?"** background reverse search.
-   - **External Links**: Static inspection of OOXML `externalLink` parts, data connections, Power Query metadata, and hyperlinks with masked paths.
-   - **Dependency Matrix**: Virtualized `Precedent × Dependent` heatmap distinguishing observed `0`, partial `?`, and restricted `🔒`.
-   - **Findings**: Prioritized, coverage-labeled findings (`Fully Inspected`, `Leading-Region Bounded`, `Metadata Only`) with double-click navigation to authorized evidence.
-4. **Extract → Safe Optional Export**: Stream authorized sheets or regions in bounded batches to **CSV (UTF-8, formula-prefix escaping)**, **SQLite**, or optional **DuckDB** using atomic staged output and collision/overwrite protection.
-
----
-
-## Scope, Security & Known Limitations
-
-- **Supported Formats**: Static `.xlsx` and `.xlsm` only. Encrypted/password-protected workbooks, legacy `.xls`, and binary `.xlsb` are unsupported.
+- **Supported Runtime**: Windows x64 (`win_amd64`), Python 3.13 (`3.13-win_amd64`, compatible with Python >= 3.12).
+- **Supported Formats**: Static `.xlsx` and `.xlsm` only. Password-encrypted workbooks, legacy `.xls`, and binary `.xlsb` are unsupported.
 - **Read-Only & Non-Executing**: Never modifies the source workbook. Never executes VBA macros, Power Query, or external connections, and never recalculates Excel formulas.
-- **Privacy & Storage Boundaries**: Hidden, `veryHidden`, and protected sheets/rows/columns are not silently disclosed. External targets are never opened and absolute paths are masked. UNC shares, mapped drives, and reparse-point/OneDrive storage boundaries are enforced with clear explanations.
-- **Bounded Discovery**: Default discovery inspects up to `200,000` cells per sheet / `1,500,000` cells per workbook (`Leading-Region Bounded`), with contextual **Inspect Further** up to `1,000,000` cells on a selected sheet.
-- **Validated Runtime Matrix**: **Windows x64 + Python 3.13 (`3.13-win_amd64`)**.
+- **Privacy & Storage Boundaries**: Hidden, `veryHidden`, and protected sheets/rows/columns are not silently disclosed. `pivotCacheRecords*.xml` is never read. External targets are never opened and paths are masked. UNC shares, mapped network drives, and reparse/OneDrive cloud placeholders are blocked cleanly.
+- **Advisory Health Score**: Structural indicator only — not an industry standard, financial audit, or business-quality certification.
+- **Data Studio Scope**: P04 statistical and relational transformation pipelines are not part of 3.2.0.
 
 ---
 
-## Distribution Options & Installation (Windows x64 · Python 3.13)
+## Installation & Launch
 
-For step-by-step copy-paste PowerShell instructions in English and Turkish, see [INSTALL_EN.txt](INSTALL_EN.txt), [INSTALL_TR.txt](INSTALL_TR.txt), and [docs/INSTALL.md](docs/INSTALL.md). None of the options require administrator privileges, PowerShell execution policy changes, or endpoint protection changes.
+### Option A — Windows Offline Package (`ExcelLens-v3.2.0-Windows.zip`)
 
-### 1. Windows Offline Package (`ExcelLens-v3.1.0-Windows.zip`)
-
-Self-contained offline ZIP containing application source, `ExcelLens.cmd`, and the 6 hash-pinned runtime wheels (`defusedxml`, `PySide6-Essentials`, `shiboken6`, `python-calamine`, `openpyxl`, `et_xmlfile`).
+Extract `ExcelLens-v3.2.0-Windows.zip` into a direct local directory and run the one-command offline installer (no admin privileges required):
 
 ```powershell
-$PackageDir = 'C:\Approved\ExcelLens'
-Set-Location $PackageDir
-(Get-FileHash .\ExcelLens-v3.1.0-Windows.zip -Algorithm SHA256).Hash
-Get-Content .\ExcelLens-v3.1.0-Windows.zip.sha256
-Expand-Archive .\ExcelLens-v3.1.0-Windows.zip -DestinationPath .\App
-Set-Location .\App
-
-py -3.13 -m venv .venv
-$Python = (Resolve-Path '.\.venv\Scripts\python.exe').Path
-$Wheels = (Resolve-Path '.\wheelhouse').Path
-& $Python -m pip --disable-pip-version-check install --no-index --only-binary=:all: --require-hashes --find-links "$Wheels" `
-  -r requirements.txt -r requirements-optional.txt -r requirements-explorer.txt
-& $Python -m pip check
-& $Python main.py --version
+Expand-Archive .\ExcelLens-v3.2.0-Windows.zip -DestinationPath C:\Approved\ExcelLens
+Set-Location C:\Approved\ExcelLens
+.\Install.ps1
+.\ExcelLens.cmd
 ```
 
-### 2. TXT-Only Source Package (`ExcelLens-v3.1.0-Source-TXT.zip`) + Offline Dependency Wheelhouse (`ExcelLens-v3.1.0-Wheelhouse-Windows-x64.zip`)
+### Option B — TXT-Only Source Package + Offline Wheelhouse
 
-`ExcelLens-v3.1.0-Source-TXT.zip` contains 72 separate `.txt` source/configuration files preserving the directory hierarchy (e.g. `main.py.txt`, `src/formulas.py.txt`, `src/explorer/app.py.txt`) plus `MANIFEST.json.txt`, `INSTALL_EN.txt`, and `INSTALL_TR.txt` — with **no binary wheels, DLLs, executables, or encoded archives**.
+For institutional security review where binary archives are separated:
+- `ExcelLens-v3.2.0-Source-TXT.zip`: Individual `.txt` files preserving the directory hierarchy + `MANIFEST.json.txt`, `INSTALL_EN.txt`, `INSTALL_TR.txt` (zero binaries).
+- `ExcelLens-v3.2.0-Wheelhouse-Windows-x64.zip`: The 6 hash-pinned offline wheels (`defusedxml`, `PySide6-Essentials`, `shiboken6`, `python-calamine`, `openpyxl`, `et_xmlfile`).
 
-- For offline environments, pair it with `ExcelLens-v3.1.0-Wheelhouse-Windows-x64.zip`.
-- Where the 6 pinned packages are already installed or hosted in an approved institutional package repository, deploy `ExcelLens-v3.1.0-Source-TXT.zip` alone without downloading the wheelhouse.
-- Follow [INSTALL_EN.txt](INSTALL_EN.txt) / [INSTALL_TR.txt](INSTALL_TR.txt) to extract into a review directory, inspect `MANIFEST.json.txt`, safely provision into a new local application folder, install the 6 pinned dependencies, and launch `.\ExcelLens.cmd`.
-
-### Launch ExcelLens 3.1
-
-- Desktop Explorer: double-click `ExcelLens.cmd` (or run `.\ExcelLens.cmd "C:\path\workbook.xlsx"`).
-- Environment check: `.\Run.cmd --check`.
+Follow [INSTALL_EN.txt](INSTALL_EN.txt) or [INSTALL_TR.txt](INSTALL_TR.txt) to provision the reviewed source files, run `.\Install.ps1 -Wheelhouse <path>` (or `pip install --no-index --only-binary=:all: --require-hashes`), and launch `.\ExcelLens.cmd`.
 
 ---
 
-## Documentation
+## Minimal Source Overview
 
-- [Installation & Deployment Guide (EN / TR)](docs/INSTALL.md)
-- [Release Notes (v3.1.0)](docs/RELEASE_NOTES_v3.1.0.md)
-- [Offline Dependencies & Licenses](docs/DEPENDENCIES.md) · [Third-Party Notices](THIRD_PARTY_NOTICES.txt)
-- [Changelog](CHANGELOG.md)
+- `main.py`, `check_environment.py`, `Install.ps1`, `ExcelLens.cmd`, `Run.cmd` — CLI/GUI entry points, offline installer, and launchers.
+- `src/explorer/` — V3.2 desktop engine: `session.py`, `resources.py`, `scanner.py`, `objects.py`, `formula_ast.py`, `xray.py`, `intelligence.py`, `health.py`, `search.py`, `discovery.py`, `reader.py`, `export.py`, `worker.py`, `diagnostics.py`, `i18n.py`, and `ui/`.
+- `src/` & `src/v2/` — Core OOXML security/reader, formula lexer, VBA static reader, and CLI audit/extraction engines.
+- `tools/` & `tests/` — Packaging scripts (`build_pilot.py`, `build_txt_distribution.py`, `wheel_manifest.py`) and existing verification suite.
+- `docs/` — Release notes, installation guides, and GitHub Pages product site (`docs/index.html`).
+
+---
+
+## License
+
+ExcelLens is proprietary software ([LICENSE](LICENSE)). Third-party runtime dependencies remain governed by their upstream open-source licenses ([THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)).

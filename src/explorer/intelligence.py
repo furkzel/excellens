@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict, deque
+import html
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
 from urllib.parse import unquote, urlparse
@@ -35,13 +36,18 @@ from .models import (
     ExternalLinkItem,
     FormulaRefItem,
     FormulaRecord,
+    GraphBottleneckItem,
     GraphMetrics,
+    GraphPathResult,
     LineageEdge,
     LineageGraph,
     LineageNode,
     NamedRangeInfo,
+    PivotDetail,
+    RegionDependencyEdge,
     SheetSummary,
     WorkbookIntelligence,
+    WorkbookObjectItem,
     WorkbookOverview,
 )
 
@@ -1089,3 +1095,303 @@ def build_cell_lineage(
         cell_cycle_detected=bool(cycle_path),
         cell_cycle_path=tuple(cycle_path),
     )
+
+
+def find_dependency_paths(
+    overview: WorkbookOverview,
+    edges: list[DependencyEdge],
+    source: str,
+    target: str,
+    *,
+    max_hops: int = 6,
+    max_paths: int = 5,
+) -> GraphPathResult:
+    """Find shortest and bounded alternative directed Precedent -> Dependent paths."""
+    if not source or not target:
+        return GraphPathResult(source=source, target=target, paths=(), shortest_hops=None)
+    if source == target:
+        return GraphPathResult(source=source, target=target, paths=((source,),), shortest_hops=0)
+
+    internal_kinds = {"cross_sheet", "named_range", "structured_table", "object_relationship"}
+    adj: dict[str, list[str]] = defaultdict(list)
+    for e in edges:
+        if e.edge_kind in internal_kinds and e.source_sheet != e.target_sheet:
+            if e.target_sheet not in adj[e.source_sheet]:
+                adj[e.source_sheet].append(e.target_sheet)
+    for k in adj:
+        adj[k].sort()
+
+    found: list[tuple[str, ...]] = []
+    queue: deque[tuple[str, ...]] = deque([(source,)])
+    while queue and len(found) < max_paths:
+        path = queue.popleft()
+        if len(path) - 1 >= max_hops:
+            continue
+        cur = path[-1]
+        for nxt in adj.get(cur, ()):
+            if nxt in path:
+                continue
+            nxt_path = path + (nxt,)
+            if nxt == target:
+                found.append(nxt_path)
+                if len(found) >= max_paths:
+                    break
+            else:
+                queue.append(nxt_path)
+
+    partial_sheets = [s.name for s in overview.sheets if not s.accessible or s.coverage in ("leading_region", "partial", "metadata")]
+    warn = (
+        f"Incomplete/restricted coverage on {len(partial_sheets)} sheet(s): absence of a path does not guarantee no dependency exists."
+        if partial_sheets
+        else ""
+    )
+    shortest = (len(found[0]) - 1) if found else None
+    return GraphPathResult(
+        source=source,
+        target=target,
+        paths=tuple(found),
+        shortest_hops=shortest,
+        coverage_warning=warn,
+    )
+
+
+def compute_reachability(
+    edges: list[DependencyEdge],
+    node: str,
+    *,
+    max_depth: int = 4,
+) -> tuple[dict[str, int], dict[str, int]]:
+    """Return (upstream_precedents_with_hops, downstream_dependents_with_hops) for node."""
+    internal_kinds = {"cross_sheet", "named_range", "structured_table", "object_relationship"}
+    fwd: dict[str, set[str]] = defaultdict(set)
+    rev: dict[str, set[str]] = defaultdict(set)
+    for e in edges:
+        if e.edge_kind in internal_kinds and e.source_sheet != e.target_sheet:
+            fwd[e.source_sheet].add(e.target_sheet)
+            rev[e.target_sheet].add(e.source_sheet)
+
+    def _bfs(adj: dict[str, set[str]]) -> dict[str, int]:
+        dist: dict[str, int] = {}
+        dq: deque[tuple[str, int]] = deque([(node, 0)])
+        while dq:
+            cur, d = dq.popleft()
+            if d >= max_depth:
+                continue
+            for nxt in sorted(adj.get(cur, ())):
+                if nxt != node and nxt not in dist:
+                    dist[nxt] = d + 1
+                    dq.append((nxt, d + 1))
+        return dist
+
+    return _bfs(rev), _bfs(fwd)
+
+
+def compute_bottlenecks(
+    overview: WorkbookOverview,
+    edges: list[DependencyEdge],
+) -> list[GraphBottleneckItem]:
+    """Compute unweighted Brandes betweenness centrality + flow on internal sheet graph."""
+    internal_kinds = {"cross_sheet", "named_range", "structured_table"}
+    vertices = [s.name for s in overview.sheets if s.accessible]
+    if len(vertices) < 2:
+        return []
+    vset = set(vertices)
+    adj: dict[str, list[str]] = {v: [] for v in vertices}
+    in_deg = dict.fromkeys(vertices, 0)
+    out_deg = dict.fromkeys(vertices, 0)
+    w_flow = dict.fromkeys(vertices, 0)
+    seen_pairs: set[tuple[str, str]] = set()
+
+    for e in edges:
+        if e.edge_kind not in internal_kinds:
+            continue
+        if e.source_sheet not in vset or e.target_sheet not in vset or e.source_sheet == e.target_sheet:
+            continue
+        w_flow[e.source_sheet] += e.ref_count
+        w_flow[e.target_sheet] += e.ref_count
+        pair = (e.source_sheet, e.target_sheet)
+        if pair not in seen_pairs:
+            seen_pairs.add(pair)
+            adj[e.source_sheet].append(e.target_sheet)
+            out_deg[e.source_sheet] += 1
+            in_deg[e.target_sheet] += 1
+
+    cb: dict[str, float] = dict.fromkeys(vertices, 0.0)
+    for s in vertices:
+        stack: list[str] = []
+        pred: dict[str, list[str]] = {w: [] for w in vertices}
+        sigma: dict[str, int] = dict.fromkeys(vertices, 0)
+        sigma[s] = 1
+        dist: dict[str, int] = dict.fromkeys(vertices, -1)
+        dist[s] = 0
+        q_bfs: deque[str] = deque([s])
+        while q_bfs:
+            v = q_bfs.popleft()
+            stack.append(v)
+            for w in adj[v]:
+                if dist[w] < 0:
+                    q_bfs.append(w)
+                    dist[w] = dist[v] + 1
+                if dist[w] == dist[v] + 1:
+                    sigma[w] += sigma[v]
+                    pred[w].append(v)
+        delta: dict[str, float] = dict.fromkeys(vertices, 0.0)
+        while stack:
+            w = stack.pop()
+            for v in pred[w]:
+                if sigma[w] > 0:
+                    delta[v] += (sigma[v] / sigma[w]) * (1.0 + delta[w])
+            if w != s:
+                cb[w] += delta[w]
+
+    items = [
+        GraphBottleneckItem(
+            sheet_name=v,
+            betweenness=round(cb[v], 2),
+            in_degree=in_deg[v],
+            out_degree=out_deg[v],
+            weighted_flow=w_flow[v],
+        )
+        for v in vertices
+        if cb[v] > 0 or (in_deg[v] > 0 and out_deg[v] > 0)
+    ]
+    items.sort(key=lambda it: (-it.betweenness, -(it.in_degree * it.out_degree), -it.weighted_flow, it.sheet_name))
+    return items[:15]
+
+
+def _find_region_for_cell(sheet: SheetSummary | None, row: int, col: int) -> str:
+    if sheet is None:
+        return "Sheet"
+    for reg in sheet.regions:
+        if reg.first_row <= row <= reg.last_row and reg.first_col <= col <= reg.last_col:
+            return reg.name
+    return f"{sheet.name} (Unassigned)"
+
+
+def build_region_dependency_edges(
+    overview: WorkbookOverview,
+    formula_records: dict[tuple[str, int, int], FormulaRecord],
+) -> list[RegionDependencyEdge]:
+    """Derive Precedent -> Dependent region-level edges from indexed formula records."""
+    by_name = {s.name: s for s in overview.sheets if s.accessible}
+    counts: dict[tuple[str, str, str, str, str], int] = defaultdict(int)
+    samples: dict[tuple[str, str, str, str, str], list[str]] = defaultdict(list)
+
+    for rec in formula_records.values():
+        tgt_sh = by_name.get(rec.sheet_name)
+        tgt_reg = _find_region_for_cell(tgt_sh, rec.row, rec.col)
+        for ref in rec.refs:
+            if ref.resolution_status != "resolved" or ref.first is None:
+                continue
+            src_sh = by_name.get(ref.source_sheet)
+            src_reg = _find_region_for_cell(src_sh, ref.first[0], ref.first[1])
+            if src_sh and tgt_sh and src_sh.name == tgt_sh.name and src_reg == tgt_reg:
+                continue
+            key = (ref.source_sheet, src_reg, rec.sheet_name, tgt_reg, ref.ref_kind)
+            counts[key] += 1
+            if len(samples[key]) < 4:
+                samples[key].append(f"{rec.sheet_name}!{rec.coord} <- {ref.source_sheet}!{ref.target_ref}")
+
+    out = [
+        RegionDependencyEdge(
+            source_sheet=src_s,
+            source_region=src_r,
+            target_sheet=tgt_s,
+            target_region=tgt_r,
+            ref_count=cnt,
+            edge_kind=kind,
+            sample_refs=tuple(samples[(src_s, src_r, tgt_s, tgt_r, kind)]),
+        )
+        for (src_s, src_r, tgt_s, tgt_r, kind), cnt in sorted(counts.items(), key=lambda x: -x[1])
+    ]
+    return out[:120]
+
+
+def build_object_dependency_edges(
+    overview: WorkbookOverview,
+    objects: list[WorkbookObjectItem],
+    pivots: list[PivotDetail],
+) -> list[DependencyEdge]:
+    """Build object-level Precedent -> Dependent relationships (distinct from formula dependencies)."""
+    acc_names = {s.name.casefold(): s.name for s in overview.sheets if s.accessible}
+    edges: list[DependencyEdge] = []
+
+    for pv in pivots:
+        if pv.source_sheet and pv.source_sheet != pv.sheet_name and pv.status != "restricted":
+            edges.append(
+                DependencyEdge(
+                    source_sheet=pv.source_sheet,
+                    target_sheet=pv.sheet_name,
+                    ref_count=max(1, len(pv.value_fields)),
+                    edge_kind="object_relationship",
+                    sample_refs=(f"Pivot '{pv.name}' @ {pv.location_ref} <- {pv.source_sheet}!{pv.source_ref or pv.source_table or ''}",),
+                    resolution_status="resolved" if pv.status == "parsed" else "partial",
+                    coverage="metadata",
+                )
+            )
+
+    for obj in objects:
+        if obj.category != "chart":
+            continue
+        for up_sh in obj.metadata.get("upstream_sheets", ()):
+            canon = acc_names.get(str(up_sh).casefold())
+            if canon and canon != obj.sheet_name:
+                edges.append(
+                    DependencyEdge(
+                        source_sheet=canon,
+                        target_sheet=obj.sheet_name,
+                        ref_count=max(1, len(obj.upstream_refs)),
+                        edge_kind="object_relationship",
+                        sample_refs=(f"Chart '{obj.name}' <- {obj.upstream_refs[0] if obj.upstream_refs else canon}",),
+                        resolution_status="resolved",
+                        coverage="metadata",
+                    )
+                )
+    return edges
+
+
+def render_graph_to_svg(
+    nodes: list[tuple[str, float, float, float, float, str, str]],
+    edges: list[tuple[float, float, float, float, str, str]],
+    *,
+    title: str = "ExcelLens Dependency Graph",
+    theme: str = "light",
+    width: int = 1280,
+    height: int = 760,
+) -> str:
+    """Export a pure-Python crisp SVG rendering of nodes (label, x, y, w, h, bg, fg) and edges."""
+    dark = theme == "dark"
+    bg = "#11161D" if dark else "#F8FAFC"
+    ink = "#E6EDF3" if dark else "#162230"
+
+    if not nodes:
+        return f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}"><rect width="{width}" height="{height}" fill="{bg}"/></svg>'
+
+    min_x = min(n[1] for n in nodes) - 40
+    min_y = min(n[2] for n in nodes) - 60
+    max_x = max(n[1] + n[3] for n in nodes) + 40
+    max_y = max(n[2] + n[4] for n in nodes) + 40
+    vb_w = max(200.0, max_x - min_x)
+    vb_h = max(200.0, max_y - min_y)
+
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="{min_x:.1f} {min_y:.1f} {vb_w:.1f} {vb_h:.1f}">',
+        f'<rect x="{min_x:.1f}" y="{min_y:.1f}" width="{vb_w:.1f}" height="{vb_h:.1f}" fill="{bg}"/>',
+        f'<text x="{min_x + 16:.1f}" y="{min_y + 28:.1f}" font-family="Segoe UI, sans-serif" font-size="16" font-weight="700" fill="{ink}">{html.escape(title)}</text>',
+    ]
+    for x1, y1, x2, y2, stroke, dash in edges:
+        cx = (x1 + x2) / 2.0
+        d_attr = ' stroke-dasharray="6,4"' if dash else ""
+        parts.append(
+            f'<path d="M {x1:.1f} {y1:.1f} C {cx:.1f} {y1:.1f}, {cx:.1f} {y2:.1f}, {x2:.1f} {y2:.1f}" '
+            f'fill="none" stroke="{stroke}" stroke-width="1.8"{d_attr}/>'
+        )
+    for label, x, y, w, h, n_bg, n_fg in nodes:
+        parts.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="8" fill="{n_bg}" stroke="{n_fg}" stroke-width="1.5"/>')
+        parts.append(
+            f'<text x="{x + 12:.1f}" y="{y + h / 2 + 4:.1f}" font-family="Segoe UI, sans-serif" font-size="12" font-weight="600" fill="{ink}">'
+            f'{html.escape(label[:34])}</text>'
+        )
+    parts.append("</svg>")
+    return "\n".join(parts)
+

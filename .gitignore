@@ -2,13 +2,18 @@
 /dist/
 /pilot-local/
 /reports/
+/ci_out/
+/ci_release/
 **/__pycache__/
 *.py[cod]
 .pytest_cache/
 .hypothesis/
 .cache/
 .excel-lens-*
+.excellens_session_*
 .strings-*
+*.log
+*.tmp
 *.xlsx
 *.xlsm
 *.xls
@@ -19,3 +24,6 @@
 ExcelLens_Master_Prompt_*.md
 ExcelLens_Final_Review_Handover.md
 /handover/
+/R*_REVIEW_*.zip
+/artifacts/r02_synthetic_outputs/
+/artifacts/r03_batch_outputs/

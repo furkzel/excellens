@@ -1,104 +1,75 @@
 ================================================================================
-EXCELLENS v3.1.0 — YALNIZCA TXT KAYNAK ZIP KURULUM REHBERİ (TÜRKÇE)
+EXCELLENS v3.2.0 — KURULUM VE DAĞITIM REHBERİ (TÜRKÇE)
 ================================================================================
 
+SEÇENEK A — TEK KOMUTLUK ÇEVRİMDIŞI WINDOWS PAKETİ (ExcelLens-v3.2.0-Windows.zip)
+--------------------------------------------------------------------------------
+1. ExcelLens-v3.2.0-Windows.zip paketini doğrudan yerel bir klasöre çıkarın
+   (ör. C:\Approved\ExcelLens):
+     Expand-Archive .\ExcelLens-v3.2.0-Windows.zip -DestinationPath C:\Approved\ExcelLens
+2. Çevrimdışı kurucuyu çalıştırın (.venv oluşturur/kullanır, wheel SHA-256
+   bütünlüğünü doğrular, sabit paketleri internetsiz kurar, yönetici yetkisi gerekmez):
+     Set-Location C:\Approved\ExcelLens
+     .\Install.ps1
+3. ExcelLens'i başlatın:
+     .\ExcelLens.cmd
+
+SEÇENEK B — YALNIZCA TXT KAYNAK PAKETİ (ExcelLens-v3.2.0-Source-TXT.zip)
+--------------------------------------------------------------------------------
 ÖNEMLİ NOTLAR:
-- ExcelLens-v3.1.0-Source-TXT.zip paketi 72 adet okunabilir .txt kaynak/ayar
-  dosyası ile MANIFEST.json.txt, INSTALL_EN.txt ve INSTALL_TR.txt dosyalarını
-  içerir.
+- ExcelLens-v3.2.0-Source-TXT.zip okunabilir .txt kaynak ve ayar dosyaları ile
+  MANIFEST.json.txt, INSTALL_EN.txt ve INSTALL_TR.txt dosyalarını içerir.
 - İkili (binary) wheel, DLL, çalıştırılabilir dosya veya yerel bağımlılık İÇERMEZ.
 - Gerekli çalışma ortamı: Windows x64 + onaylı Python 3.13 (3.13-win_amd64).
 - Gerekli 6 sabitlenmiş paket:
     defusedxml==0.7.1, PySide6-Essentials==6.12.1, shiboken6==6.12.1,
     python-calamine==0.10.0, openpyxl==3.1.5, et_xmlfile==2.0.0
-- Yönetici yetkisi, internet bağlantısı (çevrimdışı wheelhouse kullanıldığında),
-  PowerShell yürütme ilkesi değişikliği veya uç nokta güvenlik ayarı değişikliği
-  GEREKTİRMEZ.
 
---------------------------------------------------------------------------------
 ADIM 1 — SHA-256 DOĞRULAMASI VE İNCELEME KLASÖRÜNE ÇIKARMA
---------------------------------------------------------------------------------
-$WorkDir   = 'C:\Approved\ExcelLens'
-$ReviewDir = Join-Path $WorkDir 'Review'
-Set-Location $WorkDir
-(Get-FileHash .\ExcelLens-v3.1.0-Source-TXT.zip -Algorithm SHA256).Hash
-Get-Content .\ExcelLens-v3.1.0-Source-TXT.zip.sha256
-Expand-Archive .\ExcelLens-v3.1.0-Source-TXT.zip -DestinationPath $ReviewDir
+  $WorkDir   = 'C:\Approved\ExcelLens'
+  $ReviewDir = Join-Path $WorkDir 'Review'
+  Set-Location $WorkDir
+  (Get-FileHash .\ExcelLens-v3.2.0-Source-TXT.zip -Algorithm SHA256).Hash
+  Get-Content .\ExcelLens-v3.2.0-Source-TXT.zip.sha256
+  Expand-Archive .\ExcelLens-v3.2.0-Source-TXT.zip -DestinationPath $ReviewDir
 
---------------------------------------------------------------------------------
-ADIM 2 — KAYNAK BİLDİRİMİNİ İNCELEME (MANIFEST.json.txt)
---------------------------------------------------------------------------------
-$Manifest = Get-Content (Join-Path $ReviewDir 'MANIFEST.json.txt') -Raw | ConvertFrom-Json
-$Manifest | Select-Object product, product_version, release_tag, source_commit, supported_runtime
-$Manifest.required_runtime_dependencies | Format-Table package, version, wheel_filename, license -AutoSize
-$Manifest.files | Format-Table distributed_path, original_path, size_bytes -AutoSize
-
---------------------------------------------------------------------------------
-ADIM 3 — ONAYLI KAYNAK DOSYALARI YENİ UYGULAMA KLASÖRÜNE AKTARMA
---------------------------------------------------------------------------------
-# Yerel olmayan/UNC hedefleri, mevcut klasörlerin üzerine yazmayı, yol dışına
-# taşmayı (traversal) ve SHA-256 uyuşmazlıklarını reddeder; dosyaları çalıştırmaz.
-$AppDir = Join-Path $WorkDir 'App'
-if ($AppDir -match '^(\\\\|//)' -or (Test-Path -LiteralPath $AppDir)) {
-  throw "Hedef yeni bir yerel klasör olmalıdır: $AppDir"
-}
-New-Item -ItemType Directory -Path $AppDir | Out-Null
-$ReviewRoot = (Resolve-Path -LiteralPath $ReviewDir).Path.TrimEnd('\') + '\'
-$AppRoot    = (Resolve-Path -LiteralPath $AppDir).Path.TrimEnd('\') + '\'
-foreach ($f in $Manifest.files) {
-  if ($f.original_path -match '(^|[\\/])\.\.([\\/]|$)|^[\\/]|:' -or
-      $f.distributed_path -match '(^|[\\/])\.\.([\\/]|$)|^[\\/]|:') {
-    throw "Manifest içinde güvensiz yol: $($f.original_path)"
+ADIM 2 — MANIFEST.json.txt İNCELEMESİ VE KAYNAK DOSYALARI AKTARMA
+  $Manifest = Get-Content (Join-Path $ReviewDir 'MANIFEST.json.txt') -Raw | ConvertFrom-Json
+  $AppDir = Join-Path $WorkDir 'App'
+  if ($AppDir -match '^(\\\\|//)' -or (Test-Path -LiteralPath $AppDir)) {
+    throw "Hedef yeni bir yerel klasör olmalıdır: $AppDir"
   }
-  $src = [System.IO.Path]::GetFullPath((Join-Path $ReviewRoot $f.distributed_path))
-  $dst = [System.IO.Path]::GetFullPath((Join-Path $AppRoot $f.original_path))
-  if (-not $src.StartsWith($ReviewRoot, [System.StringComparison]::OrdinalIgnoreCase) -or
-      -not $dst.StartsWith($AppRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
-    throw "Yol dışına taşma reddedildi: $($f.original_path)"
+  New-Item -ItemType Directory -Path $AppDir | Out-Null
+  $ReviewRoot = (Resolve-Path -LiteralPath $ReviewDir).Path.TrimEnd('\') + '\'
+  $AppRoot    = (Resolve-Path -LiteralPath $AppDir).Path.TrimEnd('\') + '\'
+  foreach ($f in $Manifest.files) {
+    if ($f.original_path -match '(^|[\\/])\.\.([\\/]|$)|^[\\/]|:' -or
+        $f.distributed_path -match '(^|[\\/])\.\.([\\/]|$)|^[\\/]|:') {
+      throw "Manifest içinde güvensiz yol: $($f.original_path)"
+    }
+    $src = [System.IO.Path]::GetFullPath((Join-Path $ReviewRoot $f.distributed_path))
+    $dst = [System.IO.Path]::GetFullPath((Join-Path $AppRoot $f.original_path))
+    if (-not $src.StartsWith($ReviewRoot, [System.StringComparison]::OrdinalIgnoreCase) -or
+        -not $dst.StartsWith($AppRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
+      throw "Yol dışına taşma reddedildi: $($f.original_path)"
+    }
+    if ((Get-FileHash -LiteralPath $src -Algorithm SHA256).Hash.ToLower() -ne $f.sha256) {
+      throw "SHA-256 uyuşmazlığı: $($f.distributed_path)"
+    }
+    New-Item -ItemType Directory -Force -Path (Split-Path $dst -Parent) | Out-Null
+    Copy-Item -LiteralPath $src -Destination $dst
   }
-  if (Test-Path -LiteralPath $dst) { throw "Üzerine yazma reddedildi: $dst" }
-  if ((Get-FileHash -LiteralPath $src -Algorithm SHA256).Hash.ToLower() -ne $f.sha256) {
-    throw "SHA-256 uyuşmazlığı: $($f.distributed_path)"
-  }
-  New-Item -ItemType Directory -Force -Path (Split-Path $dst -Parent) | Out-Null
-  Copy-Item -LiteralPath $src -Destination $dst
-}
 
---------------------------------------------------------------------------------
-ADIM 4 — ONAYLI PYTHON 3.13 x64 SANAL ORTAMINI OLUŞTURMA VEYA SEÇME
---------------------------------------------------------------------------------
-Set-Location $AppDir
-py -3.13 -m venv .venv
-$Python = (Resolve-Path '.\.venv\Scripts\python.exe').Path
+ADIM 3 — BAĞIMLILIK KURULUMU VE BAŞLATMA
+  # ExcelLens-v3.2.0-Wheelhouse-Windows-x64.zip $DepsDir klasörüne çıkarıldığında:
+  $DepsDir = Join-Path $WorkDir 'Deps'
+  Expand-Archive (Join-Path $WorkDir 'ExcelLens-v3.2.0-Wheelhouse-Windows-x64.zip') -DestinationPath $DepsDir
+  Set-Location $AppDir
+  .\Install.ps1 -Wheelhouse (Join-Path $DepsDir 'wheelhouse')
+  .\ExcelLens.cmd
 
-# Not: PATH üzerindeki `python` zaten Python 3.13 x64 ise `python -m venv .venv`
-# komutu da aynı şekilde çalışır. Onaylı bir Python 3.13 x64 ortamında 6 sabit
-# paket zaten kuruluysa $Python değişkenini o ortamın python.exe yoluna ayarlayıp
-# Adım 5'i atlayabilirsiniz.
-
---------------------------------------------------------------------------------
-ADIM 5 — 6 SABİTLENMİŞ BAĞIMLILIĞI KURMA
---------------------------------------------------------------------------------
-# Seçenek 5A — ExcelLens-v3.1.0-Wheelhouse-Windows-x64.zip ile (Çevrimdışı):
-$DepsDir = Join-Path $WorkDir 'Deps'
-(Get-FileHash (Join-Path $WorkDir 'ExcelLens-v3.1.0-Wheelhouse-Windows-x64.zip') -Algorithm SHA256).Hash
-Get-Content (Join-Path $WorkDir 'ExcelLens-v3.1.0-Wheelhouse-Windows-x64.zip.sha256')
-Expand-Archive (Join-Path $WorkDir 'ExcelLens-v3.1.0-Wheelhouse-Windows-x64.zip') -DestinationPath $DepsDir
-$Wheels = (Resolve-Path (Join-Path $DepsDir 'wheelhouse')).Path
-& $Python -m pip --disable-pip-version-check install --no-index --only-binary=:all: --require-hashes --find-links "$Wheels" `
-  -r requirements.txt -r requirements-optional.txt -r requirements-explorer.txt
-
-# Seçenek 5B — Kurumun onaylı iç paket deposundan (wheelhouse indirmeden):
-# $IndexUrl = '<OnayliIcPaketDeposuURL>'
-# & $Python -m pip --disable-pip-version-check install --index-url "$IndexUrl" --only-binary=:all: --require-hashes `
-#   -r requirements.txt -r requirements-optional.txt -r requirements-explorer.txt
-
---------------------------------------------------------------------------------
-ADIM 6 — DOĞRULAMA VE EXCELLENS'İ BAŞLATMA
---------------------------------------------------------------------------------
-& $Python -m pip check
-& $Python main.py --version
-& $Python main.py --check
-.\ExcelLens.cmd
-
-# Doğrudan GUI başlatma alternatifi: & .\.venv\Scripts\pythonw.exe .\main.py --gui
+  # Veya çevrimdışı wheelhouse yerine onaylı kurum içi Python deposundan:
+  # py -3.13 -m venv .venv
+  # .\.venv\Scripts\python.exe -m pip install --index-url "<OnayliIcPaketDeposuURL>" --only-binary=:all: --require-hashes `
+  #   -r requirements.txt -r requirements-optional.txt -r requirements-explorer.txt
+  # .\ExcelLens.cmd

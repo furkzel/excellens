@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 import math
+from pathlib import Path
 import re
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPointF, QRectF, Qt, Signal
@@ -10,6 +11,7 @@ from PySide6.QtGui import (
     QBrush,
     QColor,
     QFont,
+    QImage,
     QPainter,
     QPainterPath,
     QPen,
@@ -17,7 +19,9 @@ from PySide6.QtGui import (
     QWheelEvent,
 )
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
+    QFileDialog,
     QFrame,
     QGraphicsItem,
     QGraphicsPathItem,
@@ -41,7 +45,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..i18n import tr
-from ..intelligence import build_cell_lineage
+from ..intelligence import build_cell_lineage, compute_reachability, find_dependency_paths, render_graph_to_svg
 from ..models import (
     DependencyEdge,
     ExternalLinkItem,
@@ -352,6 +356,7 @@ class DependenciesView(QWidget):
     navigate_to_cell = Signal(str, int, int)
     reverse_lineage_requested = Signal(str, int, int)
     inspect_further_requested = Signal(str)
+    presentation_toggled = Signal(bool)
 
     def __init__(self, lang: str = "en", parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -361,7 +366,11 @@ class DependenciesView(QWidget):
         self._intel: WorkbookIntelligence | None = None
         self._selected_map_node: str | None = None
         self._selected_map_edge: DependencyEdge | None = None
+        self._highlighted_path_nodes: set[str] = set()
+        self._highlighted_path_edges: set[tuple[str, str]] = set()
         self._filtered_map_edges: list[DependencyEdge] = []
+        self._last_map_nodes: list[tuple[str, float, float, float, float, str, str]] = []
+        self._last_map_edges_svg: list[tuple[float, float, float, float, str, str]] = []
         self._current_lineage: LineageGraph | None = None
         self._selected_lineage_node: LineageNode | None = None
         self._lineage_formula_keys: list[tuple[str, int, int]] = []
@@ -427,18 +436,24 @@ class DependenciesView(QWidget):
         tb = QHBoxLayout()
         tb.setSpacing(6)
         self.map_search = QLineEdit()
-        self.map_search.setMinimumWidth(135)
-        self.map_search.setMaximumWidth(185)
+        self.map_search.setMinimumWidth(95)
+        self.map_search.setMaximumWidth(135)
         self.map_search.textChanged.connect(self._render_workbook_map)
 
         self.map_filter = QComboBox()
+        self.map_filter.setMaximumWidth(120)
         self.map_filter.currentIndexChanged.connect(self._render_workbook_map)
 
         self.map_layout_combo = QComboBox()
+        self.map_layout_combo.setMaximumWidth(125)
         self.map_layout_combo.currentIndexChanged.connect(self._render_workbook_map)
 
         self.map_limit_combo = QComboBox()
+        self.map_limit_combo.setMaximumWidth(105)
         self.map_limit_combo.currentIndexChanged.connect(self._render_workbook_map)
+
+        self.map_hide_iso_chk = QCheckBox()
+        self.map_hide_iso_chk.toggled.connect(self._render_workbook_map)
 
         self.map_count_lbl = QLabel("")
         self.map_count_lbl.setObjectName("Muted")
@@ -449,18 +464,70 @@ class DependenciesView(QWidget):
         self.map_zoom_out.setFixedWidth(30)
         self.map_fit_btn = QPushButton()
         self.map_reset_btn = QPushButton()
+        self.map_pres_btn = QPushButton()
+        self.map_pres_btn.setCheckable(True)
+        self.map_pres_btn.toggled.connect(self.presentation_toggled.emit)
+        self.map_png_btn = QPushButton()
+        self.map_png_btn.clicked.connect(self._export_map_png)
+        self.map_svg_btn = QPushButton()
+        self.map_svg_btn.clicked.connect(self._export_map_svg)
 
         tb.addWidget(self.map_search)
         tb.addWidget(self.map_filter)
         tb.addWidget(self.map_layout_combo)
         tb.addWidget(self.map_limit_combo)
+        tb.addWidget(self.map_hide_iso_chk)
         tb.addWidget(self.map_count_lbl)
         tb.addStretch(1)
         tb.addWidget(self.map_zoom_in)
         tb.addWidget(self.map_zoom_out)
         tb.addWidget(self.map_fit_btn)
         tb.addWidget(self.map_reset_btn)
+        tb.addWidget(self.map_pres_btn)
+        tb.addWidget(self.map_png_btn)
+        tb.addWidget(self.map_svg_btn)
         lay.addLayout(tb)
+
+        # Dependency Path Finder + Technical Panel Toggle Row
+        pf_row = QHBoxLayout()
+        pf_row.setSpacing(6)
+        self.path_from_lbl = QLabel()
+        self.path_from_combo = QComboBox()
+        self.path_from_combo.setMinimumWidth(130)
+        self.path_to_lbl = QLabel()
+        self.path_to_combo = QComboBox()
+        self.path_to_combo.setMinimumWidth(130)
+        self.path_find_btn = QPushButton()
+        self.path_find_btn.clicked.connect(self._on_find_path)
+        self.path_clear_btn = QPushButton("✕")
+        self.path_clear_btn.setFixedWidth(28)
+        self.path_clear_btn.clicked.connect(self._on_clear_path)
+        self.path_result_lbl = QLabel("")
+        self.path_result_lbl.setObjectName("Muted")
+        self.tech_toggle_btn = QPushButton()
+        self.tech_toggle_btn.setCheckable(True)
+        self.tech_toggle_btn.toggled.connect(self._toggle_tech_panel)
+        pf_row.addWidget(self.path_from_lbl)
+        pf_row.addWidget(self.path_from_combo)
+        pf_row.addWidget(self.path_to_lbl)
+        pf_row.addWidget(self.path_to_combo)
+        pf_row.addWidget(self.path_find_btn)
+        pf_row.addWidget(self.path_clear_btn)
+        pf_row.addWidget(self.path_result_lbl, 1)
+        pf_row.addWidget(self.tech_toggle_btn)
+        lay.addLayout(pf_row)
+
+        # Collapsible Technical Graph Panel (Bottlenecks, SCC Cycles, Region Dependencies)
+        self.tech_panel = QFrame()
+        self.tech_panel.setObjectName("Card")
+        self.tech_panel.setVisible(False)
+        tp_lay = QVBoxLayout(self.tech_panel)
+        tp_lay.setContentsMargins(10, 8, 10, 8)
+        tp_lay.setSpacing(4)
+        self.tech_summary_lbl = QLabel("—")
+        self.tech_summary_lbl.setWordWrap(True)
+        tp_lay.addWidget(self.tech_summary_lbl)
+        lay.addWidget(self.tech_panel)
 
         # Graph + Bottom Details Splitter
         splitter = QSplitter(Qt.Orientation.Vertical)
@@ -702,6 +769,7 @@ class DependenciesView(QWidget):
             [
                 ("all", "dep_filter_all"),
                 ("internal", "dep_filter_internal"),
+                ("objects", "dep_filter_objects"),
                 ("external", "dep_filter_external"),
                 ("unresolved", "dep_filter_unresolved"),
             ],
@@ -714,8 +782,16 @@ class DependenciesView(QWidget):
             self.map_limit_combo,
             [(100, "dep_limit_100"), (250, "dep_limit_250"), (0, "dep_limit_all")],
         )
+        self.map_hide_iso_chk.setText(tr(lang, "dep_hide_isolated"))
         self.map_fit_btn.setText(tr(lang, "dep_fit"))
         self.map_reset_btn.setText(tr(lang, "dep_reset"))
+        self.map_pres_btn.setText(tr(lang, "presentation_mode"))
+        self.map_png_btn.setText(tr(lang, "export_png"))
+        self.map_svg_btn.setText(tr(lang, "export_svg"))
+        self.path_from_lbl.setText(tr(lang, "dep_path_from"))
+        self.path_to_lbl.setText(tr(lang, "dep_path_to"))
+        self.path_find_btn.setText(tr(lang, "dep_find_path"))
+        self.tech_toggle_btn.setText(tr(lang, "dep_tech_panel"))
         self.map_open_sheet_btn.setText(tr(lang, "dep_open_sheet"))
         self.map_inspect_btn.setText(tr(lang, "dep_inspect_further"))
 
@@ -797,7 +873,21 @@ class DependenciesView(QWidget):
         self._intel = intelligence
         self._selected_map_node = None
         self._selected_map_edge = None
+        self._highlighted_path_nodes.clear()
+        self._highlighted_path_edges.clear()
+        self.path_result_lbl.setText("")
 
+        acc_names = [s.name for s in overview.sheets if s.accessible]
+        for cb in (self.path_from_combo, self.path_to_combo):
+            cb.blockSignals(True)
+            cb.clear()
+            for nm in acc_names:
+                cb.addItem(nm, nm)
+            cb.blockSignals(False)
+        if len(acc_names) >= 2:
+            self.path_to_combo.setCurrentIndex(len(acc_names) - 1)
+
+        self._update_tech_panel()
         self._update_metrics_strip()
         self._render_workbook_map()
         self._populate_lineage_selector()
@@ -805,6 +895,94 @@ class DependenciesView(QWidget):
         self.matrix_model.set_data_source(overview, intelligence.edges, self.mat_search.text())
         self.mat_jump_btn.setVisible(False)
         self.mat_detail_lbl.setText("—")
+
+    def _toggle_tech_panel(self, visible: bool) -> None:
+        self.tech_panel.setVisible(visible)
+
+    def _update_tech_panel(self) -> None:
+        if self._intel is None:
+            self.tech_summary_lbl.setText("—")
+            return
+        lines: list[str] = []
+        bns = self._intel.bottlenecks
+        if bns:
+            top_b = ", ".join(
+                f"{b.sheet_name} (C_B={b.betweenness:.1f}, in={b.in_degree}, out={b.out_degree})"
+                for b in bns[:5]
+            )
+            lines.append(f"Structural Connectors / Bottlenecks: {top_b}")
+        gm = self._intel.graph_metrics
+        if gm and gm.scc_groups:
+            cyc_txt = "; ".join(" ↔ ".join(g) for g in gm.scc_groups[:4])
+            lines.append(
+                f"Sheet-Level Cyclic Groups (SCC): {cyc_txt} "
+                "(sheet-level mutual references, not necessarily cell circularity)"
+            )
+        if self._intel.region_edges:
+            re_txt = "; ".join(
+                f"{re_item.source_sheet}!{re_item.source_region} → {re_item.target_sheet}!{re_item.target_region} ({re_item.ref_count})"
+                for re_item in self._intel.region_edges[:4]
+            )
+            lines.append(f"Top Region Dependencies: {re_txt}")
+        self.tech_summary_lbl.setText("\n".join(lines) if lines else "No structural bottlenecks or sheet-level cycles observed.")
+
+    def _on_find_path(self) -> None:
+        if self._overview is None or self._intel is None:
+            return
+        src = self.path_from_combo.currentData()
+        tgt = self.path_to_combo.currentData()
+        if not src or not tgt:
+            return
+        res = find_dependency_paths(self._overview, self._intel.edges, src, tgt)
+        self._highlighted_path_nodes.clear()
+        self._highlighted_path_edges.clear()
+        if not res.paths:
+            self.path_result_lbl.setText(
+                f"No observed path {src} → {tgt}." + (f" ({res.coverage_warning})" if res.coverage_warning else "")
+            )
+        else:
+            best = res.paths[0]
+            self._highlighted_path_nodes.update(best)
+            for a, b in zip(best, best[1:]):
+                self._highlighted_path_edges.add((a, b))
+            self.path_result_lbl.setText(f"Path ({res.shortest_hops} hop(s)): {' → '.join(best)}")
+        self._render_workbook_map()
+
+    def _on_clear_path(self) -> None:
+        self._highlighted_path_nodes.clear()
+        self._highlighted_path_edges.clear()
+        self.path_result_lbl.setText("")
+        self._render_workbook_map()
+
+    def _export_map_png(self) -> None:
+        rect = self.map_scene.itemsBoundingRect()
+        if rect.isEmpty():
+            return
+        dest, _ = QFileDialog.getSaveFileName(self, tr(self._lang, "export_png"), "workbook_map.png", "PNG (*.png)")
+        if not dest:
+            return
+        img = QImage(1400, 860, QImage.Format.Format_ARGB32)
+        pal = PALETTES.get(self._theme, PALETTES["light"])
+        img.fill(QColor(pal["surface"]))
+        painter = QPainter(img)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        self.map_scene.render(painter)
+        painter.end()
+        img.save(dest, "PNG")
+
+    def _export_map_svg(self) -> None:
+        if not self._last_map_nodes:
+            return
+        dest, _ = QFileDialog.getSaveFileName(self, tr(self._lang, "export_svg"), "workbook_map.svg", "SVG (*.svg)")
+        if not dest:
+            return
+        svg = render_graph_to_svg(
+            self._last_map_nodes,
+            self._last_map_edges_svg,
+            title=f"ExcelLens Workbook Map — {self._overview.file_name if self._overview else ''}",
+            theme=self._theme,
+        )
+        Path(dest).write_text(svg, encoding="utf-8")
 
     def focus_formula_lineage(self, sheet_name: str, row: int, col: int) -> None:
         """Open Formula Lineage sub-tab focused on a specific cell."""
@@ -881,6 +1059,8 @@ class DependenciesView(QWidget):
         for e in self._intel.edges:
             if filt == "internal" and e.edge_kind not in ("cross_sheet", "named_range", "structured_table"):
                 continue
+            if filt == "objects" and e.edge_kind != "object_relationship":
+                continue
             if filt == "external" and e.edge_kind != "external_ref":
                 continue
             if filt == "unresolved" and e.edge_kind not in ("unresolved_or_dynamic", "restricted_ref"):
@@ -896,9 +1076,11 @@ class DependenciesView(QWidget):
         )
         self._populate_map_table(shown_edges)
 
-        # Build visible node set: always include accessible & restricted sheets (even isolated ones!)
+        # Build visible node set (optionally hiding isolated sheets)
         sheet_by_name = {s.name: s for s in self._overview.sheets}
         sheet_by_alias = {s.alias: s for s in self._overview.sheets}
+        connected_in_shown = {e.source_sheet for e in shown_edges} | {e.target_sheet for e in shown_edges}
+        hide_iso = self.map_hide_iso_chk.isChecked()
         node_names: list[str] = []
         seen_nodes: set[str] = set()
 
@@ -907,6 +1089,8 @@ class DependenciesView(QWidget):
             if term and term not in sh.name.casefold() and term not in label.casefold():
                 continue
             key = sh.name if sh.accessible else sh.alias
+            if hide_iso and key not in connected_in_shown:
+                continue
             if key not in seen_nodes:
                 seen_nodes.add(key)
                 node_names.append(key)
@@ -996,7 +1180,7 @@ class DependenciesView(QWidget):
                 c_lbl.setPos(min_x + 6, min_y + 2)
                 c_lbl.setZValue(0.1)
 
-        # Determine connected highlight set
+        # Determine connected / path highlight set
         sel_node = self._selected_map_node
         connected_nodes: set[str] = {sel_node} if sel_node else set()
         if sel_node:
@@ -1005,6 +1189,11 @@ class DependenciesView(QWidget):
                     connected_nodes.add(e.target_sheet)
                 elif e.target_sheet == sel_node:
                     connected_nodes.add(e.source_sheet)
+        if self._highlighted_path_nodes:
+            connected_nodes.update(self._highlighted_path_nodes)
+
+        self._last_map_nodes = []
+        self._last_map_edges_svg = []
 
         # Draw edges
         for idx, e in enumerate(shown_edges):
@@ -1013,13 +1202,19 @@ class DependenciesView(QWidget):
             sx, sy = positions[e.source_sheet]
             tx, ty = positions[e.target_sheet]
 
+            in_path = (e.source_sheet, e.target_sheet) in self._highlighted_path_edges
             is_hl = (
-                sel_node is None
+                in_path
+                or (not self._highlighted_path_edges and sel_node is None)
                 or e.source_sheet == sel_node
                 or e.target_sheet == sel_node
                 or self._selected_map_edge == e
             )
-            if e.edge_kind == "external_ref":
+            if in_path:
+                e_color = QColor("#16A34A")
+            elif e.edge_kind == "object_relationship":
+                e_color = QColor(pal["teal"])
+            elif e.edge_kind == "external_ref":
                 e_color = QColor(pal["node_external_fg"])
             elif e.edge_kind in ("unresolved_or_dynamic", "restricted_ref"):
                 e_color = QColor(pal["err_fg"])
@@ -1029,9 +1224,9 @@ class DependenciesView(QWidget):
             if not is_hl:
                 e_color.setAlpha(45)
 
-            width = 1.4 + min(3.2, math.log1p(e.ref_count) * 0.65)
+            width = (2.8 if in_path else 1.4) + min(3.2, math.log1p(e.ref_count) * 0.65)
             pen = QPen(e_color, width)
-            if e.edge_kind in ("external_ref", "unresolved_or_dynamic", "restricted_ref"):
+            if e.edge_kind in ("external_ref", "unresolved_or_dynamic", "restricted_ref", "object_relationship"):
                 pen.setStyle(Qt.PenStyle.DashLine)
 
             # Anchor on left/right edges of boxes when L->R, else center-offset
@@ -1069,6 +1264,9 @@ class DependenciesView(QWidget):
             )
             self.map_scene.addItem(e_item)
             _draw_arrowhead(self.map_scene, p_end, arrow_prev, e_color, size=8.0, z_value=1.6 if is_hl else 0.6)
+            self._last_map_edges_svg.append(
+                (p_start.x(), p_start.y(), p_end.x(), p_end.y(), e_color.name(), "1" if pen.style() == Qt.PenStyle.DashLine else "")
+            )
 
             if is_hl and len(shown_edges) <= 45:
                 mid = path.pointAtPercent(0.5)
@@ -1111,8 +1309,9 @@ class DependenciesView(QWidget):
                 tooltip = f"{nm}\n{sub_txt}"
 
             bg_c, fg_c = _node_palette_colors(pal, role_key)
-            is_selected = sel_node == nm
-            dimmed = bool(sel_node and nm not in connected_nodes)
+            is_selected = sel_node == nm or nm in self._highlighted_path_nodes
+            dimmed = bool((sel_node or self._highlighted_path_nodes) and nm not in connected_nodes)
+            self._last_map_nodes.append((title, cx - node_w / 2, cy - node_h / 2, node_w, node_h, bg_c.name(), fg_c.name()))
 
             rect_item = _InteractiveNodeItem(
                 QRectF(cx - node_w / 2, cy - node_h / 2, node_w, node_h),

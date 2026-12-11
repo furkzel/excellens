@@ -1,13 +1,13 @@
-"""Centralized product, engine, schema, and build-identity constants for ExcelLens 3.1."""
+"""Centralized product, engine, schema, and build-identity constants for ExcelLens 3.2."""
 
 PRODUCT_NAME = "ExcelLens"
-PRODUCT_VERSION = "3.1.0"
-ENGINE_VERSION = "3.1.0"
+PRODUCT_VERSION = "3.2.0"
+ENGINE_VERSION = "3.2.0"
 REPORT_SCHEMA_VERSION = 2
 PLAN_SCHEMA_VERSION = 2
 CONTRACT_SCHEMA_VERSION = 1
 MAPPING_SCHEMA_VERSION = 1
-BUILD_IDENTITY = "v3.1.0-offline-win64"
+BUILD_IDENTITY = "v3.2.0-offline-win64"
 VERIFIED_PYTHON_MATRIX = ("3.13-win_amd64",)
 
 

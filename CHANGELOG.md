@@ -1,5 +1,15 @@
 # Değişiklikler
 
+## 3.2.0 (Stabilization & Universal Discovery)
+
+- **Paylaşımlı Oturum ve Uyarlanabilir Kaynak Yöneticisi (`src/explorer/session.py`, `resources.py`)**: Tek salt-okunur `WorkbookSession`, P04 gözlem kontratı (`CellObservation`), sınırlı LRU sayfa/gözlem/X-Ray/AST önbellekleri, dize paylaşımı, isteğe bağlı yalıtılmış geçici disk önbelleği (`TempSessionStore`) ve terk edilmiş oturum temizliği eklendi.
+- **Aşamalı Tarama ve Evrensel Mekanik Tarayıcı (`src/explorer/scanner.py`, `discovery.py`)**: Quick Scan, etkileşimli işlemlere yol veren Adaptive Scan ve seyrek uzak bölgeleri destekleyen Deep Scan eklendi; sıfır / boş / boş metin / yer tutucu / Excel hatası / eksik önbellek ayrımı korundu. Bağlı bileşenler, boşluk/yoğunluk/stil geçişleri ile gelişmiş bölge keşfi ve oturum bazlı **Manuel Bölgeler** eklendi.
+- **Pivot ve Evrensel Nesne Zekâsı (`src/explorer/objects.py`)**: `pivotCacheRecords` okunmadan statik Pivot satır/sütun/filtre/değer/gruplama/hesaplanmış alan ve yenileme üstverisi çıkarımı; grafik seri referansları (`<c:f>`), koşullu biçimlendirme, veri doğrulama, yorumlar, Power Query ve statik VBA envanteri ile OOXML paket ayak izi analizi eklendi.
+- **Formül AST ve Deterministik Açıklamalar (`src/explorer/formula_ast.py`)**: Sınırlı özyinelemeli AST ayrıştırıcı, referans sabitleme/geniş aralık/yedekli hesaplama göstergeleri ve yerel EN/TR deterministik sözdizimsel formül açıklamaları eklendi.
+- **Workbook X-Ray ve Çizge Zekâsı (`src/explorer/xray.py`, `ui/xray_view.py`, `intelligence.py`, `ui/dependencies_view.py`)**: 12 katmanlı seyrek-karo X-Ray çalışma alanı, taranmamış alan taraması, daraltılabilir Explorer mini önizlemesi, Dependency Path Finder, Brandes arasındalık darboğaz analizi, sunum modu ve PNG/SVG dışa aktarma eklendi.
+- **Mimari Zekâ, Sağlık Skoru ve Evrensel Arama (`src/explorer/health.py`, `search.py`, `ui/search_dialog.py`, `ui/settings_dialog.py`)**: Açıklanabilir 0–100 Yapısal Sağlık Skoru + İyileştirme Danışmanı, `Ctrl+F` artımlı Evrensel Arama ve Gelişmiş Kaynak Ayarları iletişim kutusu eklendi; 5 ana çalışma alanına (**Genel Bakış**, **Keşif**, **X-Ray**, **Bağımlılıklar**, **Veri Stüdyosu**) geçildi.
+- **Kurulum ve Paketleme (`Install.ps1`, `tools/build_pilot.py`, `tools/build_txt_distribution.py`)**: Tek komutluk çevrimdışı `.\Install.ps1` kurucusu eklendi; kullanıcı paketlerinden geliştirici/test dosyaları arındırıldı.
+
 ## 3.1.0 (Workbook Intelligence — Nihai Sürüm)
 
 - **Birleşik Bağımlılık ve Köken Zekâsı (`src/explorer/intelligence.py`, `models.py`, `discovery.py`, `formulas.py`)**: Tüm görünümler için ortak `WorkbookIntelligence` modeli eklendi; kullanıcıya dönük akış **Öncül → Bağımlı (Precedent → Dependent)** yönünde standartlaştırıldı. Harici çalışma kitabı kimlikleri, adlandırılmış aralıklar, yapılandırılmış tablo referansları, tam satır/sütun aralıkları ve paylaşımlı formüller kompakt biçimde çözümlendi; oturum sırasında kaynak dosya değişim kontrolü (`source_changed`) eklendi.

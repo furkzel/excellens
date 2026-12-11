@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QHeaderView,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QPushButton,
@@ -21,7 +22,9 @@ from PySide6.QtWidgets import (
 
 from ..i18n import tr
 from ..models import CellInfo, RegionInfo, SheetPage, SheetSummary
+from ..xray import XRaySheetMap
 from .theme import PALETTES
+from .xray_view import XRayMiniPreviewWidget
 
 
 class SheetTableModel(QAbstractTableModel):
@@ -117,11 +120,14 @@ class SheetTableModel(QAbstractTableModel):
 
 
 class WorksheetView(QWidget):
-    """Responsive spreadsheet-like explorer with pagination, search, region jump, and formula bar."""
+    """Responsive spreadsheet-like explorer with pagination, search, manual regions, and X-Ray preview."""
 
     page_requested = Signal(str, int, bool, object)  # sheet_name, page_index, include_formulas, RegionInfo|None
     cell_selected = Signal(object)  # CellInfo | None
     explore_lineage_requested = Signal(str, int, int)  # sheet_name, row, col
+    manual_region_requested = Signal(str, str, int, int, int, int)  # sheet, name, r1, c1, r2, c2
+    deep_scan_sheet_requested = Signal(str)
+    xray_navigate_requested = Signal(str, int, int)
 
     def __init__(self, lang: str = "en", parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -176,11 +182,13 @@ class WorksheetView(QWidget):
         toolbar.setSpacing(6)
 
         self.region_combo = QComboBox()
-        self.region_combo.setMinimumWidth(160)
+        self.region_combo.setMinimumWidth(130)
+        self.region_combo.setMaximumWidth(175)
         self.region_combo.currentIndexChanged.connect(self._on_region_changed)
 
         self.search_edit = QLineEdit()
-        self.search_edit.setMaximumWidth(220)
+        self.search_edit.setMinimumWidth(100)
+        self.search_edit.setMaximumWidth(155)
         self.search_edit.textChanged.connect(self._on_search_changed)
         self.search_next_btn = QPushButton("↓")
         self.search_next_btn.setFixedWidth(30)
@@ -195,6 +203,12 @@ class WorksheetView(QWidget):
         self.copy_btn = QPushButton()
         self.copy_btn.clicked.connect(self.copy_selection)
 
+        self.manual_reg_btn = QPushButton()
+        self.manual_reg_btn.clicked.connect(self._on_add_manual_region)
+
+        self.deep_sheet_btn = QPushButton()
+        self.deep_sheet_btn.clicked.connect(self._on_deep_scan_sheet)
+
         self.prev_btn = QPushButton()
         self.prev_btn.clicked.connect(lambda: self._go_page(self._page_index - 1))
         self.page_info_lbl = QLabel("—")
@@ -208,6 +222,8 @@ class WorksheetView(QWidget):
         toolbar.addWidget(self.match_lbl)
         toolbar.addStretch(1)
         toolbar.addWidget(self.formulas_chk)
+        toolbar.addWidget(self.manual_reg_btn)
+        toolbar.addWidget(self.deep_sheet_btn)
         toolbar.addWidget(self.copy_btn)
         toolbar.addWidget(self.prev_btn)
         toolbar.addWidget(self.page_info_lbl)
@@ -249,10 +265,14 @@ class WorksheetView(QWidget):
         self.table.selectionModel().currentChanged.connect(self._on_current_cell_changed)
         g_lay.addWidget(self.table, 1)
 
-        # Column summary footer strip
+        # Column summary footer strip + collapsible X-Ray mini-preview
         self.col_summary_lbl = QLabel("")
         self.col_summary_lbl.setObjectName("Muted")
         g_lay.addWidget(self.col_summary_lbl)
+
+        self.xray_mini = XRayMiniPreviewWidget(lang)
+        self.xray_mini.navigate_requested.connect(self.xray_navigate_requested.emit)
+        g_lay.addWidget(self.xray_mini)
 
         self.stack.addWidget(grid_page)
 
@@ -263,6 +283,10 @@ class WorksheetView(QWidget):
 
     def set_theme(self, theme: str) -> None:
         self.model.set_theme(theme)
+        self.xray_mini.set_theme(theme)
+
+    def set_xray_map(self, xray_map: XRaySheetMap | None) -> None:
+        self.xray_mini.set_map(xray_map)
 
     def retranslate(self, lang: str) -> None:
         self._lang = lang
@@ -270,10 +294,13 @@ class WorksheetView(QWidget):
         self.restricted_title.setText(tr(lang, "ws_restricted_title"))
         self.restricted_body.setText(tr(lang, "ws_restricted_body"))
         self.search_edit.setPlaceholderText(tr(lang, "ws_search_placeholder"))
+        self.manual_reg_btn.setText(tr(lang, "manual_region_add"))
+        self.deep_sheet_btn.setText(tr(lang, "deep_scan_sheet"))
         self.copy_btn.setText(tr(lang, "ws_copy"))
         self.explore_lineage_btn.setText(tr(lang, "ws_explore_lineage"))
         self.prev_btn.setText(tr(lang, "ws_prev_page"))
         self.next_btn.setText(tr(lang, "ws_next_page"))
+        self.xray_mini.retranslate(lang)
         if self._page is None:
             self.formula_bar_lbl.setText(tr(lang, "ws_formula_bar_empty"))
         self._refresh_region_combo()
@@ -491,3 +518,25 @@ class WorksheetView(QWidget):
             for r in sorted(rows_map)
         ]
         QApplication.clipboard().setText("\n".join(lines))
+
+    def _on_deep_scan_sheet(self) -> None:
+        if self._sheet and self._sheet.accessible:
+            self.deep_scan_sheet_requested.emit(self._sheet.name)
+
+    def _on_add_manual_region(self) -> None:
+        if not self._sheet or not self._sheet.accessible or self._page is None:
+            return
+        sel = self.table.selectionModel().selectedIndexes()
+        if sel:
+            r1 = min((self.model.cell_at(i.row(), i.column()).row for i in sel if self.model.cell_at(i.row(), i.column())), default=1)
+            c1 = min((self.model.cell_at(i.row(), i.column()).col for i in sel if self.model.cell_at(i.row(), i.column())), default=1)
+            r2 = max((self.model.cell_at(i.row(), i.column()).row for i in sel if self.model.cell_at(i.row(), i.column())), default=r1)
+            c2 = max((self.model.cell_at(i.row(), i.column()).col for i in sel if self.model.cell_at(i.row(), i.column())), default=c1)
+        else:
+            r1, c1, r2, c2 = 1, 1, max(1, self._sheet.observed_rows), max(1, self._sheet.observed_cols)
+        from ..session import cell_coord
+
+        default_name = f"Manual {cell_coord(r1, c1)}:{cell_coord(r2, c2)}"
+        name, ok = QInputDialog.getText(self, tr(self._lang, "manual_region_title"), "Region name:", text=default_name)
+        if ok and name.strip():
+            self.manual_region_requested.emit(self._sheet.name, name.strip(), r1, c1, r2, c2)

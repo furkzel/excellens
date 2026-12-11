@@ -43,6 +43,13 @@ PALETTES: dict[str, dict[str, str]] = {
         "matrix_low": "#DBEAFE",
         "matrix_mid": "#93C5FD",
         "matrix_high": "#2563EB",
+        "health_good_bg": "#E7F6EC",
+        "health_good_fg": "#14532D",
+        "health_mid_bg": "#FEF3C7",
+        "health_mid_fg": "#78350F",
+        "health_low_bg": "#FEE2E2",
+        "health_low_fg": "#7F1D1D",
+        "manual_badge": "#D97706",
     },
     "dark": {
         "bg": "#11161D",
@@ -85,6 +92,13 @@ PALETTES: dict[str, dict[str, str]] = {
         "matrix_low": "#1B3248",
         "matrix_mid": "#1D4ED8",
         "matrix_high": "#3B82F6",
+        "health_good_bg": "#133524",
+        "health_good_fg": "#7CE2A7",
+        "health_mid_bg": "#3A2B12",
+        "health_mid_fg": "#FCD34D",
+        "health_low_bg": "#3E181B",
+        "health_low_fg": "#FCA5A5",
+        "manual_badge": "#F59E0B",
     },
 }
 

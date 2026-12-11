@@ -19,14 +19,15 @@ from tools.wheel_manifest import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_REF = "v3.1.0"
-DEFAULT_SOURCE_ZIP = "ExcelLens-v3.1.0-Source-TXT.zip"
-DEFAULT_WHEELHOUSE_ZIP = "ExcelLens-v3.1.0-Wheelhouse-Windows-x64.zip"
-EXPECTED_VERSION = "3.1.0"
+DEFAULT_REF = "v3.2.0"
+DEFAULT_SOURCE_ZIP = "ExcelLens-v3.2.0-Source-TXT.zip"
+DEFAULT_WHEELHOUSE_ZIP = "ExcelLens-v3.2.0-Wheelhouse-Windows-x64.zip"
+EXPECTED_VERSION = "3.2.0"
 EXPLORER_WHEEL_GROUPS = frozenset({"core", "optional", "explorer"})
 
 SOURCE_ROOT_FILES = (
     "ExcelLens.cmd",
+    "Install.ps1",
     "LICENSE",
     "Run.cmd",
     "THIRD_PARTY_NOTICES.txt",
@@ -84,7 +85,7 @@ def to_txt_path(original_path: str) -> str:
 
 
 def select_app_source_paths(commit_sha: str, root: Path = ROOT) -> tuple[str, ...]:
-    """Return sorted relative paths of the curated v3.1.0 application source files."""
+    """Return sorted relative paths of the curated v3.2.0 application source files."""
     raw = _git_output(["ls-tree", "-r", "--name-only", commit_sha], root).decode("utf-8")
     all_files = set(raw.splitlines())
     missing = [path for path in SOURCE_ROOT_FILES if path not in all_files]
@@ -131,7 +132,7 @@ def load_explorer_wheels(
     commit_sha: str,
     root: Path = ROOT,
 ) -> tuple[dict, dict[str, str], list[dict]]:
-    """Load and verify the 6 Explorer runtime wheel entries against v3.1.0 pins."""
+    """Load and verify the 6 Explorer runtime wheel entries against v3.2.0 pins."""
     manifest_raw = _git_output(["cat-file", "blob", f"{commit_sha}:wheelhouse/manifest.json"], root)
     sums_raw = _git_output(["cat-file", "blob", f"{commit_sha}:wheelhouse/SHA256SUMS.txt"], root)
     manifest = load_manifest(manifest_raw)
@@ -240,7 +241,7 @@ def build_source_zip(
     ref: str = DEFAULT_REF,
     root: Path = ROOT,
 ) -> Path:
-    """Build and verify ExcelLens-v3.1.0-Source-TXT.zip and its .sha256 sidecar."""
+    """Build and verify ExcelLens-v3.2.0-Source-TXT.zip and its .sha256 sidecar."""
     if not basename.endswith(".zip") or "/" in basename or "\\" in basename:
         raise ValueError(f"Invalid source ZIP basename: {basename}")
     output = (output_dir or (root / "dist")).resolve()
@@ -353,7 +354,7 @@ def build_wheelhouse_zip(
     ref: str = DEFAULT_REF,
     root: Path = ROOT,
 ) -> Path:
-    """Build and verify ExcelLens-v3.1.0-Wheelhouse-Windows-x64.zip and its .sha256."""
+    """Build and verify ExcelLens-v3.2.0-Wheelhouse-Windows-x64.zip and its .sha256."""
     if not basename.endswith(".zip") or "/" in basename or "\\" in basename:
         raise ValueError(f"Invalid wheelhouse ZIP basename: {basename}")
     output = (output_dir or (root / "dist")).resolve()
@@ -434,7 +435,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Build and verify ExcelLens TXT-only source ZIP and offline wheelhouse ZIP"
     )
-    parser.add_argument("--ref", default=DEFAULT_REF, help="Git ref/tag to package (default v3.1.0)")
+    parser.add_argument("--ref", default=DEFAULT_REF, help="Git ref/tag to package (default v3.2.0)")
     parser.add_argument("--output-dir", type=Path, help="Output directory (default dist/)")
     parser.add_argument("--verify-source-zip", type=Path, help="Verify an existing TXT-only source ZIP")
     parser.add_argument("--verify-wheelhouse-zip", type=Path, help="Verify an existing wheelhouse ZIP")

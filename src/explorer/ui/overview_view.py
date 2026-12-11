@@ -10,6 +10,8 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QListWidget,
+    QListWidgetItem,
     QPushButton,
     QScrollArea,
     QVBoxLayout,
@@ -17,7 +19,8 @@ from PySide6.QtWidgets import (
 )
 
 from ..i18n import tr
-from ..models import FindingItem, WorkbookIntelligence, WorkbookOverview
+from ..models import FindingItem, ImprovementRecommendation, WorkbookIntelligence, WorkbookOverview
+from .findings_view import FindingsView
 from .theme import PALETTES
 
 
@@ -124,14 +127,17 @@ class _KpiCard(QFrame):
 
 
 class OverviewView(QScrollArea):
-    """Executive summary of workbook inventory, progressive stats, formula intelligence, and findings."""
+    """Executive summary with Structural Health Score, KPIs, Architecture, and embedded Findings."""
 
     sheet_requested = Signal(str)
     dependencies_requested = Signal()
+    deep_scan_requested = Signal()
+    finding_activated = Signal(str, str)  # sheet_name, coord
 
     def __init__(self, lang: str = "en", parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._lang = lang
+        self._theme = "light"
         self._overview: WorkbookOverview | None = None
         self._findings: list[FindingItem] = []
         self._intel: WorkbookIntelligence | None = None
@@ -142,7 +148,45 @@ class OverviewView(QScrollArea):
         self.setWidget(container)
         layout = QVBoxLayout(container)
         layout.setContentsMargins(16, 14, 16, 16)
-        layout.setSpacing(14)
+        layout.setSpacing(12)
+
+        # Structural Health Score + Improvement Advisor Card
+        self.health_card = QFrame()
+        self.health_card.setObjectName("Card")
+        hc_lay = QVBoxLayout(self.health_card)
+        hc_lay.setContentsMargins(14, 12, 14, 12)
+        hc_lay.setSpacing(8)
+
+        hc_hdr = QHBoxLayout()
+        self.health_title = QLabel()
+        self.health_title.setObjectName("SectionTitle")
+        self.health_badge = QLabel("—")
+        self.health_badge.setStyleSheet("font-size: 13pt; font-weight: 700; padding: 3px 10px; border-radius: 6px;")
+        self.health_status_lbl = QLabel("")
+        self.health_status_lbl.setObjectName("Muted")
+        hc_hdr.addWidget(self.health_title)
+        hc_hdr.addStretch(1)
+        hc_hdr.addWidget(self.health_status_lbl)
+        hc_hdr.addWidget(self.health_badge)
+        hc_lay.addLayout(hc_hdr)
+
+        self.health_bars = HorizontalBarsWidget()
+        self.health_bars.setMinimumHeight(115)
+        hc_lay.addWidget(self.health_bars)
+
+        self.health_details_lbl = QLabel("—")
+        self.health_details_lbl.setObjectName("Muted")
+        self.health_details_lbl.setWordWrap(True)
+        hc_lay.addWidget(self.health_details_lbl)
+
+        self.advisor_title = QLabel()
+        self.advisor_title.setObjectName("KpiLabel")
+        self.advisor_list = QListWidget()
+        self.advisor_list.setMaximumHeight(110)
+        self.advisor_list.itemDoubleClicked.connect(self._on_advisor_clicked)
+        hc_lay.addWidget(self.advisor_title)
+        hc_lay.addWidget(self.advisor_list)
+        layout.addWidget(self.health_card)
 
         # KPI Grid (6 crisp cards)
         kpi_grid = QGridLayout()
@@ -160,14 +204,17 @@ class OverviewView(QScrollArea):
             kpi_grid.addWidget(card, idx // 3, idx % 3)
         layout.addLayout(kpi_grid)
 
-        # Coverage / capability banner
+        # Coverage / capability banner with Deep Scan trigger
         self.coverage_banner = QFrame()
         self.coverage_banner.setObjectName("DisclaimerBanner")
         cov_lay = QHBoxLayout(self.coverage_banner)
         cov_lay.setContentsMargins(12, 8, 12, 8)
         self.coverage_lbl = QLabel()
         self.coverage_lbl.setWordWrap(True)
-        cov_lay.addWidget(self.coverage_lbl)
+        self.deep_scan_btn = QPushButton()
+        self.deep_scan_btn.clicked.connect(self.deep_scan_requested.emit)
+        cov_lay.addWidget(self.coverage_lbl, 1)
+        cov_lay.addWidget(self.deep_scan_btn)
         layout.addWidget(self.coverage_banner)
 
         # Two-column visual summary cards
@@ -198,7 +245,7 @@ class OverviewView(QScrollArea):
         charts_row.addWidget(df_card, 1)
         layout.addLayout(charts_row)
 
-        # Bottom row: Sheet role distribution + Top findings
+        # Bottom row: Sheet role distribution + Formula Intelligence / Architecture
         bottom_row = QHBoxLayout()
         bottom_row.setSpacing(12)
 
@@ -212,23 +259,6 @@ class OverviewView(QScrollArea):
         rl_lay.addWidget(self.roles_chart_title)
         rl_lay.addWidget(self.roles_chart)
 
-        find_card = QFrame()
-        find_card.setObjectName("Card")
-        fn_lay = QVBoxLayout(find_card)
-        fn_lay.setContentsMargins(14, 12, 14, 12)
-        self.top_findings_title = QLabel()
-        self.top_findings_title.setObjectName("SectionTitle")
-        self.top_findings_lbl = QLabel("—")
-        self.top_findings_lbl.setWordWrap(True)
-        self.top_findings_lbl.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-        fn_lay.addWidget(self.top_findings_title)
-        fn_lay.addWidget(self.top_findings_lbl, 1)
-
-        bottom_row.addWidget(roles_card, 1)
-        bottom_row.addWidget(find_card, 1)
-        layout.addLayout(bottom_row)
-
-        # Formula Intelligence & Architecture Summary Card
         intel_card = QFrame()
         intel_card.setObjectName("Card")
         ic_lay = QVBoxLayout(intel_card)
@@ -243,29 +273,122 @@ class OverviewView(QScrollArea):
         ic_hdr.addWidget(self.open_deps_btn)
         self.intel_body_lbl = QLabel("—")
         self.intel_body_lbl.setWordWrap(True)
+        self.arch_body_lbl = QLabel("")
+        self.arch_body_lbl.setObjectName("Muted")
+        self.arch_body_lbl.setWordWrap(True)
         ic_lay.addLayout(ic_hdr)
         ic_lay.addWidget(self.intel_body_lbl)
-        layout.addWidget(intel_card)
+        ic_lay.addWidget(self.arch_body_lbl)
 
-        layout.addStretch(1)
+        bottom_row.addWidget(roles_card, 1)
+        bottom_row.addWidget(intel_card, 1)
+        layout.addLayout(bottom_row)
+
+        # Embedded Filterable & Searchable Findings Card (replaces separate Findings tab)
+        findings_card = QFrame()
+        findings_card.setObjectName("Card")
+        fc_lay = QVBoxLayout(findings_card)
+        fc_lay.setContentsMargins(10, 10, 10, 10)
+        fc_lay.setSpacing(4)
+        self.top_findings_title = QLabel()
+        self.top_findings_title.setObjectName("SectionTitle")
+        self.findings_view = FindingsView(lang)
+        self.findings_view.setMinimumHeight(250)
+        self.findings_view.finding_activated.connect(self.finding_activated.emit)
+        fc_lay.addWidget(self.top_findings_title)
+        fc_lay.addWidget(self.findings_view)
+        layout.addWidget(findings_card)
 
         self.retranslate(lang)
 
     def set_theme(self, theme: str) -> None:
+        self._theme = theme
+        self.health_bars.set_theme(theme)
         self.size_chart.set_theme(theme)
         self.df_chart.set_theme(theme)
         self.roles_chart.set_theme(theme)
+        self.findings_view.set_theme(theme)
+        if self._overview is not None:
+            self._update_health_card()
 
     def retranslate(self, lang: str) -> None:
         self._lang = lang
+        self.health_title.setText(tr(lang, "health_title"))
+        self.advisor_title.setText(tr(lang, "health_advisor_title"))
+        self.deep_scan_btn.setText(tr(lang, "deep_scan_btn"))
         self.size_chart_title.setText(tr(lang, "chart_sheet_size"))
         self.df_chart_title.setText(tr(lang, "chart_data_formula"))
         self.roles_chart_title.setText(tr(lang, "chart_roles"))
-        self.top_findings_title.setText(tr(lang, "top_findings"))
-        self.intel_title.setText(tr(lang, "ov_formula_intel"))
+        self.top_findings_title.setText(tr(lang, "tab_findings"))
+        self.intel_title.setText(tr(lang, "arch_title"))
         self.open_deps_btn.setText(tr(lang, "ov_open_deps"))
+        self.findings_view.retranslate(lang)
         if self._overview is not None:
             self.update_overview(self._overview, self._findings, self._intel)
+
+    def _on_advisor_clicked(self, item: QListWidgetItem) -> None:
+        rec = item.data(Qt.ItemDataRole.UserRole)
+        if isinstance(rec, ImprovementRecommendation) and rec.sheet_name and rec.sheet_name != "Workbook":
+            self.finding_activated.emit(rec.sheet_name, rec.coord or "")
+
+    def _update_health_card(self) -> None:
+        pal = PALETTES.get(self._theme, PALETTES["light"])
+        hs = self._intel.health_score if self._intel else None
+        if hs is None:
+            self.health_badge.setText("…")
+            self.health_badge.setStyleSheet(
+                f"font-size: 13pt; font-weight: 700; padding: 3px 10px; border-radius: 6px; "
+                f"background: {pal['surface_alt']}; color: {pal['muted']};"
+            )
+            self.health_status_lbl.setText(tr(self._lang, "stage_discovering"))
+            self.health_bars.set_items([])
+            self.health_details_lbl.setText("")
+            self.advisor_list.clear()
+            return
+
+        if hs.overall_score is None:
+            self.health_badge.setText(tr(self._lang, "health_withheld"))
+            bg, fg = pal["health_mid_bg"], pal["health_mid_fg"]
+        else:
+            self.health_badge.setText(f"{hs.overall_score:.1f} / 100")
+            if hs.overall_score >= 80:
+                bg, fg = pal["health_good_bg"], pal["health_good_fg"]
+            elif hs.overall_score >= 55:
+                bg, fg = pal["health_mid_bg"], pal["health_mid_fg"]
+            else:
+                bg, fg = pal["health_low_bg"], pal["health_low_fg"]
+        self.health_badge.setStyleSheet(
+            f"font-size: 13pt; font-weight: 700; padding: 3px 10px; border-radius: 6px; "
+            f"background: {bg}; color: {fg};"
+        )
+        st_lbl = tr(self._lang, f"health_{hs.status}") if hs.status in ("ready", "provisional", "withheld") else hs.status
+        self.health_status_lbl.setText(f"{st_lbl} · v{hs.methodology_version}")
+
+        dim_bars: list[tuple[str, float, float, str]] = []
+        factor_lines: list[str] = [hs.status_note, hs.disclaimer]
+        for dim in hs.dimensions:
+            lbl = tr(self._lang, dim.label_key)
+            if dim.applicable and dim.score is not None:
+                dim_bars.append((lbl, dim.score, 0.0, f"{dim.score:.0f} ({dim.effective_weight:.0%})"))
+                if dim.negatives:
+                    factor_lines.append(f"• {lbl}: " + "; ".join(dim.negatives[:2]))
+                elif dim.positives:
+                    factor_lines.append(f"• {lbl}: " + dim.positives[0])
+            else:
+                dim_bars.append((lbl, 0.0, 0.0, "N/A"))
+        self.health_bars.set_items(dim_bars)
+        self.health_details_lbl.setText("\n".join(factor_lines))
+
+        self.advisor_list.clear()
+        if not hs.recommendations:
+            self.advisor_list.addItem(tr(self._lang, "health_advisor_empty"))
+        else:
+            for rec in hs.recommendations:
+                it = QListWidgetItem(
+                    f"[{rec.dimension}] {rec.sheet_name}!{rec.location}: {rec.issue} → {rec.suggestion}"
+                )
+                it.setData(Qt.ItemDataRole.UserRole, rec)
+                self.advisor_list.addItem(it)
 
     def update_overview(
         self,
@@ -276,9 +399,12 @@ class OverviewView(QScrollArea):
         self._overview = overview
         if findings is not None:
             self._findings = findings
+            self.findings_view.set_findings(self._findings)
         if intelligence is not None:
             self._intel = intelligence
         lang = self._lang
+
+        self._update_health_card()
 
         self.kpi_size.set_data(
             tr(lang, "kpi_file_size"),
@@ -337,7 +463,7 @@ class OverviewView(QScrollArea):
 
         self.coverage_lbl.setText(overview.coverage_note or tr(lang, "stage_discovering"))
 
-        # Chart 1: Sheet sizes (populated cells if discovered, else XML KiB)
+        # Chart 1: Sheet sizes
         size_items: list[tuple[str, float, float, str]] = []
         for s in sorted(
             overview.sheets,
@@ -351,7 +477,7 @@ class OverviewView(QScrollArea):
                 size_items.append((s.name, kb, 0.0, f"{kb:.0f} KB"))
         self.size_chart.set_items(size_items)
 
-        # Chart 2: Data vs Formula split per accessible sheet
+        # Chart 2: Data vs Formula split
         df_items: list[tuple[str, float, float, str]] = []
         for s in overview.sheets[:8]:
             if not s.accessible:
@@ -369,21 +495,13 @@ class OverviewView(QScrollArea):
         ]
         self.roles_chart.set_items(role_items)
 
-        # Top findings
-        if not self._findings:
-            self.top_findings_lbl.setText("No issues flagged." if lang != "tr" else "Önemli bir bulgu tespit edilmedi.")
-        else:
-            lines = [
-                f"• [{f.severity.upper()}] {f.sheet_name}{('!' + f.coord) if f.coord else ''}: {f.title} ({tr(lang, f'coverage_{f.coverage}')})"
-                for f in self._findings[:7]
-            ]
-            self.top_findings_lbl.setText("\n".join(lines))
-
-        # Formula Intelligence & Architecture summary
+        # Architecture & Formula Intelligence summary
         fa = self._intel.formula_analytics if self._intel else None
         gm = self._intel.graph_metrics if self._intel else None
+        arch = self._intel.architecture if self._intel else None
         if fa is None or gm is None:
             self.intel_body_lbl.setText(tr(lang, "stage_discovering"))
+            self.arch_body_lbl.setText("")
         else:
             top_fns = ", ".join(f"{fn} ({cnt:,})" for fn, cnt in fa.top_functions[:6]) or "None"
             cyc_txt = f"{len(gm.scc_groups)} group(s)" if gm.scc_groups else "0 (DAG)"
@@ -393,6 +511,16 @@ class OverviewView(QScrollArea):
                 f"(avg {fa.avg_nesting_depth:.1f})  ·  Top functions: {top_fns}\n"
                 f"References: {fa.internal_ref_count:,} internal · {fa.cross_sheet_ref_count:,} cross-sheet · "
                 f"{fa.external_ref_count:,} external · {fa.dynamic_unresolved_count:,} dynamic/unresolved\n"
-                f"Graph: {gm.node_count} sheets · {gm.edge_count} cross-sheet links · Cyclic groups (SCC): {cyc_txt} · "
+                f"Graph: {gm.node_count} sheets · {gm.edge_count} links · Cyclic groups (SCC): {cyc_txt} · "
                 f"Longest chain ({gm.longest_chain_length or 0} hops): {chain_txt}"
             )
+            if arch is not None:
+                fp_str = ", ".join(
+                    f"{cat}: {_fmt_bytes(uncomp)}" for cat, _, _, uncomp in arch.footprints_by_category[:4]
+                )
+                self.arch_body_lbl.setText(
+                    f"Candidates: {len(arch.candidates)} · OOXML Uncompressed: {_fmt_bytes(arch.total_uncompressed_bytes)} "
+                    f"(Compressed: {_fmt_bytes(arch.total_compressed_bytes)}) [{fp_str}]\n{arch.storage_note}"
+                )
+            else:
+                self.arch_body_lbl.setText("")

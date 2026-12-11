@@ -12,10 +12,14 @@ from src.extractor import MAX_COL, MAX_ROW, WorkbookReader, coord, hidden, integ
 from src.models import AnalysisResult, Limits, Policy
 from src.security import AuditError, Package
 
+from .health import build_architecture_summary, compute_health_score
 from .intelligence import (
     analyze_formula_cell,
     build_cell_lineage,
+    build_object_dependency_edges,
+    build_region_dependency_edges,
     check_source_unchanged,
+    compute_bottlenecks,
     compute_graph_metrics,
     extract_ooxml_external_metadata,
 )
@@ -25,13 +29,18 @@ from .models import (
     ExternalLinkItem,
     FindingItem,
     FormulaAnalyticsSummary,
+    FormulaFamilySummary,
     FormulaRecord,
+    FormulaReviewCandidate,
     GraphMetrics,
     LineageGraph,
     NamedRangeInfo,
+    PackageFootprintItem,
+    PivotDetail,
     RegionInfo,
     SheetSummary,
     WorkbookIntelligence,
+    WorkbookObjectItem,
     WorkbookOverview,
 )
 from .reader import cell_coord, col_letter, format_cell_display
@@ -663,6 +672,10 @@ def _aggregate_intelligence(
     sheet_results: dict[str, dict[str, Any]],
     ext_index_map: dict[int, tuple[str, str]],
     base_ext_links: list[ExternalLinkItem],
+    *,
+    objects: list[WorkbookObjectItem] | None = None,
+    pivots: list[PivotDetail] | None = None,
+    footprints: list[PackageFootprintItem] | None = None,
 ) -> WorkbookIntelligence:
     """Assemble WorkbookIntelligence from per-sheet discovery results."""
     dep_counts: dict[tuple[str, str, str, str], int] = defaultdict(int)
@@ -675,6 +688,9 @@ def _aggregate_intelligence(
     fn_counts: Counter[str] = Counter()
     pattern_counts: Counter[str] = Counter()
     pattern_samples: dict[str, str] = {}
+    pattern_sheets: dict[str, set[str]] = defaultdict(set)
+    pattern_funcs: dict[str, tuple[str, ...]] = {}
+    pattern_coords: dict[str, list[str]] = defaultdict(list)
     max_depth = 0
     sum_depth = 0
     total_formulas_indexed = 0
@@ -683,6 +699,7 @@ def _aggregate_intelligence(
     ext_refs = 0
     dyn_unres_refs = 0
     inconsistent_all: list[tuple[str, str, str]] = []
+    review_candidates_all: list[FormulaReviewCandidate] = []
     findings: list[FindingItem] = list(wb_findings)
 
     ext_formula_usage: dict[tuple[str, str, str], int] = defaultdict(int)
@@ -704,8 +721,16 @@ def _aggregate_intelligence(
                     ext_formula_samples[ek].append(smp)
 
         fn_counts.update(res["fn_counts"])
-        pattern_counts.update(res["pattern_counts"])
+        for sig, cnt in res["pattern_counts"].items():
+            pattern_counts[sig] += cnt
+            pattern_sheets[sig].add(sh_name)
         pattern_samples.update(res["pattern_samples"])
+        for sig, fns in res.get("pattern_funcs", {}).items():
+            pattern_funcs.setdefault(sig, fns)
+        for sig, coords in res.get("pattern_coords", {}).items():
+            for c_str in coords:
+                if len(pattern_coords[sig]) < 6:
+                    pattern_coords[sig].append(f"{sh_name}!{c_str}")
         max_depth = max(max_depth, res["max_depth"])
         sum_depth += res["sum_depth"]
         internal_refs += res["internal_refs"]
@@ -713,6 +738,7 @@ def _aggregate_intelligence(
         ext_refs += res["ext_refs"]
         dyn_unres_refs += res["dyn_unres_refs"]
         inconsistent_all.extend(res["inconsistent"])
+        review_candidates_all.extend(res.get("review_candidates", ()))
         findings.extend(res["findings"])
 
         for rec in res["formula_records"]:
@@ -747,7 +773,7 @@ def _aggregate_intelligence(
     cov_status = "leading_region" if any_leading else "exact"
     overview.stage = "partial" if any_leading else "ready"
     overview.coverage_note = (
-        "Bounded leading-region scan reached on large sheet(s); use 'Inspect Further' on a sheet for deeper coverage."
+        "Bounded leading-region scan reached on large sheet(s); use 'Deep Scan' for deeper coverage."
         if any_leading
         else "All accessible sheets inspected within safety limits."
     )
@@ -770,7 +796,14 @@ def _aggregate_intelligence(
         )
     ]
 
+    obj_list = list(objects or ())
+    pv_list = list(pivots or ())
+    fp_list = list(footprints or ())
+    edges.extend(build_object_dependency_edges(overview, obj_list, pv_list))
+
     graph_metrics = compute_graph_metrics(overview, edges, cov_status)
+    bottlenecks = compute_bottlenecks(overview, edges)
+    region_edges = build_region_dependency_edges(overview, formula_records)
 
     # Refine sheet roles using graph degree signals now that edges exist
     for sh in overview.sheets:
@@ -859,9 +892,21 @@ def _aggregate_intelligence(
         coverage=cov_status,
     )
 
+    families = [
+        FormulaFamilySummary(
+            signature_hex=sig,
+            sample_formula=pattern_samples.get(sig, ""),
+            count=cnt,
+            sheets=tuple(sorted(pattern_sheets.get(sig, ()))),
+            functions=pattern_funcs.get(sig, ()),
+            sample_coords=tuple(pattern_coords.get(sig, ())),
+        )
+        for sig, cnt in pattern_counts.most_common(40)
+    ]
+
     findings.sort(key=lambda f: (_SEVERITY_ORDER.get(f.severity, 9), int(f.is_heuristic), f.sheet_name, f.category))
 
-    return WorkbookIntelligence(
+    intel = WorkbookIntelligence(
         source_mtime_ns=overview.source_mtime_ns,
         source_size=overview.source_size_snapshot,
         sha256_prefix=overview.sha256_prefix,
@@ -877,7 +922,18 @@ def _aggregate_intelligence(
         range_reverse_index=dict(range_reverse_index),
         coverage_status=cov_status,
         coverage_note=overview.coverage_note,
+        pivots=pv_list,
+        objects=obj_list,
+        package_footprints=fp_list,
+        formula_families=families,
+        review_candidates=review_candidates_all[:150],
+        region_edges=region_edges,
+        bottlenecks=bottlenecks,
     )
+    arch = build_architecture_summary(overview, intel, fp_list)
+    intel.architecture = arch
+    intel.health_score = compute_health_score(overview, intel, arch)
+    return intel
 
 
 def _workbook_metadata_findings(overview: WorkbookOverview) -> list[FindingItem]:

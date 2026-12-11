@@ -29,21 +29,25 @@ jobs:
           & $py -m pip --disable-pip-version-check install --no-index --only-binary=:all: --require-hashes --find-links "$wh" -r requirements.txt -r requirements-optional.txt -r requirements-explorer.txt -r requirements-sql.txt -r requirements-v2.txt -r requirements-arrow.txt
           & $py -m pip check
           & $py -m unittest discover -s tests -v
-      - name: Build and verify release archive
+      - name: Build and verify release archives
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           $refName = "${{ github.ref_name }}"
-          if ($refName -and $refName.StartsWith("v")) {
-            $archiveName = "ExcelLens-$refName-Windows.zip"
-          } else {
-            $archiveName = "ExcelLens-v3.1.0-Windows.zip"
+          if (-not ($refName -and $refName.StartsWith("v"))) {
+            $refName = "v3.2.0"
           }
+          $archiveName = "ExcelLens-$refName-Windows.zip"
+          $sourceTxtName = "ExcelLens-$refName-Source-TXT.zip"
+          $wheelhouseName = "ExcelLens-$refName-Wheelhouse-Windows-x64.zip"
           New-Item -ItemType Directory -Force -Path .\ci_release | Out-Null
           .\.venv\Scripts\python.exe -m tools.build_pilot --output-dir .\ci_release --name "$archiveName"
           .\.venv\Scripts\python.exe -m tools.build_pilot --verify ".\ci_release\$archiveName"
+          .\.venv\Scripts\python.exe -m tools.build_txt_distribution --ref "$refName" --output-dir .\ci_release
           "ARCHIVE_NAME=$archiveName" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "SOURCE_TXT_NAME=$sourceTxtName" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "WHEELHOUSE_NAME=$wheelhouseName" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           if (Test-Path ".\docs\RELEASE_NOTES_$refName.md") {
             "RELEASE_NOTES_PATH=docs/RELEASE_NOTES_$refName.md" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           }
@@ -59,3 +63,7 @@ jobs:
           files: |
             ci_release/${{ env.ARCHIVE_NAME }}
             ci_release/${{ env.ARCHIVE_NAME }}.sha256
+            ci_release/${{ env.SOURCE_TXT_NAME }}
+            ci_release/${{ env.SOURCE_TXT_NAME }}.sha256
+            ci_release/${{ env.WHEELHOUSE_NAME }}
+            ci_release/${{ env.WHEELHOUSE_NAME }}.sha256

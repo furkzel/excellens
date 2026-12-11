@@ -1,4 +1,4 @@
-"""Build and verify the allowlisted workplace archive including manifest-verified wheels."""
+"""Build and verify the clean user-facing offline Windows archive including manifest-verified wheels."""
 import argparse
 from hashlib import sha256
 import json
@@ -17,12 +17,13 @@ from tools.wheel_manifest import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_BASENAME = "ExcelLens-v3.1.0-Windows.zip"
+DEFAULT_BASENAME = "ExcelLens-v3.2.0-Windows.zip"
 V1 = "ExcelLens-V1.0.0-Workplace-Pilot.zip"
 V2 = "ExcelLens-V2.0.0-Workplace-Pilot.zip"
 V1_STABLE = "ExcelLens-1.0.0-Stable-Windows.zip"
 V2_STABLE = "ExcelLens-v2.0.0-Windows.zip"
 V3_0_STABLE = "ExcelLens-v3.0.0-Windows.zip"
+V3_1_STABLE = "ExcelLens-v3.1.0-Windows.zip"
 V1_SHA256 = "ef0d8d9275188109b096c92609923c1a8319df03fbccd2ffcc74ad2e7cf1ab60"
 V1_STABLE_SHA256 = "37203be00d783339a72b1b3dcb76534f5cff57bfc3941272cca05925f377f4cb"
 PRESERVED_ARCHIVES = {
@@ -31,68 +32,57 @@ PRESERVED_ARCHIVES = {
     V1_STABLE: V1_STABLE_SHA256,
     V2_STABLE: None,
     V3_0_STABLE: None,
+    V3_1_STABLE: None,
 }
 EXPLORER_WHEEL_GROUPS = frozenset({"core", "optional", "explorer"})
 MANIFEST = "MANIFEST.sha256"
-BASE_FILES = (
-    "main.py", "Run.cmd", "ExcelLens.cmd", "check_environment.py", "LICENSE", "THIRD_PARTY_NOTICES.txt", "pyproject.toml",
-    "requirements.txt", "requirements-optional.txt", "requirements-explorer.txt", "requirements-sql.txt",
-    "requirements-v2.txt", "requirements-arrow.txt", "requirements-experimental.txt",
-    "README.md", "CHANGELOG.md", ".gitignore", ".gitattributes",
-    "src/__init__.py", "src/version.py", "src/models.py", "src/security.py", "src/extractor.py",
-    "src/formulas.py", "src/profiling.py", "src/analyzer.py", "src/reporter.py",
-    "src/intelligence.py", "src/optimizer.py", "src/exporter.py", "src/vba_reader.py",
-    "src/guidance.py", "src/gui.py", "src/capabilities.py", "src/contracts.py",
-    "src/explorer/__init__.py", "src/explorer/app.py", "src/explorer/models.py",
-    "src/explorer/i18n.py", "src/explorer/diagnostics.py", "src/explorer/reader.py",
-    "src/explorer/discovery.py", "src/explorer/intelligence.py", "src/explorer/export.py", "src/explorer/worker.py",
-    "src/explorer/ui/__init__.py", "src/explorer/ui/theme.py", "src/explorer/ui/drop_zone.py",
-    "src/explorer/ui/overview_view.py", "src/explorer/ui/worksheet_view.py",
-    "src/explorer/ui/dependencies_view.py", "src/explorer/ui/findings_view.py",
-    "src/explorer/ui/extract_dialog.py", "src/explorer/ui/main_window.py",
-    "src/v2/__init__.py", "src/v2/ingest.py", "src/v2/staging.py", "src/v2/duckdb_engine.py",
-    "src/v2/polars_engine.py", "src/v2/relational.py", "src/v2/fast_reader.py", "src/v2/exporter.py",
-    "src/v2/inventory.py", "src/v2/regions.py", "src/v2/classifier.py", "src/v2/discovery_engine.py",
-    "src/v2/lineage.py", "src/v2/schema_advisor.py", "src/v2/model_builder.py", "src/v2/gui_advisor.py",
-    "src/v2/partner_contracts.py", "src/v2/column_matcher.py", "src/v2/quality.py", "src/v2/drift.py",
-    "src/v2/batch_store.py", "src/v2/batch.py", "src/v2/consolidator.py", "src/v2/batch_reporter.py",
-    "src/v2/gui_batch.py", "src/v2/gui_theme.py",
-    "examples/generate_samples.py", "examples/generate_r02_fixtures.py", "examples/generate_r03_batch_fixtures.py",
-    "tests/test_extraction.py", "tests/test_analysis.py",
-    "tests/test_security.py", "tests/test_reporting.py", "tests/test_cli.py",
-    "tests/test_architecture.py", "tests/test_export.py",
-    "tests/test_fr01_math_oracles.py", "tests/test_fr03_analytical_sql.py",
-    "tests/test_fr04_transformations.py", "tests/test_fr05_coverage_lineage.py",
-    "tests/test_fr06_security_privacy.py", "tests/test_fr08_vba_sql.py",
-    "tests/test_fr10_terminology_reporting.py", "tests/test_v21_hardening.py",
-    "tests/test_gui_and_guidance.py", "tests/test_wheel_manifest.py", "tests/test_r00_adversarial.py",
-    "tests/test_r01_duckdb_polars.py", "tests/test_r01_staging_export_relational.py",
-    "tests/test_r01_cli_gui_cancellation.py",
-    "tests/test_r02_inventory_classification_regions.py",
-    "tests/test_r02_relational_lineage_advisor.py",
-    "tests/test_r02_plan_v2_and_fixtures.py",
-    "tests/test_r02_gui_workflow.py",
-    "tests/test_r03_r02_integrity_fixes.py",
-    "tests/test_r03_contracts_matching_quality_drift.py",
-    "tests/test_r03_batch_checkpoints_crash_recovery.py",
-    "tests/test_r03_consolidation_and_reporting.py",
-    "tests/test_r03_gui_cli_batch.py",
-    "tests/test_r04_priority_zero_integrity.py",
-    "tests/test_r04_ux_and_packaging.py",
-    "docs/USER_GUIDE.md", "docs/METHODOLOGY.md", "docs/MAINTENANCE.md", "docs/VERIFICATION.md",
-    "docs/DEPENDENCIES.md", "docs/PERFORMANCE.json",
-    "docs/FINAL_REVIEW_REPORT.md", "docs/FINAL_REVIEW_EVIDENCE.json",
-    "tools/benchmark.py", "tools/build_pilot.py", "tools/measure.py", "tools/scale.py",
-    "tools/wheel_manifest.py",
-    "wheelhouse/manifest.json", "wheelhouse/SHA256SUMS.txt",
+
+RUNTIME_ROOT_FILES = (
+    "main.py",
+    "check_environment.py",
+    "ExcelLens.cmd",
+    "Run.cmd",
+    "Install.ps1",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.txt",
+    "README.md",
+    "CHANGELOG.md",
+    "INSTALL_EN.txt",
+    "INSTALL_TR.txt",
+    "pyproject.toml",
+    "requirements.txt",
+    "requirements-optional.txt",
+    "requirements-explorer.txt",
+    "requirements-sql.txt",
+    "requirements-v2.txt",
+    "requirements-arrow.txt",
+    "requirements-experimental.txt",
+    "docs/INSTALL.md",
+    "docs/DEPENDENCIES.md",
+    "docs/RELEASE_NOTES_v3.2.0.md",
+    "wheelhouse/manifest.json",
+    "wheelhouse/SHA256SUMS.txt",
 )
+
+
+def _runtime_src_files(root: Path = ROOT) -> tuple[str, ...]:
+    src_dir = root / "src"
+    files = sorted(
+        p.relative_to(root).as_posix()
+        for p in src_dir.rglob("*.py")
+        if "__pycache__" not in p.parts
+    )
+    return tuple(files)
+
+
+BASE_FILES = RUNTIME_ROOT_FILES + _runtime_src_files(ROOT)
 
 
 def allowlisted_files(
     root: Path = ROOT,
     wheel_groups: frozenset[str] | None = EXPLORER_WHEEL_GROUPS,
 ) -> tuple[str, ...]:
-    """Build the allowlisted archive file list dynamically from wheelhouse/manifest.json."""
+    """Build the clean allowlisted archive file list dynamically from src/ and wheelhouse/manifest.json."""
     manifest_data = load_manifest((root / "wheelhouse" / "manifest.json").read_bytes())
     wheel_paths = tuple(
         sorted(
@@ -101,7 +91,7 @@ def allowlisted_files(
             if wheel_groups is None or entry["group"] in wheel_groups
         )
     )
-    return BASE_FILES + wheel_paths
+    return RUNTIME_ROOT_FILES + _runtime_src_files(root) + wheel_paths
 
 
 def hashes(contents: dict[str, bytes]) -> dict[str, str]:
@@ -140,7 +130,10 @@ def verify(path: Path) -> str:
             raise ValueError("Missing wheelhouse/manifest.json")
         manifest_data = load_manifest(archive.read("wheelhouse/manifest.json"))
         expected_wheels = tuple(sorted(f"wheelhouse/{e['filename']}" for e in manifest_data["wheels"]))
-        expected_files = BASE_FILES + expected_wheels
+        src_entries = tuple(sorted(n for n in names if n.startswith("src/") and n.endswith(".py")))
+        if not src_entries:
+            raise ValueError("Missing src/ Python files in archive")
+        expected_files = RUNTIME_ROOT_FILES + src_entries + expected_wheels
         if len(names) != len(expected_files) + 1 or set(names) != {*expected_files, MANIFEST}:
             raise ValueError("Unexpected ZIP membership or bad CRC")
         contents = {name: archive.read(name) for name in expected_files}
