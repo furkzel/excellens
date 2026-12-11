@@ -20,9 +20,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..export import ExtractionTarget, _sanitize_name, duckdb_available
-from ..i18n import tr
-from ..models import WorkbookOverview
+from ..export import ExtractionTarget, _sanitize_name, duckdb_available, xlsx_available
+from ..i18n import fmt_int, tr
+from ..models import SheetSummary, WorkbookOverview
+from ..working_view import WorkingViewState
 
 
 class ExtractDialog(QDialog):
@@ -184,6 +185,135 @@ class ExtractDialog(QDialog):
         self.selected_targets = targets
         self.selected_format = fmt
         self.selected_destination = dest_path
+        self.allow_overwrite = allow_replace
+        self.escape_csv_formulas = self.escape_csv_chk.isChecked()
+        self.accept()
+
+
+class ExportViewDialog(QDialog):
+    """Explicit Export Current Working View dialog (CSV, Values-Only XLSX, SQLite, optional DuckDB)."""
+
+    def __init__(
+        self,
+        overview: WorkbookOverview,
+        sheet: SheetSummary,
+        state: WorkingViewState,
+        matched_rows: int,
+        inspected_rows: int,
+        scope_truncated: bool,
+        lang: str = "en",
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._overview = overview
+        self._sheet = sheet
+        self._state = state
+        self._lang = lang
+        self.selected_format: str = "csv"
+        self.selected_destination: Path | None = None
+        self.include_source_row: bool = True
+        self.allow_overwrite: bool = False
+        self.escape_csv_formulas: bool = True
+
+        self.setWindowTitle(tr(lang, "ev_title"))
+        self.resize(520, 440)
+        lay = QVBoxLayout(self)
+        lay.setSpacing(10)
+
+        note = QLabel(tr(lang, "ev_scope_note"))
+        note.setWordWrap(True)
+        lay.addWidget(note)
+
+        scope_str = (
+            f"{sheet.name} · {fmt_int(lang, matched_rows)} / {fmt_int(lang, inspected_rows)} rows"
+            if lang != "tr"
+            else f"{sheet.name} · {fmt_int(lang, matched_rows)} / {fmt_int(lang, inspected_rows)} satır"
+        )
+        if scope_truncated:
+            scope_str += " (" + tr(lang, "wv_truncated_note", limit=fmt_int(lang, inspected_rows)) + ")"
+        scope_lbl = QLabel(scope_str)
+        scope_lbl.setObjectName("Muted")
+        scope_lbl.setWordWrap(True)
+        lay.addWidget(scope_lbl)
+
+        fmt_box = QGroupBox(tr(lang, "ext_format"))
+        fmt_lay = QVBoxLayout(fmt_box)
+        self.rb_csv = QRadioButton(tr(lang, "ext_csv"))
+        self.rb_xlsx = QRadioButton(tr(lang, "ev_xlsx_values"))
+        has_xlsx = xlsx_available()
+        self.rb_xlsx.setEnabled(has_xlsx)
+        self.rb_sqlite = QRadioButton(tr(lang, "ext_sqlite"))
+        has_duck = duckdb_available()
+        self.rb_duck = QRadioButton(tr(lang, "ext_duckdb" if has_duck else "ext_duckdb_unavail"))
+        self.rb_duck.setEnabled(has_duck)
+        self.rb_csv.setChecked(True)
+        fmt_lay.addWidget(self.rb_csv)
+        fmt_lay.addWidget(self.rb_xlsx)
+        fmt_lay.addWidget(self.rb_sqlite)
+        fmt_lay.addWidget(self.rb_duck)
+        lay.addWidget(fmt_box)
+
+        self.prov_chk = QCheckBox(tr(lang, "ev_include_row_col"))
+        self.prov_chk.setChecked(True)
+        lay.addWidget(self.prov_chk)
+
+        self.escape_csv_chk = QCheckBox(tr(lang, "ext_escape_csv"))
+        self.escape_csv_chk.setChecked(True)
+        self.rb_csv.toggled.connect(self.escape_csv_chk.setEnabled)
+        lay.addWidget(self.escape_csv_chk)
+
+        self.confirm_chk = QCheckBox(tr(lang, "ev_confirm"))
+        self.confirm_chk.toggled.connect(lambda ch: self.run_btn.setEnabled(ch))
+        lay.addWidget(self.confirm_chk)
+
+        btn_row = QHBoxLayout()
+        btn_row.addStretch(1)
+        cancel_btn = QPushButton(tr(lang, "cancel"))
+        cancel_btn.clicked.connect(self.reject)
+        self.run_btn = QPushButton(tr(lang, "ev_run"))
+        self.run_btn.setObjectName("PrimaryBtn")
+        self.run_btn.setEnabled(False)
+        self.run_btn.clicked.connect(self._on_run)
+        btn_row.addWidget(cancel_btn)
+        btn_row.addWidget(self.run_btn)
+        lay.addLayout(btn_row)
+
+    def _on_run(self) -> None:
+        stem = _sanitize_name(f"{Path(self._overview.file_name).stem}_{self._sheet.name}_view", "working_view")
+        if self.rb_xlsx.isChecked():
+            fmt = "xlsx"
+            dest_str, _ = QFileDialog.getSaveFileName(self, tr(self._lang, "ev_run"), f"{stem}.xlsx", "Excel Values (*.xlsx)")
+        elif self.rb_sqlite.isChecked():
+            fmt = "sqlite"
+            dest_str, _ = QFileDialog.getSaveFileName(self, tr(self._lang, "ev_run"), f"{stem}.sqlite", "SQLite Database (*.sqlite)")
+        elif self.rb_duck.isChecked():
+            fmt = "duckdb"
+            dest_str, _ = QFileDialog.getSaveFileName(self, tr(self._lang, "ev_run"), f"{stem}.duckdb", "DuckDB Database (*.duckdb)")
+        else:
+            fmt = "csv"
+            dest_str, _ = QFileDialog.getSaveFileName(self, tr(self._lang, "ev_run"), f"{stem}.csv", "CSV (*.csv)")
+
+        if not dest_str:
+            return
+        dest_path = Path(dest_str)
+        if dest_path.resolve(strict=False) == self._overview.source_path.resolve(strict=False):
+            QMessageBox.warning(self, tr(self._lang, "ev_title"), tr(self._lang, "ext_source_collision"))
+            return
+
+        allow_replace = False
+        if dest_path.exists():
+            ans = QMessageBox.question(
+                self,
+                tr(self._lang, "ev_title"),
+                tr(self._lang, "ext_overwrite_confirm", path=dest_path.name),
+            )
+            if ans != QMessageBox.StandardButton.Yes:
+                return
+            allow_replace = True
+
+        self.selected_format = fmt
+        self.selected_destination = dest_path
+        self.include_source_row = self.prov_chk.isChecked()
         self.allow_overwrite = allow_replace
         self.escape_csv_formulas = self.escape_csv_chk.isChecked()
         self.accept()

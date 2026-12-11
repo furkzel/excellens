@@ -21,6 +21,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
+    QDialog,
     QFileDialog,
     QFrame,
     QGraphicsItem,
@@ -34,17 +35,21 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QMenu,
     QPushButton,
     QSplitter,
     QTableView,
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
+from PySide6.QtGui import QAction, QActionGroup
 
-from ..i18n import tr
+from ..i18n import fmt_int, localize_coverage, localize_edge_kind, tr
+from .icons import make_icon
 from ..intelligence import build_cell_lineage, compute_reachability, find_dependency_paths, render_graph_to_svg
 from ..models import (
     DependencyEdge,
@@ -397,6 +402,7 @@ class DependenciesView(QWidget):
         self._init_matrix_tab()
 
         self.retranslate(lang)
+        self.set_theme("light")
 
     # ------------------------------------------------------------------ Tab 1: Workbook Map
     def _init_workbook_map_tab(self) -> None:
@@ -436,56 +442,80 @@ class DependenciesView(QWidget):
         tb = QHBoxLayout()
         tb.setSpacing(6)
         self.map_search = QLineEdit()
-        self.map_search.setMinimumWidth(95)
-        self.map_search.setMaximumWidth(135)
+        self.map_search.setMinimumWidth(110)
+        self.map_search.setMaximumWidth(160)
         self.map_search.textChanged.connect(self._render_workbook_map)
 
         self.map_filter = QComboBox()
-        self.map_filter.setMaximumWidth(120)
+        self.map_filter.setMinimumWidth(135)
         self.map_filter.currentIndexChanged.connect(self._render_workbook_map)
 
         self.map_layout_combo = QComboBox()
-        self.map_layout_combo.setMaximumWidth(125)
+        self.map_layout_combo.setMinimumWidth(135)
         self.map_layout_combo.currentIndexChanged.connect(self._render_workbook_map)
 
-        self.map_limit_combo = QComboBox()
-        self.map_limit_combo.setMaximumWidth(105)
-        self.map_limit_combo.currentIndexChanged.connect(self._render_workbook_map)
-
+        # Kept as hidden/compat attributes; controlled via More menu & Drawer
+        self._edge_limit = 100
         self.map_hide_iso_chk = QCheckBox()
         self.map_hide_iso_chk.toggled.connect(self._render_workbook_map)
 
         self.map_count_lbl = QLabel("")
         self.map_count_lbl.setObjectName("Muted")
 
-        self.map_zoom_in = QPushButton("+")
-        self.map_zoom_in.setFixedWidth(30)
-        self.map_zoom_out = QPushButton("−")
-        self.map_zoom_out.setFixedWidth(30)
+        self.map_zoom_in = QPushButton()
+        self.map_zoom_in.setFixedWidth(32)
+        self.map_zoom_out = QPushButton()
+        self.map_zoom_out.setFixedWidth(32)
         self.map_fit_btn = QPushButton()
         self.map_reset_btn = QPushButton()
-        self.map_pres_btn = QPushButton()
-        self.map_pres_btn.setCheckable(True)
-        self.map_pres_btn.toggled.connect(self.presentation_toggled.emit)
-        self.map_png_btn = QPushButton()
-        self.map_png_btn.clicked.connect(self._export_map_png)
-        self.map_svg_btn = QPushButton()
-        self.map_svg_btn.clicked.connect(self._export_map_svg)
+        self.map_reset_btn.setVisible(False)
+
+        self.map_more_btn = QToolButton()
+        self.map_more_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.map_more_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.map_more_menu = QMenu(self.map_more_btn)
+        self.map_more_btn.setMenu(self.map_more_menu)
+
+        self.act_map_pres = QAction(self)
+        self.act_map_pres.setCheckable(True)
+        self.act_map_pres.toggled.connect(self.presentation_toggled.emit)
+        self.act_map_png = QAction(self)
+        self.act_map_png.triggered.connect(self._export_map_png)
+        self.act_map_svg = QAction(self)
+        self.act_map_svg.triggered.connect(self._export_map_svg)
+        self.act_map_hide_iso = QAction(self)
+        self.act_map_hide_iso.setCheckable(True)
+        self.act_map_hide_iso.toggled.connect(self.map_hide_iso_chk.setChecked)
+
+        self._limit_group = QActionGroup(self)
+        self._limit_group.setExclusive(True)
+        self._limit_actions: dict[int, QAction] = {}
+        for lim in (100, 250, 0):
+            act = QAction(self)
+            act.setCheckable(True)
+            act.setChecked(lim == 100)
+            act.triggered.connect(lambda _c, v=lim: self._set_edge_limit(v))
+            self._limit_group.addAction(act)
+            self._limit_actions[lim] = act
+
+        self.map_more_menu.addAction(self.act_map_pres)
+        self.map_more_menu.addAction(self.act_map_png)
+        self.map_more_menu.addAction(self.act_map_svg)
+        self.map_more_menu.addSeparator()
+        self.map_more_menu.addAction(self.act_map_hide_iso)
+        self.map_more_menu.addSeparator()
+        for lim in (100, 250, 0):
+            self.map_more_menu.addAction(self._limit_actions[lim])
 
         tb.addWidget(self.map_search)
         tb.addWidget(self.map_filter)
         tb.addWidget(self.map_layout_combo)
-        tb.addWidget(self.map_limit_combo)
-        tb.addWidget(self.map_hide_iso_chk)
         tb.addWidget(self.map_count_lbl)
         tb.addStretch(1)
-        tb.addWidget(self.map_zoom_in)
         tb.addWidget(self.map_zoom_out)
+        tb.addWidget(self.map_zoom_in)
         tb.addWidget(self.map_fit_btn)
-        tb.addWidget(self.map_reset_btn)
-        tb.addWidget(self.map_pres_btn)
-        tb.addWidget(self.map_png_btn)
-        tb.addWidget(self.map_svg_btn)
+        tb.addWidget(self.map_more_btn)
         lay.addLayout(tb)
 
         # Dependency Path Finder + Technical Panel Toggle Row
@@ -612,10 +642,10 @@ class DependenciesView(QWidget):
         self.lin_open_sheet_btn = QPushButton()
         self.lin_open_sheet_btn.clicked.connect(self._on_lineage_open_sheet)
 
-        self.lin_zoom_in = QPushButton("+")
-        self.lin_zoom_in.setFixedWidth(30)
-        self.lin_zoom_out = QPushButton("−")
-        self.lin_zoom_out.setFixedWidth(30)
+        self.lin_zoom_in = QPushButton()
+        self.lin_zoom_in.setFixedWidth(32)
+        self.lin_zoom_out = QPushButton()
+        self.lin_zoom_out.setFixedWidth(32)
         self.lin_fit_btn = QPushButton()
 
         tb.addWidget(self.lin_combo, 1)
@@ -747,10 +777,23 @@ class DependenciesView(QWidget):
     # ------------------------------------------------------------------ Lifecycle / Theme / i18n
     def set_theme(self, theme: str) -> None:
         self._theme = theme
+        pal = PALETTES.get(theme, PALETTES["light"])
+        ic = pal["ink"]
+        self.map_zoom_in.setIcon(make_icon("zoom_in", ic))
+        self.map_zoom_out.setIcon(make_icon("zoom_out", ic))
+        self.map_fit_btn.setIcon(make_icon("fit", ic))
+        self.map_more_btn.setIcon(make_icon("more", ic))
+        self.lin_zoom_in.setIcon(make_icon("zoom_in", ic))
+        self.lin_zoom_out.setIcon(make_icon("zoom_out", ic))
+        self.lin_fit_btn.setIcon(make_icon("fit", ic))
         self.matrix_model.set_theme(theme)
         self._render_workbook_map()
         self._render_lineage_graph()
         self._render_external_links()
+
+    def _set_edge_limit(self, val: int) -> None:
+        self._edge_limit = val
+        self._render_workbook_map()
 
     def retranslate(self, lang: str) -> None:
         self._lang = lang
@@ -778,16 +821,16 @@ class DependenciesView(QWidget):
             self.map_layout_combo,
             [("hier", "dep_layout_hier"), ("grid", "dep_layout_grid")],
         )
-        self._repopulate_combo(
-            self.map_limit_combo,
-            [(100, "dep_limit_100"), (250, "dep_limit_250"), (0, "dep_limit_all")],
-        )
+        self.map_more_btn.setText(tr(lang, "more_actions") + " ▾")
+        self.act_map_pres.setText(tr(lang, "presentation_mode"))
+        self.act_map_png.setText(tr(lang, "export_png"))
+        self.act_map_svg.setText(tr(lang, "export_svg"))
+        self.act_map_hide_iso.setText(tr(lang, "dep_hide_isolated"))
+        for lim, lk in ((100, "dep_limit_100"), (250, "dep_limit_250"), (0, "dep_limit_all")):
+            self._limit_actions[lim].setText(tr(lang, lk))
         self.map_hide_iso_chk.setText(tr(lang, "dep_hide_isolated"))
         self.map_fit_btn.setText(tr(lang, "dep_fit"))
         self.map_reset_btn.setText(tr(lang, "dep_reset"))
-        self.map_pres_btn.setText(tr(lang, "presentation_mode"))
-        self.map_png_btn.setText(tr(lang, "export_png"))
-        self.map_svg_btn.setText(tr(lang, "export_svg"))
         self.path_from_lbl.setText(tr(lang, "dep_path_from"))
         self.path_to_lbl.setText(tr(lang, "dep_path_to"))
         self.path_find_btn.setText(tr(lang, "dep_find_path"))
@@ -937,15 +980,16 @@ class DependenciesView(QWidget):
         self._highlighted_path_nodes.clear()
         self._highlighted_path_edges.clear()
         if not res.paths:
-            self.path_result_lbl.setText(
-                f"No observed path {src} → {tgt}." + (f" ({res.coverage_warning})" if res.coverage_warning else "")
-            )
+            prefix = f"Yol bulunamadı: {src} → {tgt}." if self._lang == "tr" else f"No observed path {src} → {tgt}."
+            self.path_result_lbl.setText(prefix + (f" ({res.coverage_warning})" if res.coverage_warning else ""))
         else:
             best = res.paths[0]
             self._highlighted_path_nodes.update(best)
             for a, b in zip(best, best[1:]):
                 self._highlighted_path_edges.add((a, b))
-            self.path_result_lbl.setText(f"Path ({res.shortest_hops} hop(s)): {' → '.join(best)}")
+            hop_lbl = "adım" if self._lang == "tr" else "hop(s)"
+            path_lbl = "Yol" if self._lang == "tr" else "Path"
+            self.path_result_lbl.setText(f"{path_lbl} ({res.shortest_hops} {hop_lbl}): {' → '.join(best)}")
         self._render_workbook_map()
 
     def _on_clear_path(self) -> None:
@@ -1017,17 +1061,19 @@ class DependenciesView(QWidget):
         gm = self._intel.graph_metrics
         fa = self._intel.formula_analytics
 
-        mr = f"{gm.most_referenced_sheet[0]} ({gm.most_referenced_sheet[1]:,})" if gm.most_referenced_sheet else "—"
-        md = f"{gm.most_dependent_sheet[0]} ({gm.most_dependent_sheet[1]:,})" if gm.most_dependent_sheet else "—"
-        cyc = f"{len(gm.scc_groups)} group(s)" if gm.scc_groups else ("0 (DAG)" if gm.edge_count else "0")
+        mr = f"{gm.most_referenced_sheet[0]} ({fmt_int(self._lang, gm.most_referenced_sheet[1])})" if gm.most_referenced_sheet else "—"
+        md = f"{gm.most_dependent_sheet[0]} ({fmt_int(self._lang, gm.most_dependent_sheet[1])})" if gm.most_dependent_sheet else "—"
+        grp_lbl = "grup" if self._lang == "tr" else "group(s)"
+        cyc = f"{len(gm.scc_groups)} {grp_lbl}" if gm.scc_groups else ("0 (DAG)" if gm.edge_count else "0")
+        hop_lbl = "adım" if self._lang == "tr" else "hop(s)"
         if gm.longest_chain_length and gm.longest_chain_path:
-            chain = f"{gm.longest_chain_length} hop(s)"
+            chain = f"{gm.longest_chain_length} {hop_lbl}"
         else:
             chain = "0"
         ext_cnt = fa.external_ref_count if fa else 0
         unres_cnt = fa.dynamic_unresolved_count if fa else 0
-        ext_txt = f"{ext_cnt:,} ext / {unres_cnt:,} dyn"
-        cov_txt = tr(self._lang, f"coverage_{gm.coverage}")
+        ext_txt = f"{fmt_int(self._lang, ext_cnt)} / {fmt_int(self._lang, unres_cnt)}"
+        cov_txt = localize_coverage(self._lang, gm.coverage)
 
         vals = {
             "dep_metric_most_ref": mr,
@@ -1050,9 +1096,7 @@ class DependenciesView(QWidget):
 
         filt = self.map_filter.currentData() or "all"
         term = self.map_search.text().strip().casefold()
-        limit = self.map_limit_combo.currentData()
-        if limit is None:
-            limit = 100
+        limit = self._edge_limit
 
         # Filter edges by relationship category
         all_matching: list[DependencyEdge] = []
@@ -1112,8 +1156,8 @@ class DependenciesView(QWidget):
 
         # Assign x/y positions deterministically
         layout_mode = self.map_layout_combo.currentData() or "hier"
-        node_w, node_h = 178.0, 54.0
-        h_gap, v_gap = 250.0, 80.0
+        node_w, node_h = 196.0, 58.0
+        h_gap, v_gap = 264.0, 84.0
         positions: dict[str, tuple[float, float]] = {}
 
         if layout_mode == "grid" or (max_layer == 0 and len(shown_edges) == 0):
@@ -1211,18 +1255,20 @@ class DependenciesView(QWidget):
                 or self._selected_map_edge == e
             )
             if in_path:
-                e_color = QColor("#16A34A")
-            elif e.edge_kind == "object_relationship":
                 e_color = QColor(pal["teal"])
+            elif e.edge_kind == "object_relationship":
+                e_color = QColor(pal["lavender"])
             elif e.edge_kind == "external_ref":
-                e_color = QColor(pal["node_external_fg"])
+                e_color = QColor(pal["orange"])
             elif e.edge_kind in ("unresolved_or_dynamic", "restricted_ref"):
                 e_color = QColor(pal["err_fg"])
-            else:
+            elif is_hl and (sel_node or self._highlighted_path_nodes or self._selected_map_edge == e):
                 e_color = QColor(pal["accent"])
+            else:
+                e_color = QColor(pal["border_strong"])
 
             if not is_hl:
-                e_color.setAlpha(45)
+                e_color.setAlpha(60)
 
             width = (2.8 if in_path else 1.4) + min(3.2, math.log1p(e.ref_count) * 0.65)
             pen = QPen(e_color, width)
@@ -1329,25 +1375,22 @@ class DependenciesView(QWidget):
             rect_item.setZValue(3.0)
             self.map_scene.addItem(rect_item)
 
-            short_t = title if len(title) <= 21 else title[:19] + "…"
+            short_t = title if len(title) <= 23 else title[:21] + "…"
             t_item = QGraphicsTextItem(short_t)
-            tf = QFont()
-            tf.setBold(True)
-            tf.setPointSize(8)
+            tf = QFont("Segoe UI", 9, QFont.Weight.Bold)
             t_item.setFont(tf)
             t_item.setDefaultTextColor(QColor(pal["ink"]))
-            t_item.setPos(cx - node_w / 2 + 8, cy - node_h / 2 + 6)
+            t_item.setPos(cx - node_w / 2 + 10, cy - node_h / 2 + 7)
             t_item.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
             t_item.setZValue(3.1)
             self.map_scene.addItem(t_item)
 
-            short_s = sub_txt if len(sub_txt) <= 26 else sub_txt[:24] + "…"
+            short_s = sub_txt if len(sub_txt) <= 28 else sub_txt[:26] + "…"
             s_item = QGraphicsTextItem(short_s)
-            sf = QFont()
-            sf.setPointSize(7)
+            sf = QFont("Segoe UI", 8)
             s_item.setFont(sf)
             s_item.setDefaultTextColor(fg_c)
-            s_item.setPos(cx - node_w / 2 + 8, cy - node_h / 2 + 27)
+            s_item.setPos(cx - node_w / 2 + 10, cy - node_h / 2 + 30)
             s_item.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
             s_item.setZValue(3.1)
             self.map_scene.addItem(s_item)
@@ -1359,9 +1402,12 @@ class DependenciesView(QWidget):
         for r, e in enumerate(edges):
             self.map_table.setItem(r, 0, QTableWidgetItem(e.source_sheet))
             self.map_table.setItem(r, 1, QTableWidgetItem(e.target_sheet))
-            self.map_table.setItem(r, 2, QTableWidgetItem(e.edge_kind))
-            self.map_table.setItem(r, 3, QTableWidgetItem(f"{e.ref_count:,}"))
-            self.map_table.setItem(r, 4, QTableWidgetItem(e.resolution_status))
+            self.map_table.setItem(r, 2, QTableWidgetItem(localize_edge_kind(self._lang, e.edge_kind)))
+            self.map_table.setItem(r, 3, QTableWidgetItem(fmt_int(self._lang, e.ref_count)))
+            st_txt = localize_coverage(self._lang, e.resolution_status) if e.resolution_status in ("exact", "partial", "restricted") else (
+                "Çözüldü" if (self._lang == "tr" and e.resolution_status == "resolved") else e.resolution_status
+            )
+            self.map_table.setItem(r, 4, QTableWidgetItem(st_txt))
             self.map_table.setItem(r, 5, QTableWidgetItem(" | ".join(e.sample_refs[:3])))
 
     def _on_map_node_clicked(self, node_key: str) -> None:

@@ -7,7 +7,7 @@ import threading
 import time
 from typing import Any
 
-from src.extractor import MAX_COL, MAX_ROW, coord, hidden, integer, q, rectangle
+from src.extractor import MAX_COL, MAX_ROW, coord, hidden, integer, local, q, rectangle
 from src.security import AuditError
 
 from .formula_ast import parse_formula_ast
@@ -418,18 +418,32 @@ def scan_sheet_mechanical(
     fam_id_map: dict[str, int] = {}
     style_bucket_map: dict[str, int] = {}
 
+    col_widths: dict[int, float] = {}
     row_counter = 0
     with session.lock:
         for path_nodes, elem in session.reader.spreadsheet(
             target_sh.part,
             "worksheet",
             retain=("sheetData/row",),
+            track=("cols/col",),
             conditional={"sheetData/row": lambda attrs: not hidden(attrs)},
         ):
             if cancel_event and cancel_event.is_set():
                 budget_hit = True
                 page0_complete = False
                 break
+            if local(path_nodes[-1]) == "col":
+                c_min = integer(elem.get("min"), 1, MAX_COL)
+                c_max = integer(elem.get("max"), 1, MAX_COL)
+                raw_w = elem.get("width")
+                if c_min is not None and c_max is not None and raw_w is not None:
+                    try:
+                        w_val = max(2.0, min(60.0, float(raw_w)))
+                        for ci in range(c_min, min(c_max, c_min + 64) + 1):
+                            col_widths[ci] = w_val
+                    except ValueError:
+                        pass
+                continue
             row_counter += 1
             if yield_event is not None and yield_event.is_set() and row_counter % 400 == 0:
                 time.sleep(0.005)
@@ -844,6 +858,11 @@ def scan_sheet_mechanical(
         merges=list(sh_summary.merges),
         family_labels={fid: sig for sig, fid in fam_id_map.items()},
         style_labels={sid: sig for sig, sid in style_bucket_map.items()},
+        col_widths=col_widths,
+        total_populated=pop_cells,
+        total_formulas=formula_cells,
+        total_errors=error_cells,
+        total_missing_cache=missing_cache,
     )
     session.resources.xray_cache.put(sh_summary.name, xray_map, 2048 + len(xray_tiles) * 96)
 

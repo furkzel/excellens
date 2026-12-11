@@ -1,40 +1,60 @@
-"""Virtualized Worksheet Explorer using QTableView + QAbstractTableModel."""
+"""Virtualized Worksheet Explorer with non-destructive Working View (sort, filter, columns, export)."""
 from __future__ import annotations
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QKeySequence, QShortcut
+from PySide6.QtGui import QAction, QColor, QFont, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
+    QDialog,
     QFrame,
     QHBoxLayout,
     QHeaderView,
     QInputDialog,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QMenu,
     QPushButton,
     QStackedWidget,
     QTableView,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
-from ..i18n import tr
+from ..i18n import fmt_int, localize_cell_kind, localize_value_state, tr
 from ..models import CellInfo, RegionInfo, SheetPage, SheetSummary
+from ..session import col_letter
+from ..working_view import (
+    _ALL_STATES,
+    ColumnFilterSpec,
+    DistinctValuesSample,
+    SortSpec,
+    WorkingViewPageResult,
+    WorkingViewState,
+    collect_distinct_values,
+)
 from ..xray import XRaySheetMap
+from .icons import make_icon
 from .theme import PALETTES
 from .xray_view import XRayMiniPreviewWidget
 
 
 class SheetTableModel(QAbstractTableModel):
-    """Virtual table model backed by bounded SheetPage rows."""
+    """Virtual table model backed by bounded SheetPage rows preserving original Excel coordinates."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._page: SheetPage | None = None
         self._theme = "light"
         self._search_term = ""
+        self._visible_cols: tuple[int, ...] = ()
+        self._sort_col: int | None = None
+        self._sort_asc: bool = True
+        self._filtered_cols: set[int] = set()
 
     def set_theme(self, theme: str) -> None:
         self._theme = theme
@@ -47,10 +67,34 @@ class SheetTableModel(QAbstractTableModel):
             br = self.index(len(self._page.rows) - 1, self._page.max_col - 1)
             self.dataChanged.emit(tl, br, [Qt.ItemDataRole.BackgroundRole])
 
+    def set_working_indicators(
+        self,
+        visible_cols: tuple[int, ...],
+        sort: SortSpec | None,
+        filtered_cols: set[int],
+    ) -> None:
+        self._visible_cols = visible_cols
+        self._sort_col = sort.col_index if sort else None
+        self._sort_asc = sort.ascending if sort else True
+        self._filtered_cols = set(filtered_cols)
+        if self._page:
+            self.headerDataChanged.emit(Qt.Orientation.Horizontal, 0, max(0, self.columnCount() - 1))
+
     def set_page(self, page: SheetPage | None) -> None:
         self.beginResetModel()
         self._page = page
+        if page and page.rows and page.rows[0]:
+            self._visible_cols = tuple(c.col for c in page.rows[0])
+        elif page:
+            self._visible_cols = tuple(range(1, page.max_col + 1))
+        else:
+            self._visible_cols = ()
         self.endResetModel()
+
+    def excel_col_for_section(self, section: int) -> int:
+        if 0 <= section < len(self._visible_cols):
+            return self._visible_cols[section]
+        return section + 1
 
     def cell_at(self, row: int, col: int) -> CellInfo | None:
         if self._page is None or not (0 <= row < len(self._page.rows)):
@@ -74,9 +118,14 @@ class SheetTableModel(QAbstractTableModel):
         if role != Qt.ItemDataRole.DisplayRole or self._page is None:
             return None
         if orientation == Qt.Orientation.Horizontal:
-            if 0 <= section < len(self._page.headers):
-                return self._page.headers[section]
-            return ""
+            base = self._page.headers[section] if 0 <= section < len(self._page.headers) else ""
+            ex_col = self.excel_col_for_section(section)
+            badges: list[str] = []
+            if self._sort_col == ex_col:
+                badges.append("▲" if self._sort_asc else "▼")
+            if ex_col in self._filtered_cols:
+                badges.append("⧩")
+            return f"{base} {' '.join(badges)}".strip() if badges else base
         if 0 <= section < len(self._page.rows) and self._page.rows[section]:
             return str(self._page.rows[section][0].row)
         return str(self._page.start_row + section)
@@ -95,14 +144,16 @@ class SheetTableModel(QAbstractTableModel):
             if cell.formula:
                 cache_txt = cell.display if cell.has_cached_value else "No cached value"
                 return f"{cell.coord} | Formula: {cell.formula} | Value: {cache_txt}"
-            return f"{cell.coord} ({cell.kind})" if cell.display else cell.coord
+            return f"{cell.coord}" if cell.display else cell.coord
         if role == Qt.ItemDataRole.TextAlignmentRole:
-            if cell.kind == "number":
+            if cell.kind in ("number", "percent", "currency"):
                 return int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             return int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         if role == Qt.ItemDataRole.ForegroundRole:
             if cell.kind == "error":
                 return QColor(pal["err_fg"])
+            if cell.value_state == "missing_formula_cache":
+                return QColor(pal["warn_fg"])
             if cell.formula is not None:
                 return QColor(pal["formula_fg"])
             return None
@@ -112,17 +163,189 @@ class SheetTableModel(QAbstractTableModel):
             if cell.kind == "error":
                 return QColor(pal["err_bg"])
             return None
-        if role == Qt.ItemDataRole.FontRole and index.row() == 0 and cell.kind == "text":
+        if role == Qt.ItemDataRole.FontRole and cell.row == 1 and cell.kind == "text":
             f = QFont()
             f.setBold(True)
             return f
         return None
 
 
+class ColumnFilterDialog(QDialog):
+    """Per-column sort, text/numeric/date filters, explicit value-state checkboxes, and distinct list."""
+
+    def __init__(
+        self,
+        col_index: int,
+        col_label: str,
+        current_filter: ColumnFilterSpec | None,
+        current_sort: SortSpec | None,
+        distinct_sample: DistinctValuesSample | None,
+        lang: str = "en",
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._col_index = col_index
+        self._lang = lang
+        self.sort_action: str | None = None  # "asc" | "desc" | "clear" | None
+        self.hide_requested: bool = False
+        self.result_filter: ColumnFilterSpec | None = None
+
+        self.setWindowTitle(tr(lang, "wv_filter_title", col=col_label))
+        self.resize(440, 560)
+        lay = QVBoxLayout(self)
+        lay.setSpacing(8)
+
+        # Quick sort & hide row
+        sort_row = QHBoxLayout()
+        btn_asc = QPushButton(tr(lang, "wv_sort_asc"))
+        btn_asc.clicked.connect(lambda: self._choose_sort("asc"))
+        btn_desc = QPushButton(tr(lang, "wv_sort_desc"))
+        btn_desc.clicked.connect(lambda: self._choose_sort("desc"))
+        btn_clr_s = QPushButton(tr(lang, "wv_sort_clear"))
+        btn_clr_s.setEnabled(bool(current_sort and current_sort.col_index == col_index))
+        btn_clr_s.clicked.connect(lambda: self._choose_sort("clear"))
+        btn_hide = QPushButton(tr(lang, "wv_hide_col"))
+        btn_hide.clicked.connect(self._choose_hide)
+        sort_row.addWidget(btn_asc)
+        sort_row.addWidget(btn_desc)
+        sort_row.addWidget(btn_clr_s)
+        sort_row.addWidget(btn_hide)
+        lay.addLayout(sort_row)
+
+        # Text / numeric / date filters
+        self.text_edit = QLineEdit(current_filter.text_query if current_filter else "")
+        self.text_edit.setPlaceholderText(tr(lang, "wv_text_filter"))
+        self.num_edit = QLineEdit(current_filter.numeric_expr if current_filter else "")
+        self.num_edit.setPlaceholderText(tr(lang, "wv_num_filter"))
+
+        date_row = QHBoxLayout()
+        self.date_from_edit = QLineEdit(current_filter.date_from if current_filter else "")
+        self.date_from_edit.setPlaceholderText("YYYY-MM-DD (from)")
+        self.date_to_edit = QLineEdit(current_filter.date_to if current_filter else "")
+        self.date_to_edit.setPlaceholderText("YYYY-MM-DD (to)")
+        date_row.addWidget(self.date_from_edit)
+        date_row.addWidget(self.date_to_edit)
+
+        lay.addWidget(self.text_edit)
+        lay.addWidget(self.num_edit)
+        lay.addLayout(date_row)
+
+        # Value states
+        st_lbl = QLabel(tr(lang, "wv_states_hdr"))
+        st_lbl.setObjectName("KpiLabel")
+        lay.addWidget(st_lbl)
+        self.state_checks: dict[str, QCheckBox] = {}
+        allowed_st = current_filter.allowed_states if current_filter else None
+        st_grid = QVBoxLayout()
+        st_grid.setSpacing(2)
+        for st in _ALL_STATES:
+            chk = QCheckBox(localize_value_state(lang, st))
+            chk.setChecked(True if allowed_st is None else (st in allowed_st))
+            self.state_checks[st] = chk
+            st_grid.addWidget(chk)
+        lay.addLayout(st_grid)
+
+        # Distinct values checklist (bounded sample)
+        d_hdr = QHBoxLayout()
+        d_lbl = QLabel(tr(lang, "wv_distinct_hdr"))
+        d_lbl.setObjectName("KpiLabel")
+        btn_all = QPushButton(tr(lang, "wv_select_all"))
+        btn_none = QPushButton(tr(lang, "wv_select_none"))
+        btn_all.clicked.connect(lambda: self._set_all_distinct(True))
+        btn_none.clicked.connect(lambda: self._set_all_distinct(False))
+        d_hdr.addWidget(d_lbl, 1)
+        d_hdr.addWidget(btn_all)
+        d_hdr.addWidget(btn_none)
+        lay.addLayout(d_hdr)
+
+        self.distinct_list = QListWidget()
+        self._distinct_truncated = bool(distinct_sample and distinct_sample.truncated)
+        if distinct_sample is not None:
+            allowed_vals = current_filter.allowed_values if current_filter else None
+            for val in distinct_sample.values:
+                disp = val if val != "" else ("(Boş)" if lang == "tr" else "(Blank)")
+                it = QListWidgetItem(disp)
+                it.setData(Qt.ItemDataRole.UserRole, val)
+                it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                it.setCheckState(
+                    Qt.CheckState.Checked if (allowed_vals is None or val in allowed_vals) else Qt.CheckState.Unchecked
+                )
+                self.distinct_list.addItem(it)
+            if distinct_sample.truncated or distinct_sample.scope_truncated:
+                note = QLabel(
+                    f"Sample bounded ({len(distinct_sample.values)} distinct / {fmt_int(lang, distinct_sample.inspected_rows)} rows)"
+                )
+                note.setObjectName("Muted")
+                lay.addWidget(note)
+        lay.addWidget(self.distinct_list, 1)
+
+        btn_row = QHBoxLayout()
+        clear_btn = QPushButton(tr(lang, "clear"))
+        clear_btn.clicked.connect(self._on_clear_filter)
+        cancel_btn = QPushButton(tr(lang, "cancel"))
+        cancel_btn.clicked.connect(self.reject)
+        apply_btn = QPushButton(tr(lang, "apply"))
+        apply_btn.setObjectName("PrimaryBtn")
+        apply_btn.clicked.connect(self._on_apply)
+        btn_row.addWidget(clear_btn)
+        btn_row.addStretch(1)
+        btn_row.addWidget(cancel_btn)
+        btn_row.addWidget(apply_btn)
+        lay.addLayout(btn_row)
+
+    def _set_all_distinct(self, checked: bool) -> None:
+        st = Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
+        for i in range(self.distinct_list.count()):
+            self.distinct_list.item(i).setCheckState(st)
+
+    def _choose_sort(self, action: str) -> None:
+        self.sort_action = action
+        self._collect_filter_spec()
+        self.accept()
+
+    def _choose_hide(self) -> None:
+        self.hide_requested = True
+        self._collect_filter_spec()
+        self.accept()
+
+    def _on_clear_filter(self) -> None:
+        self.result_filter = None
+        self.accept()
+
+    def _collect_filter_spec(self) -> None:
+        sel_states = frozenset(st for st, chk in self.state_checks.items() if chk.isChecked())
+        allowed_st = None if len(sel_states) == len(_ALL_STATES) else sel_states
+
+        sel_vals: set[str] = set()
+        total_d = self.distinct_list.count()
+        for i in range(total_d):
+            it = self.distinct_list.item(i)
+            if it.checkState() == Qt.CheckState.Checked:
+                sel_vals.add(it.data(Qt.ItemDataRole.UserRole))
+        allowed_vals = None if (total_d == 0 or len(sel_vals) == total_d) else frozenset(sel_vals)
+
+        spec = ColumnFilterSpec(
+            col_index=self._col_index,
+            text_query=self.text_edit.text().strip(),
+            numeric_expr=self.num_edit.text().strip(),
+            date_from=self.date_from_edit.text().strip(),
+            date_to=self.date_to_edit.text().strip(),
+            allowed_states=allowed_st,
+            allowed_values=allowed_vals,
+        )
+        self.result_filter = spec if spec.is_active() else None
+
+    def _on_apply(self) -> None:
+        self._collect_filter_spec()
+        self.accept()
+
+
 class WorksheetView(QWidget):
-    """Responsive spreadsheet-like explorer with pagination, search, manual regions, and X-Ray preview."""
+    """Responsive spreadsheet Explorer with Working View sorting/filtering, X-Ray minimap, and export."""
 
     page_requested = Signal(str, int, bool, object)  # sheet_name, page_index, include_formulas, RegionInfo|None
+    working_view_requested = Signal(str, object, int, bool)  # sheet_name, WorkingViewState, page_index, include_formulas
+    export_view_requested = Signal(str, object, int, int, bool)  # sheet, WorkingViewState, matched, inspected, truncated
     cell_selected = Signal(object)  # CellInfo | None
     explore_lineage_requested = Signal(str, int, int)  # sheet_name, row, col
     manual_region_requested = Signal(str, str, int, int, int, int)  # sheet, name, r1, c1, r2, c2
@@ -132,15 +355,21 @@ class WorksheetView(QWidget):
     def __init__(self, lang: str = "en", parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._lang = lang
+        self._theme = "light"
         self._sheet: SheetSummary | None = None
         self._page: SheetPage | None = None
         self._page_index = 0
         self._matches: list[tuple[int, int]] = []
         self._match_cursor = -1
+        self._wv_state: WorkingViewState | None = None
+        self._wv_matched: int = 0
+        self._wv_inspected: int = 0
+        self._wv_truncated: bool = False
+        self._distinct_provider = None  # optional callable (col_index) -> DistinctValuesSample
 
         root = QVBoxLayout(self)
         root.setContentsMargins(10, 10, 10, 10)
-        root.setSpacing(8)
+        root.setSpacing(6)
 
         self.stack = QStackedWidget()
         root.addWidget(self.stack, 1)
@@ -177,37 +406,61 @@ class WorksheetView(QWidget):
         g_lay.setContentsMargins(0, 0, 0, 0)
         g_lay.setSpacing(6)
 
-        # Toolbar: Region selector, Search, Formula toggle, Copy, Pagination
+        # Compact Responsive Toolbar
         toolbar = QHBoxLayout()
         toolbar.setSpacing(6)
 
         self.region_combo = QComboBox()
-        self.region_combo.setMinimumWidth(130)
-        self.region_combo.setMaximumWidth(175)
+        self.region_combo.setMinimumWidth(145)
+        self.region_combo.setMaximumWidth(210)
         self.region_combo.currentIndexChanged.connect(self._on_region_changed)
 
         self.search_edit = QLineEdit()
-        self.search_edit.setMinimumWidth(100)
-        self.search_edit.setMaximumWidth(155)
+        self.search_edit.setMinimumWidth(110)
+        self.search_edit.setMaximumWidth(170)
+        self.search_edit.setClearButtonEnabled(True)
         self.search_edit.textChanged.connect(self._on_search_changed)
         self.search_next_btn = QPushButton("↓")
-        self.search_next_btn.setFixedWidth(30)
+        self.search_next_btn.setFixedWidth(28)
         self.search_next_btn.clicked.connect(lambda: self._step_match(1))
         self.match_lbl = QLabel("")
         self.match_lbl.setObjectName("Muted")
 
+        self.cols_btn = QToolButton()
+        self.cols_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.cols_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.cols_menu = QMenu(self.cols_btn)
+        self.cols_btn.setMenu(self.cols_menu)
+
+        self.export_view_btn = QPushButton()
+        self.export_view_btn.clicked.connect(self._on_export_view_clicked)
+
+        # Compat formula toggle (inside More menu + accessible programmatically)
         self.formulas_chk = QCheckBox("Formulas")
         self.formulas_chk.setChecked(True)
         self.formulas_chk.toggled.connect(self._on_formula_mode_toggled)
 
-        self.copy_btn = QPushButton()
-        self.copy_btn.clicked.connect(self.copy_selection)
+        self.more_btn = QToolButton()
+        self.more_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.more_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.more_menu = QMenu(self.more_btn)
+        self.more_btn.setMenu(self.more_menu)
 
-        self.manual_reg_btn = QPushButton()
-        self.manual_reg_btn.clicked.connect(self._on_add_manual_region)
-
-        self.deep_sheet_btn = QPushButton()
-        self.deep_sheet_btn.clicked.connect(self._on_deep_scan_sheet)
+        self.act_formulas = QAction(self)
+        self.act_formulas.setCheckable(True)
+        self.act_formulas.setChecked(True)
+        self.act_formulas.toggled.connect(self.formulas_chk.setChecked)
+        self.act_manual_reg = QAction(self)
+        self.act_manual_reg.triggered.connect(self._on_add_manual_region)
+        self.act_deep_sheet = QAction(self)
+        self.act_deep_sheet.triggered.connect(self._on_deep_scan_sheet)
+        self.act_copy = QAction(self)
+        self.act_copy.triggered.connect(self.copy_selection)
+        self.more_menu.addAction(self.act_formulas)
+        self.more_menu.addSeparator()
+        self.more_menu.addAction(self.act_manual_reg)
+        self.more_menu.addAction(self.act_deep_sheet)
+        self.more_menu.addAction(self.act_copy)
 
         self.prev_btn = QPushButton()
         self.prev_btn.clicked.connect(lambda: self._go_page(self._page_index - 1))
@@ -221,14 +474,34 @@ class WorksheetView(QWidget):
         toolbar.addWidget(self.search_next_btn)
         toolbar.addWidget(self.match_lbl)
         toolbar.addStretch(1)
-        toolbar.addWidget(self.formulas_chk)
-        toolbar.addWidget(self.manual_reg_btn)
-        toolbar.addWidget(self.deep_sheet_btn)
-        toolbar.addWidget(self.copy_btn)
+        toolbar.addWidget(self.cols_btn)
+        toolbar.addWidget(self.export_view_btn)
+        toolbar.addWidget(self.more_btn)
         toolbar.addWidget(self.prev_btn)
         toolbar.addWidget(self.page_info_lbl)
         toolbar.addWidget(self.next_btn)
         g_lay.addLayout(toolbar)
+
+        # Active Working View Bar (hidden until user filters/sorts/hides columns)
+        self.wv_bar = QFrame()
+        self.wv_bar.setObjectName("WorkingViewBar")
+        self.wv_bar.setVisible(False)
+        wvl = QHBoxLayout(self.wv_bar)
+        wvl.setContentsMargins(10, 4, 10, 4)
+        wvl.setSpacing(8)
+        self.wv_mode_badge = QLabel()
+        self.wv_mode_badge.setObjectName("BadgePill")
+        self.wv_summary_lbl = QLabel("")
+        self.wv_summary_lbl.setWordWrap(False)
+        self.wv_toggle_btn = QPushButton()
+        self.wv_toggle_btn.clicked.connect(self._on_toggle_original_view)
+        self.wv_reset_btn = QPushButton()
+        self.wv_reset_btn.clicked.connect(self.reset_working_view)
+        wvl.addWidget(self.wv_mode_badge)
+        wvl.addWidget(self.wv_summary_lbl, 1)
+        wvl.addWidget(self.wv_toggle_btn)
+        wvl.addWidget(self.wv_reset_btn)
+        g_lay.addWidget(self.wv_bar)
 
         # Formula & cell bar
         f_bar = QFrame()
@@ -236,7 +509,7 @@ class WorksheetView(QWidget):
         fb_lay = QHBoxLayout(f_bar)
         fb_lay.setContentsMargins(10, 4, 10, 4)
         self.coord_badge = QLabel("—")
-        self.coord_badge.setStyleSheet("font-weight: 700; min-width: 52px;")
+        self.coord_badge.setObjectName("CoordBadge")
         self.formula_bar_lbl = QLabel()
         self.formula_bar_lbl.setWordWrap(False)
         self.formula_bar_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -260,12 +533,13 @@ class WorksheetView(QWidget):
         self.table.setSelectionMode(QTableView.SelectionMode.ExtendedSelection)
         self.table.setWordWrap(False)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        self.table.horizontalHeader().setDefaultSectionSize(118)
-        self.table.verticalHeader().setDefaultSectionSize(24)
+        self.table.horizontalHeader().setDefaultSectionSize(124)
+        self.table.verticalHeader().setDefaultSectionSize(28)
+        self.table.horizontalHeader().sectionClicked.connect(self._on_header_clicked)
         self.table.selectionModel().currentChanged.connect(self._on_current_cell_changed)
         g_lay.addWidget(self.table, 1)
 
-        # Column summary footer strip + collapsible X-Ray mini-preview
+        # Column summary footer strip + collapsible Architectural Minimap
         self.col_summary_lbl = QLabel("")
         self.col_summary_lbl.setObjectName("Muted")
         g_lay.addWidget(self.col_summary_lbl)
@@ -280,8 +554,17 @@ class WorksheetView(QWidget):
         copy_sc.activated.connect(self.copy_selection)
 
         self.retranslate(lang)
+        self.set_theme("light")
+
+    def set_distinct_provider(self, fn) -> None:
+        self._distinct_provider = fn
 
     def set_theme(self, theme: str) -> None:
+        self._theme = theme
+        pal = PALETTES.get(theme, PALETTES["light"])
+        self.cols_btn.setIcon(make_icon("columns", pal["ink"]))
+        self.export_view_btn.setIcon(make_icon("export", pal["accent"]))
+        self.more_btn.setIcon(make_icon("more", pal["ink"]))
         self.model.set_theme(theme)
         self.xray_mini.set_theme(theme)
 
@@ -294,9 +577,14 @@ class WorksheetView(QWidget):
         self.restricted_title.setText(tr(lang, "ws_restricted_title"))
         self.restricted_body.setText(tr(lang, "ws_restricted_body"))
         self.search_edit.setPlaceholderText(tr(lang, "ws_search_placeholder"))
-        self.manual_reg_btn.setText(tr(lang, "manual_region_add"))
-        self.deep_sheet_btn.setText(tr(lang, "deep_scan_sheet"))
-        self.copy_btn.setText(tr(lang, "ws_copy"))
+        self.cols_btn.setText(tr(lang, "wv_columns") + " ▾")
+        self.export_view_btn.setText(tr(lang, "wv_export_view"))
+        self.more_btn.setText(tr(lang, "more_actions") + " ▾")
+        self.act_formulas.setText("Formüller" if lang == "tr" else "Formulas")
+        self.act_manual_reg.setText(tr(lang, "manual_region_add"))
+        self.act_deep_sheet.setText(tr(lang, "deep_scan_sheet"))
+        self.act_copy.setText(tr(lang, "ws_copy"))
+        self.wv_reset_btn.setText(tr(lang, "wv_reset"))
         self.explore_lineage_btn.setText(tr(lang, "ws_explore_lineage"))
         self.prev_btn.setText(tr(lang, "ws_prev_page"))
         self.next_btn.setText(tr(lang, "ws_next_page"))
@@ -305,28 +593,41 @@ class WorksheetView(QWidget):
             self.formula_bar_lbl.setText(tr(lang, "ws_formula_bar_empty"))
         self._refresh_region_combo()
         self._refresh_page_labels()
+        self._refresh_working_bar()
 
     def clear(self) -> None:
         self._sheet = None
         self._page = None
         self._page_index = 0
+        self._wv_state = None
         self.model.set_page(None)
+        self.wv_bar.setVisible(False)
         self.stack.setCurrentIndex(0)
 
     def set_sheet(self, sheet: SheetSummary) -> None:
         self._sheet = sheet
         self._page_index = 0
+        self._wv_state = WorkingViewState(sheet_name=sheet.name)
+        self.wv_bar.setVisible(False)
         if not sheet.accessible:
             self.restricted_reason.setText(sheet.restriction_reason)
             self.stack.setCurrentIndex(1)
             return
         self._refresh_region_combo()
+        self._rebuild_columns_menu()
         self.stack.setCurrentIndex(2)
 
     def update_sheet_metadata(self, sheet: SheetSummary) -> None:
         if self._sheet and self._sheet.name == sheet.name:
             self._sheet = sheet
             self._refresh_region_combo()
+            self._rebuild_columns_menu()
+
+    def active_working_state(self) -> WorkingViewState | None:
+        return self._wv_state
+
+    def has_active_working_transforms(self) -> bool:
+        return bool(self._wv_state and (self._wv_state.has_transforms() or self._wv_state.use_original_view))
 
     def _refresh_region_combo(self) -> None:
         current_id = self.region_combo.currentData().region_id if isinstance(self.region_combo.currentData(), RegionInfo) else None
@@ -340,17 +641,113 @@ class WorksheetView(QWidget):
                     self.region_combo.setCurrentIndex(self.region_combo.count() - 1)
         self.region_combo.blockSignals(False)
 
+    def _rebuild_columns_menu(self) -> None:
+        self.cols_menu.clear()
+        if self._sheet is None:
+            return
+        show_all = QAction(tr(self._lang, "wv_show_all_cols"), self)
+        show_all.triggered.connect(self._show_all_columns)
+        self.cols_menu.addAction(show_all)
+        self.cols_menu.addSeparator()
+        hidden_set = self._wv_state.hidden_cols if self._wv_state else frozenset()
+        max_c = max(self._sheet.observed_cols, self._page.max_col if self._page else 0, 1)
+        if self._sheet.columns:
+            for cp in self._sheet.columns[:40]:
+                act = QAction(f"{cp.col_letter} · {cp.header[:24]}", self)
+                act.setCheckable(True)
+                act.setChecked(cp.col_index not in hidden_set)
+                act.toggled.connect(lambda ch, c=cp.col_index: self._set_column_visible(c, ch))
+                self.cols_menu.addAction(act)
+        else:
+            for ci in range(1, min(max_c, 30) + 1):
+                act = QAction(col_letter(ci), self)
+                act.setCheckable(True)
+                act.setChecked(ci not in hidden_set)
+                act.toggled.connect(lambda ch, c=ci: self._set_column_visible(c, ch))
+                self.cols_menu.addAction(act)
+
+    def _show_all_columns(self) -> None:
+        if self._wv_state is None:
+            return
+        self._wv_state.hidden_cols = frozenset()
+        self._wv_state.use_original_view = False
+        self._rebuild_columns_menu()
+        self._request_working_or_page(0)
+
+    def _set_column_visible(self, col_index: int, visible: bool) -> None:
+        if self._wv_state is None or self._sheet is None:
+            return
+        cur = set(self._wv_state.hidden_cols)
+        if visible:
+            cur.discard(col_index)
+        else:
+            cur.add(col_index)
+        self._wv_state.hidden_cols = frozenset(cur)
+        self._wv_state.use_original_view = False
+        self._request_working_or_page(0)
+
     def set_page(self, page: SheetPage) -> None:
         self._page = page
         self._page_index = page.page_index
+        self._wv_matched = page.total_rows_exact if page.total_rows_exact is not None else page.total_rows_estimate
+        self._wv_inspected = self._wv_matched
+        self._wv_truncated = False
         self.model.set_page(page)
+        self.model.set_working_indicators(
+            tuple(c.col for c in page.rows[0]) if page.rows else (),
+            None,
+            set(),
+        )
         self.stack.setCurrentIndex(2)
         self._refresh_page_labels()
+        self._refresh_working_bar()
         self._on_search_changed(self.search_edit.text())
         if page.rows and page.rows[0]:
             idx = self.model.index(0, 0)
             self.table.setCurrentIndex(idx)
             self._on_current_cell_changed(idx, QModelIndex())
+        self._sync_minimap_viewport()
+
+    def set_working_view_result(self, res: WorkingViewPageResult) -> None:
+        self._page = res.page
+        self._page_index = res.page.page_index
+        self._wv_matched = res.matched_rows
+        self._wv_inspected = res.inspected_rows
+        self._wv_truncated = res.scope_truncated
+        self.model.set_page(res.page)
+        if self._wv_state and not self._wv_state.use_original_view:
+            self.model.set_working_indicators(
+                res.visible_cols,
+                self._wv_state.sort,
+                {k for k, f in self._wv_state.filters.items() if f.is_active()},
+            )
+        else:
+            self.model.set_working_indicators(res.visible_cols, None, set())
+        self.stack.setCurrentIndex(2)
+        self._refresh_page_labels()
+        self._refresh_working_bar()
+        self._on_search_changed(self.search_edit.text())
+        if res.page.rows and res.page.rows[0]:
+            idx = self.model.index(0, 0)
+            self.table.setCurrentIndex(idx)
+            self._on_current_cell_changed(idx, QModelIndex())
+        self._sync_minimap_viewport()
+
+    def _sync_minimap_viewport(self) -> None:
+        if self._page is None or not self._page.rows:
+            self.xray_mini.set_viewport(None, None)
+            return
+        r_min = min(r[0].row for r in self._page.rows if r)
+        r_max = max(r[0].row for r in self._page.rows if r)
+        c_min = min(c.col for r in self._page.rows for c in r)
+        c_max = max(c.col for r in self._page.rows for c in r)
+        cur = self.table.currentIndex()
+        sel = None
+        if cur.isValid():
+            cell = self.model.cell_at(cur.row(), cur.column())
+            if cell:
+                sel = (cell.row, cell.col)
+        self.xray_mini.set_viewport((r_min, r_max, c_min, c_max), sel)
 
     def select_cell_coord(self, row: int, col: int) -> bool:
         """Select and scroll to a cell coordinate inside the currently loaded page."""
@@ -358,14 +755,129 @@ class WorksheetView(QWidget):
             return False
         for r_idx, row_cells in enumerate(self._page.rows):
             if row_cells and row_cells[0].row == row:
-                c_idx = col - row_cells[0].col
-                if 0 <= c_idx < len(row_cells):
-                    idx = self.model.index(r_idx, c_idx)
-                    self.table.setCurrentIndex(idx)
-                    self.table.scrollTo(idx)
-                    self._on_current_cell_changed(idx, QModelIndex())
-                    return True
+                for c_idx, cell in enumerate(row_cells):
+                    if cell.col == col:
+                        idx = self.model.index(r_idx, c_idx)
+                        self.table.setCurrentIndex(idx)
+                        self.table.scrollTo(idx)
+                        self._on_current_cell_changed(idx, QModelIndex())
+                        return True
         return False
+
+    def reset_working_view(self) -> None:
+        if self._sheet is None:
+            return
+        self._wv_state = WorkingViewState(
+            sheet_name=self._sheet.name,
+            region=self.region_combo.currentData(),
+        )
+        self._rebuild_columns_menu()
+        self.wv_bar.setVisible(False)
+        self.page_requested.emit(self._sheet.name, 0, self.formulas_chk.isChecked(), self._wv_state.region)
+
+    def _on_toggle_original_view(self) -> None:
+        if self._wv_state is None or self._sheet is None:
+            return
+        self._wv_state.use_original_view = not self._wv_state.use_original_view
+        self._request_working_or_page(0)
+
+    def _refresh_working_bar(self) -> None:
+        if self._wv_state is None:
+            self.wv_bar.setVisible(False)
+            return
+        any_saved = bool(
+            self._wv_state.sort is not None
+            or self._wv_state.hidden_cols
+            or any(f.is_active() for f in self._wv_state.filters.values())
+        )
+        self.wv_bar.setVisible(any_saved)
+        if not any_saved:
+            return
+        is_orig = self._wv_state.use_original_view
+        self.wv_mode_badge.setText(tr(self._lang, "wv_orig_badge" if is_orig else "wv_badge"))
+        self.wv_toggle_btn.setText(tr(self._lang, "wv_toggle_working" if is_orig else "wv_toggle_orig"))
+
+        parts: list[str] = [
+            tr(
+                self._lang,
+                "wv_showing_counts",
+                shown=fmt_int(self._lang, self._wv_matched),
+                inspected=fmt_int(self._lang, self._wv_inspected),
+            )
+        ]
+        if self._wv_state.sort and not is_orig:
+            arrow = "▲" if self._wv_state.sort.ascending else "▼"
+            parts.append(f"{col_letter(self._wv_state.sort.col_index)} {arrow}")
+        active_f = [col_letter(k) for k, f in self._wv_state.filters.items() if f.is_active()]
+        if active_f and not is_orig:
+            parts.append("⧩ " + ", ".join(active_f[:5]))
+        if self._wv_state.hidden_cols and not is_orig:
+            parts.append(f"-{len(self._wv_state.hidden_cols)} col(s)")
+        if self._wv_truncated:
+            parts.append(tr(self._lang, "wv_truncated_note", limit=fmt_int(self._lang, self._wv_inspected)))
+        self.wv_summary_lbl.setText("  ·  ".join(parts))
+
+    def _on_header_clicked(self, section: int) -> None:
+        if self._sheet is None or not self._sheet.accessible or self._wv_state is None:
+            return
+        ex_col = self.model.excel_col_for_section(section)
+        col_lbl = self.model.headerData(section, Qt.Orientation.Horizontal) or col_letter(ex_col)
+        distinct_sample = None
+        if self._distinct_provider is not None:
+            try:
+                distinct_sample = self._distinct_provider(self._sheet, ex_col, self._wv_state.region)
+            except Exception:
+                distinct_sample = None
+
+        dlg = ColumnFilterDialog(
+            col_index=ex_col,
+            col_label=str(col_lbl),
+            current_filter=self._wv_state.filters.get(ex_col),
+            current_sort=self._wv_state.sort,
+            distinct_sample=distinct_sample,
+            lang=self._lang,
+            parent=self,
+        )
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+
+        self._wv_state.use_original_view = False
+        if dlg.result_filter is None:
+            self._wv_state.filters.pop(ex_col, None)
+        else:
+            self._wv_state.filters[ex_col] = dlg.result_filter
+
+        if dlg.sort_action == "asc":
+            self._wv_state.sort = SortSpec(col_index=ex_col, ascending=True)
+        elif dlg.sort_action == "desc":
+            self._wv_state.sort = SortSpec(col_index=ex_col, ascending=False)
+        elif dlg.sort_action == "clear":
+            self._wv_state.sort = None
+
+        if dlg.hide_requested:
+            cur = set(self._wv_state.hidden_cols)
+            cur.add(ex_col)
+            self._wv_state.hidden_cols = frozenset(cur)
+            self._rebuild_columns_menu()
+
+        self._request_working_or_page(0)
+
+    def _request_working_or_page(self, page_index: int) -> None:
+        if self._sheet is None or not self._sheet.accessible:
+            return
+        region = self.region_combo.currentData()
+        if self._wv_state is not None:
+            self._wv_state.region = region
+        if self._wv_state is not None and self._wv_state.has_transforms():
+            self.working_view_requested.emit(
+                self._sheet.name,
+                self._wv_state,
+                page_index,
+                self.formulas_chk.isChecked(),
+            )
+        else:
+            self._refresh_working_bar()
+            self.page_requested.emit(self._sheet.name, page_index, self.formulas_chk.isChecked(), region)
 
     def _refresh_page_labels(self) -> None:
         if self._page is None:
@@ -375,7 +887,7 @@ class WorksheetView(QWidget):
             self.reader_badge.setText("")
             return
         p = self._page
-        total_txt = f"{p.total_rows_exact:,}" if p.total_rows_exact is not None else f"~{p.total_rows_estimate:,}"
+        total_txt = fmt_int(self._lang, p.total_rows_exact) if p.total_rows_exact is not None else f"~{fmt_int(self._lang, p.total_rows_estimate)}"
         self.page_info_lbl.setText(
             tr(
                 self._lang,
@@ -403,18 +915,28 @@ class WorksheetView(QWidget):
     def _go_page(self, new_idx: int) -> None:
         if not self._sheet or not self._sheet.accessible or new_idx < 0:
             return
-        region = self.region_combo.currentData()
-        self.page_requested.emit(self._sheet.name, new_idx, self.formulas_chk.isChecked(), region)
+        self._request_working_or_page(new_idx)
 
     def _on_region_changed(self) -> None:
         if self._sheet and self._sheet.accessible:
-            region = self.region_combo.currentData()
-            self.page_requested.emit(self._sheet.name, 0, self.formulas_chk.isChecked(), region)
+            self._request_working_or_page(0)
 
     def _on_formula_mode_toggled(self, checked: bool) -> None:
+        self.act_formulas.blockSignals(True)
+        self.act_formulas.setChecked(checked)
+        self.act_formulas.blockSignals(False)
         if self._sheet and self._sheet.accessible:
-            region = self.region_combo.currentData()
-            self.page_requested.emit(self._sheet.name, self._page_index, checked, region)
+            self._request_working_or_page(self._page_index)
+
+    def _on_export_view_clicked(self) -> None:
+        if self._sheet and self._sheet.accessible and self._wv_state is not None:
+            self.export_view_requested.emit(
+                self._sheet.name,
+                self._wv_state,
+                self._wv_matched,
+                self._wv_inspected,
+                self._wv_truncated,
+            )
 
     def _on_search_changed(self, text: str) -> None:
         term = text.strip().casefold()
@@ -455,9 +977,11 @@ class WorksheetView(QWidget):
             self.col_summary_lbl.setText("")
             self.explore_lineage_btn.setEnabled(False)
             self.cell_selected.emit(None)
+            self._sync_minimap_viewport()
             return
         cell = self.model.cell_at(current.row(), current.column())
         self.cell_selected.emit(cell)
+        self._sync_minimap_viewport()
         if cell is None:
             self.explore_lineage_btn.setEnabled(False)
             return
@@ -467,22 +991,26 @@ class WorksheetView(QWidget):
             cache_note = cell.display if cell.has_cached_value else tr(self._lang, "insp_no_cache")
             self.formula_bar_lbl.setText(f"{cell.formula}   →   {cache_note}")
         else:
-            self.formula_bar_lbl.setText(cell.display or f"({cell.kind})")
+            self.formula_bar_lbl.setText(cell.display or f"({localize_value_state(self._lang, cell.value_state)})")
 
-        # Column summary if discovery already profiled this column
         if self._sheet and self._sheet.columns:
             col_profile = next((c for c in self._sheet.columns if c.col_index == cell.col), None)
             if col_profile:
+                dtype_txt = (
+                    ("Karma" if self._lang == "tr" else "Mixed")
+                    if col_profile.detected_type == "mixed"
+                    else localize_cell_kind(self._lang, col_profile.detected_type)
+                )
                 self.col_summary_lbl.setText(
                     tr(
                         self._lang,
                         "ws_col_summary",
                         col=col_profile.col_letter,
                         header=col_profile.header,
-                        dtype=col_profile.detected_type,
-                        non_empty=col_profile.non_empty,
-                        empty=col_profile.empty,
-                        formulas=col_profile.formula_count,
+                        dtype=dtype_txt,
+                        non_empty=fmt_int(self._lang, col_profile.non_empty),
+                        empty=fmt_int(self._lang, col_profile.empty),
+                        formulas=fmt_int(self._lang, col_profile.formula_count),
                     )
                 )
             else:
@@ -499,7 +1027,7 @@ class WorksheetView(QWidget):
             self.explore_lineage_requested.emit(self._sheet.name, cell.row, cell.col)
 
     def copy_selection(self) -> None:
-        """Copy authorized selected grid cells to clipboard as TSV."""
+        """Copy authorized selected grid cells to clipboard as TSV preserving Working View order."""
         if not self._sheet or not self._sheet.accessible or self._page is None:
             return
         sel = self.table.selectionModel().selectedIndexes()

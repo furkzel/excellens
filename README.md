@@ -1,18 +1,18 @@
-# ExcelLens 3.2.0 — Stabilization & Universal Discovery
+# ExcelLens 3.2.1 — Precision Bento & Universal Discovery
 
 **Maximum Intelligence. Maximum Performance. Minimum Complexity.**
 
 ExcelLens is an **offline, read-only, local** desktop spreadsheet reverse-engineering application built with **PySide6 Essentials**, **python-calamine**, **openpyxl**, and **defusedxml**. Drop any previously unseen `.xlsx` or `.xlsm` workbook to discover, inspect, explain, and structurally understand its architecture without opening Microsoft Excel.
 
 - **Product Website**: https://furkzel.github.io/excellens/
-- **GitHub Release (v3.2.0)**: https://github.com/furkzel/excellens/releases/tag/v3.2.0
+- **GitHub Release (v3.2.1)**: https://github.com/furkzel/excellens/releases/tag/v3.2.1
 - **Source Repository**: https://github.com/furkzel/excellens
 - **Installation Guides**: [INSTALL_EN.txt](INSTALL_EN.txt) · [INSTALL_TR.txt](INSTALL_TR.txt) · [docs/INSTALL.md](docs/INSTALL.md)
 - **License & Notices**: [All Rights Reserved](LICENSE) · [Third-Party Notices](THIRD_PARTY_NOTICES.txt)
 
 ---
 
-## Core Capabilities (v3.2.0)
+## Core Capabilities (v3.2.1)
 
 1. **Shared Session & Adaptive Resource Manager**: Single read-only `WorkbookSession` with bounded LRU page/observation/X-Ray/AST caches, string/formula interning, optional isolated temporary disk cache (`PRAGMA max_page_count`), and automatic abandoned-session cleanup.
 2. **Progressive Scanning**: **Quick Scan** (immediate inventory + Page 0), **Adaptive Scan** (background discovery yielding to interactive navigation/search), and **Deep Scan** (user-triggered sparse traversal up to 1,000,000 cells/sheet for distant populated regions).
@@ -39,12 +39,12 @@ ExcelLens is an **offline, read-only, local** desktop spreadsheet reverse-engine
 
 ## Installation & Launch
 
-### Option A — Windows Offline Package (`ExcelLens-v3.2.0-Windows.zip`)
+### Option A — Windows Offline Package (`ExcelLens-v3.2.1-Windows.zip`)
 
-Extract `ExcelLens-v3.2.0-Windows.zip` into a direct local directory and run the one-command offline installer (no admin privileges required):
+Extract `ExcelLens-v3.2.1-Windows.zip` into a direct local directory and run the one-command offline installer (no admin privileges required):
 
 ```powershell
-Expand-Archive .\ExcelLens-v3.2.0-Windows.zip -DestinationPath C:\Approved\ExcelLens
+Expand-Archive .\ExcelLens-v3.2.1-Windows.zip -DestinationPath C:\Approved\ExcelLens
 Set-Location C:\Approved\ExcelLens
 .\Install.ps1
 .\ExcelLens.cmd
@@ -53,8 +53,8 @@ Set-Location C:\Approved\ExcelLens
 ### Option B — TXT-Only Source Package + Offline Wheelhouse
 
 For institutional security review where binary archives are separated:
-- `ExcelLens-v3.2.0-Source-TXT.zip`: Individual `.txt` files preserving the directory hierarchy + `MANIFEST.json.txt`, `INSTALL_EN.txt`, `INSTALL_TR.txt` (zero binaries).
-- `ExcelLens-v3.2.0-Wheelhouse-Windows-x64.zip`: The 6 hash-pinned offline wheels (`defusedxml`, `PySide6-Essentials`, `shiboken6`, `python-calamine`, `openpyxl`, `et_xmlfile`).
+- `ExcelLens-v3.2.1-Source-TXT.zip`: Individual `.txt` files preserving the directory hierarchy + `MANIFEST.json.txt`, `INSTALL_EN.txt`, `INSTALL_TR.txt` (zero binaries).
+- `ExcelLens-v3.2.1-Wheelhouse-Windows-x64.zip`: The 6 hash-pinned offline wheels (`defusedxml`, `PySide6-Essentials`, `shiboken6`, `python-calamine`, `openpyxl`, `et_xmlfile`).
 
 Follow [INSTALL_EN.txt](INSTALL_EN.txt) or [INSTALL_TR.txt](INSTALL_TR.txt) to provision the reviewed source files, run `.\Install.ps1 -Wheelhouse <path>` (or `pip install --no-index --only-binary=:all: --require-hashes`), and launch `.\ExcelLens.cmd`.
 

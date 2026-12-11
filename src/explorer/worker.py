@@ -9,12 +9,13 @@ from PySide6.QtCore import QObject, QThread, Signal, Slot
 
 from .diagnostics import classify_runtime_error
 from .discovery import search_reverse_dependents
-from .export import ExtractionTarget, export_selected_data
+from .export import ExtractionTarget, export_selected_data, export_working_view
 from .models import LineageGraph, RegionInfo, SearchHit, SheetPage, SheetSummary, WorkbookIntelligence, WorkbookOverview
 from .resources import ResourceConfig, ResourceManager
 from .scanner import discover_workbook_session, scan_sheet_mechanical
 from .search import search_workbook
 from .session import DEFAULT_PAGE_SIZE, WorkbookSession
+from .working_view import WorkingViewState, evaluate_working_view
 
 
 class _WorkerTask(QObject):
@@ -23,6 +24,7 @@ class _WorkerTask(QObject):
     stage_changed = Signal(int, str)
     stage1_ready = Signal(int, object)
     sheet_page_ready = Signal(int, object)
+    working_view_ready = Signal(int, object)
     sheet_discovered = Signal(int, object)
     insights_ready = Signal(int, object)
     intelligence_updated = Signal(int, object)
@@ -260,6 +262,73 @@ class _WorkerTask(QObject):
         finally:
             self.finished.emit(self.job_id)
 
+    @Slot(object, object, object, int, bool, object)
+    def run_working_view(
+        self,
+        session: WorkbookSession,
+        sheet: SheetSummary,
+        state: WorkingViewState,
+        page_index: int,
+        include_formulas: bool,
+        yield_event: threading.Event,
+    ) -> None:
+        yield_event.set()
+        try:
+            self.stage_changed.emit(self.job_id, "stage_page")
+            res = evaluate_working_view(
+                session,
+                sheet,
+                state,
+                page_index=page_index,
+                page_size=DEFAULT_PAGE_SIZE,
+                include_formulas=include_formulas,
+                cancel_event=self.cancel_event,
+            )
+            if not self.cancel_event.is_set():
+                self.working_view_ready.emit(self.job_id, res)
+                self.stage_changed.emit(self.job_id, "stage_ready")
+        except Exception as exc:
+            if not self.cancel_event.is_set():
+                self.error_occurred.emit(self.job_id, classify_runtime_error(exc, self.lang))
+        finally:
+            yield_event.clear()
+            self.finished.emit(self.job_id)
+
+    @Slot(object, object, object, object, str, object, bool, bool, bool)
+    def run_export_working_view(
+        self,
+        session: WorkbookSession,
+        overview: WorkbookOverview,
+        sheet: SheetSummary,
+        state: WorkingViewState,
+        fmt: str,
+        destination: Path,
+        include_source_row: bool,
+        allow_overwrite: bool,
+        escape_csv_formulas: bool,
+    ) -> None:
+        try:
+            out_path = export_working_view(
+                session,
+                overview,
+                sheet,
+                state,
+                fmt,
+                destination,
+                include_source_row=include_source_row,
+                allow_overwrite=allow_overwrite,
+                escape_csv_formulas=escape_csv_formulas,
+                cancel_event=self.cancel_event,
+                progress_cb=lambda msg: self.extract_progress.emit(self.job_id, msg),
+            )
+            if not self.cancel_event.is_set():
+                self.extract_finished.emit(self.job_id, str(out_path))
+        except Exception as exc:
+            if not self.cancel_event.is_set():
+                self.error_occurred.emit(self.job_id, classify_runtime_error(exc, self.lang))
+        finally:
+            self.finished.emit(self.job_id)
+
 
 class ExplorerController(QObject):
     """Coordinates WorkbookSession, ResourceManager, job coalescing, and stale-result invalidation."""
@@ -267,6 +336,7 @@ class ExplorerController(QObject):
     stage_changed = Signal(str)
     stage1_ready = Signal(object)
     sheet_page_ready = Signal(object)
+    working_view_ready = Signal(object)
     sheet_discovered = Signal(object)
     insights_ready = Signal(object)
     intelligence_updated = Signal(object)
@@ -352,6 +422,7 @@ class ExplorerController(QObject):
         task.stage_changed.connect(self._on_stage)
         task.stage1_ready.connect(self._on_stage1)
         task.sheet_page_ready.connect(self._on_page)
+        task.working_view_ready.connect(self._on_working_view)
         task.sheet_discovered.connect(self._on_sheet)
         task.insights_ready.connect(self._on_insights)
         task.intelligence_updated.connect(self._on_intel_updated)
@@ -420,6 +491,57 @@ class ExplorerController(QObject):
         thread.started.connect(
             lambda s=sess, y=self._yield_event: task.run_load_page(
                 s, sheet, page_index, include_formulas, region, y
+            )
+        )
+        thread.start()
+
+    def load_working_view(
+        self,
+        sheet: SheetSummary,
+        state: WorkingViewState,
+        page_index: int,
+        include_formulas: bool,
+        lang: str,
+    ) -> None:
+        if self.session is None or self.session.closed:
+            return
+        sess = self.session
+        _, thread, task = self._spawn(lang, kind="page")
+        thread.started.connect(
+            lambda s=sess, y=self._yield_event: task.run_working_view(
+                s, sheet, state, page_index, include_formulas, y
+            )
+        )
+        thread.start()
+
+    def export_current_working_view(
+        self,
+        overview: WorkbookOverview,
+        sheet: SheetSummary,
+        state: WorkingViewState,
+        fmt: str,
+        destination: Path,
+        lang: str,
+        *,
+        include_source_row: bool = True,
+        allow_overwrite: bool = False,
+        escape_csv_formulas: bool = True,
+    ) -> None:
+        if self.session is None or self.session.closed:
+            return
+        sess = self.session
+        _, thread, task = self._spawn(lang, kind="page")
+        thread.started.connect(
+            lambda s=sess: task.run_export_working_view(
+                s,
+                overview,
+                sheet,
+                state,
+                fmt,
+                destination,
+                include_source_row,
+                allow_overwrite,
+                escape_csv_formulas,
             )
         )
         thread.start()
@@ -519,6 +641,12 @@ class ExplorerController(QObject):
         if self._valid_page(jid):
             self._last_page_request = None
             self.sheet_page_ready.emit(page)
+
+    @Slot(int, object)
+    def _on_working_view(self, jid: int, res: object) -> None:
+        if self._valid_page(jid):
+            self._last_page_request = None
+            self.working_view_ready.emit(res)
 
     @Slot(int, object)
     def _on_sheet(self, jid: int, sheet: object) -> None:

@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ExcelLens 3.2 — Universal Excel Discovery, X-Ray &amp; Reverse-Engineering</title>
-  <meta name="description" content="ExcelLens 3.2.0: offline, read-only desktop application for universal Excel discovery, sparse-tile X-Ray visualization, explainable structural Health Score, deterministic Formula AST explanations, Pivot &amp; OOXML intelligence, and Precedent→Dependent lineage.">
+  <title>ExcelLens 3.2.1 — Precision Bento, Architecture X-Ray &amp; Workbook Discovery</title>
+  <meta name="description" content="ExcelLens 3.2.1: offline, read-only desktop application with Precision Bento themes (Glacier &amp; Midnight), automatic composite Architecture X-Ray, single-screen Overview, Formula AST explanations, Pivot &amp; OOXML intelligence, and non-destructive Explorer Working View with Values-Only XLSX export.">
   <style>
     :root {
       --bg: #ffffff;
@@ -225,7 +225,7 @@
   <div class="container nav">
     <div class="brand">
       <span>ExcelLens</span>
-      <span class="pill">v3.2.0</span>
+      <span class="pill">v3.2.1</span>
     </div>
     <nav class="nav-links">
       <a class="hide-sm" href="#capabilities" data-lang="en">Capabilities</a>
@@ -243,31 +243,31 @@
 <main>
   <section class="hero">
     <div class="container">
-      <span class="pill" data-lang="en">ExcelLens 3.2 · Universal Discovery · v3.2.0</span>
-      <span class="pill" data-lang="tr">ExcelLens 3.2 · Evrensel Keşif · v3.2.0</span>
+      <span class="pill" data-lang="en">ExcelLens 3.2.1 · Precision Bento &amp; Architecture X-Ray · v3.2.1</span>
+      <span class="pill" data-lang="tr">ExcelLens 3.2.1 · Precision Bento ve Mimari X-Ray · v3.2.1</span>
 
       <h1 data-lang="en">Reverse-engineer complex Excel workbooks visually, structurally, and completely offline.</h1>
       <h1 data-lang="tr">Karmaşık Excel çalışma kitaplarını görsel, yapısal ve tamamen çevrimdışı tersine mühendislikle inceleyin.</h1>
 
       <p class="lead" data-lang="en">
-        ExcelLens 3.2.0 transforms unfamiliar spreadsheets into an interactive, domain-independent map: shared <code>WorkbookSession</code> caching, Quick/Adaptive/Deep scanning, 12-layer sparse-tile X-Ray heatmaps, transparent Health Score &amp; Improvement Advisor, deterministic Formula AST explanations, Pivot &amp; OOXML object inspection, Precedent → Dependent lineage, and Ctrl+F navigation.
+        ExcelLens 3.2.1 refines the native Windows desktop experience with Precision Bento <strong>Glacier &amp; Midnight</strong> themes, single-screen Overview + drawers, an automatic composite <strong>Architecture X-Ray</strong>, complete EN/TR localization, deterministic Formula AST explanations, Pivot &amp; OOXML intelligence, and non-destructive Explorer sorting/filtering with <strong>Values-Only XLSX</strong> export.
       </p>
       <p class="lead" data-lang="tr">
-        ExcelLens 3.2.0, tanınmayan elektronik tabloları etkileşimli ve alandan bağımsız bir haritaya dönüştürür: paylaşımlı <code>WorkbookSession</code> önbelleği, Hızlı/Uyarlanabilir/Derin tarama, 12 katmanlı seyrek-karo X-Ray ısı haritaları, şeffaf Sağlık Puanı ve İyileştirme Danışmanı, belirlenimci Formül AST açıklamaları, Pivot ve OOXML nesne denetimi, Öncül → Bağımlı soyağacı ve Ctrl+F arama.
+        ExcelLens 3.2.1; Precision Bento <strong>Glacier (Açık) ve Midnight (Koyu)</strong> temaları, tek ekranlı Genel Bakış + çekmeceler, otomatik bileşik <strong>Mimari X-Ray</strong>, tam TR/EN yerelleştirme, belirlenimci Formül AST açıklamaları, Pivot/OOXML denetimi ve <strong>Yalnızca Değer XLSX</strong> dışa aktarımlı Keşif Çalışma Görünümü sunar.
       </p>
 
       <div class="cta-row">
-        <a class="btn btn-primary" href="https://github.com/furkzel/excellens/releases/download/v3.2.0/ExcelLens-v3.2.0-Windows.zip">
-          <span data-lang="en">Download Windows Package (v3.2.0)</span>
-          <span data-lang="tr">Windows Paketini İndir (v3.2.0)</span>
+        <a class="btn btn-primary" href="https://github.com/furkzel/excellens/releases/download/v3.2.1/ExcelLens-v3.2.1-Windows.zip">
+          <span data-lang="en">Download Windows Package (v3.2.1)</span>
+          <span data-lang="tr">Windows Paketini İndir (v3.2.1)</span>
         </a>
         <a class="btn btn-secondary" href="#install">
           <span data-lang="en">Source-TXT &amp; Offline Wheelhouse</span>
           <span data-lang="tr">Source-TXT ve Çevrimdışı Wheelhouse</span>
         </a>
-        <a class="btn btn-secondary" href="https://github.com/furkzel/excellens/releases/tag/v3.2.0" target="_blank" rel="noopener">
-          <span data-lang="en">Release Notes (v3.2.0)</span>
-          <span data-lang="tr">Sürüm Notları (v3.2.0)</span>
+        <a class="btn btn-secondary" href="https://github.com/furkzel/excellens/releases/tag/v3.2.1" target="_blank" rel="noopener">
+          <span data-lang="en">Release Notes (v3.2.1)</span>
+          <span data-lang="tr">Sürüm Notları (v3.2.1)</span>
         </a>
       </div>
 
@@ -276,15 +276,15 @@
         <span>Read-Only Source Access</span>
         <span>Never Executes Macros or External Links</span>
         <span>SHA-256 Verified Packages</span>
-        <span>English &amp; Türkçe · Light &amp; Dark</span>
+        <span>Glacier Light &amp; Midnight Dark · EN / TR</span>
       </div>
     </div>
   </section>
 
   <section id="capabilities">
     <div class="container">
-      <h2 data-lang="en">What ExcelLens 3.2.0 Does</h2>
-      <h2 data-lang="tr">ExcelLens 3.2.0 Neler Yapar</h2>
+      <h2 data-lang="en">What ExcelLens 3.2.1 Does</h2>
+      <h2 data-lang="tr">ExcelLens 3.2.1 Neler Yapar</h2>
       <p class="section-sub" data-lang="en">
         Built around five focused workspaces — <strong>Overview</strong>, <strong>Explorer</strong>, <strong>X-Ray</strong>, <strong>Dependencies</strong>, and <strong>Data Studio</strong> — plus a shared session engine so tab switches reuse cached observations without re-parsing XML.
       </p>
@@ -365,52 +365,42 @@
 
       <div class="shots">
         <figure class="shot">
-          <img src="screenshots/v32_overview_health.png" alt="ExcelLens 3.2 Overview with Structural Health Score, Improvement Advisor, KPI cards, and Findings">
+          <img src="screenshots/v321_overview_glacier.png" alt="ExcelLens 3.2.1 Single-Screen Precision Bento Overview in Glacier Light theme">
           <figcaption>
-            <strong data-lang="en">Overview &amp; Structural Health Score</strong>
-            <strong data-lang="tr">Genel Bakış ve Yapısal Sağlık Puanı</strong>
-            <span data-lang="en">Explainable 0–100 Health Score (with Provisional status), Improvement Advisor, sheet inventory, coverage, and searchable Findings.</span>
-            <span data-lang="tr">Geçici (Provisional) durumlu açıklanabilir 0–100 Sağlık Puanı, İyileştirme Danışmanı, sayfa envanteri ve aranabilir Bulgular.</span>
+            <strong data-lang="en">Single-Screen Precision Bento Overview (Glacier)</strong>
+            <strong data-lang="tr">Tek Ekranlı Precision Bento Genel Bakış (Glacier)</strong>
+            <span data-lang="en">Fits cleanly at 1366×768 with zero outer scrollbars: Structural Health, compact KPIs, composition chart, Formula/Architecture summary, and Priority Findings drawer.</span>
+            <span data-lang="tr">1366×768 çözünürlükte dış kaydırma çubuğu olmadan tek ekrana sığar: Yapısal Sağlık Skoru, kompakt göstergeler, kitap bileşimi, Formül/Mimari özeti ve Bulgular çekmecesi.</span>
           </figcaption>
         </figure>
 
         <figure class="shot">
-          <img src="screenshots/v32_explorer.png" alt="ExcelLens 3.2 Explorer with worksheet grid, collapsible X-Ray mini-preview, Formula AST Inspector, and Manual Regions">
+          <img src="screenshots/v321_xray_architecture.png" alt="ExcelLens 3.2.1 Automatic Composite Architecture X-Ray with Excel column and row rulers">
           <figcaption>
-            <strong data-lang="en">Explorer, Collapsible X-Ray &amp; AST Inspector</strong>
-            <strong data-lang="tr">Gezgin, Katlanabilir X-Ray ve AST Denetçisi</strong>
-            <span data-lang="en">Paginated sparse preview, synchronized X-Ray mini-map, deterministic formula explanation, Formula AST dialog, and Pivot/Object tabs.</span>
-            <span data-lang="tr">Sayfalı seyrek önizleme, senkron X-Ray mini haritası, belirlenimci formül açıklaması, Formül AST penceresi ve Pivot/Nesne sekmeleri.</span>
+            <strong data-lang="en">Automatic Composite Architecture X-Ray</strong>
+            <strong data-lang="tr">Otomatik Bileşik Mimari X-Ray</strong>
+            <span data-lang="en">Immediate structural anatomy showing regions, header accents, formula/missing-cache/error tiles, adaptive A/B/C &amp; row rulers, Focus Region, and unified PNG/SVG export.</span>
+            <span data-lang="tr">Bölgeleri, başlık şeritlerini, formül/önbelleksiz/hata karolarını, uyarlanabilir Excel eksen cetvellerini ve birleşik PNG/SVG dışa aktarımını hemen gösterir.</span>
           </figcaption>
         </figure>
 
         <figure class="shot">
-          <img src="screenshots/v32_xray.png" alt="ExcelLens 3.2 dedicated 12-layer sparse-tile X-Ray workspace">
+          <img src="screenshots/v321_explorer_working_view.png" alt="ExcelLens 3.2.1 Explorer Working View with active sort and filter preserving original row numbers, Architectural Minimap, and contextual Cell Inspector">
           <figcaption>
-            <strong data-lang="en">12-Layer Sparse-Tile X-Ray</strong>
-            <strong data-lang="tr">12 Katmanlı Seyrek-Karo X-Ray</strong>
-            <span data-lang="en">Interactive coordinate heatmap with occupancy, formula families, regions, errors, coverage hatching, Presentation mode, and PNG/SVG export.</span>
-            <span data-lang="tr">Doluluk, formül aileleri, bölgeler, hatalar, kapsama taraması, Sunum modu ve PNG/SVG dışa aktarımlı etkileşimli koordinat haritası.</span>
+            <strong data-lang="en">Explorer Working View, Minimap &amp; Contextual Inspector</strong>
+            <strong data-lang="tr">Keşif Çalışma Görünümü, Mini Harita ve Bağlamsal Denetçi</strong>
+            <span data-lang="en">Non-destructive sorting/filtering preserving original Excel row numbers, Original View toggle, Values-Only XLSX export, synced Architectural Minimap, and AST explanation.</span>
+            <span data-lang="tr">Özgün Excel satır numaralarını koruyan sıralama/filtreleme, Özgün Görünüm geçişi, Yalnızca Değer XLSX dışa aktarımı, senkron mini harita ve AST açıklaması.</span>
           </figcaption>
         </figure>
 
         <figure class="shot">
-          <img src="screenshots/v32_dependencies.png" alt="ExcelLens 3.2 Dependencies workspace showing Precedent to Dependent graph and Path Finder">
+          <img src="screenshots/v321_overview_midnight_tr.png" alt="ExcelLens 3.2.1 Turkish Midnight Dark theme Overview">
           <figcaption>
-            <strong data-lang="en">Precedent → Dependent Lineage &amp; Path Finder</strong>
-            <strong data-lang="tr">Öncül → Bağımlı Soyağacı ve Yol Bulucu</strong>
-            <span data-lang="en">Workbook Map with Shortest Path highlighting, Brandes bottlenecks, SCC cycle inspection, and Region/Object dependency edges.</span>
-            <span data-lang="tr">En Kısa Yol vurgulu Çalışma Kitabı Haritası, Brandes darboğazları, SCC döngü denetimi ve Bölge/Nesne bağımlılık kenarları.</span>
-          </figcaption>
-        </figure>
-
-        <figure class="shot">
-          <img src="screenshots/v32_data_studio.png" alt="ExcelLens 3.2 Data Studio workspace in Dark theme showing value states and extraction trigger">
-          <figcaption>
-            <strong data-lang="en">Data Studio &amp; Observed Value States (Dark Theme)</strong>
-            <strong data-lang="tr">Veri Stüdyosu ve Gözlemlenen Değer Durumları (Koyu Tema)</strong>
-            <span data-lang="en">Zero vs. empty vs. placeholder vs. missing-cache breakdown, column telemetry, and read-only CSV/SQLite/DuckDB extraction.</span>
-            <span data-lang="tr">Sıfır, boş, yer tutucu ve eksik önbellek ayrımı, sütun özeti ve salt okunur CSV/SQLite/DuckDB veri aktarımı.</span>
+            <strong data-lang="en">Midnight Dark Theme &amp; Complete Turkish Localization</strong>
+            <strong data-lang="tr">Gece (Midnight) Koyu Tema ve Tam Türkçe Yerelleştirme</strong>
+            <span data-lang="en">High-contrast Midnight tokens and clean Turkish UI across all cards, statuses, findings, and recommendations with zero untranslated enum leaks.</span>
+            <span data-lang="tr">Tüm kartlarda, durumlarda, bulgularda ve önerilerde yüksek kontrastlı Midnight renkleri ve ham enum sızıntısı olmayan eksiksiz Türkçe arayüz.</span>
           </figcaption>
         </figure>
       </div>
@@ -434,12 +424,12 @@
             <h3>Option A — Windows Offline Package</h3>
             <p data-lang="en">Complete self-contained archive including source code, one-command <code>Install.ps1</code>, launcher, and pinned offline wheels. Ready after unzipping on any machine with Python 3.13 (64-bit).</p>
             <p data-lang="tr">Kaynak kodu, tek komutlu <code>Install.ps1</code> kurucusunu, başlatıcıyı ve sabitlenmiş çevrimdışı wheel dosyalarını içeren eksiksiz arşiv. Python 3.13 (64-bit) bulunan her Windows ortamında internet olmadan kurulur.</p>
-            <div class="sha">SHA-256: <code>602bd421709ea8a019edfa2aa05fd8ec770111cea3a0896a6b5d7498f68986b9</code></div>
+            <div class="sha">SHA-256: Pending release build (see ExcelLens-v3.2.1-Windows.zip.sha256)</div>
           </div>
           <div>
-            <a class="btn btn-primary" href="https://github.com/furkzel/excellens/releases/download/v3.2.0/ExcelLens-v3.2.0-Windows.zip">ExcelLens-v3.2.0-Windows.zip</a>
+            <a class="btn btn-primary" href="https://github.com/furkzel/excellens/releases/download/v3.2.1/ExcelLens-v3.2.1-Windows.zip">ExcelLens-v3.2.1-Windows.zip</a>
             <div style="margin-top:8px;font-size:13px;">
-              <a href="https://github.com/furkzel/excellens/releases/download/v3.2.0/ExcelLens-v3.2.0-Windows.zip.sha256">Download .sha256</a>
+              <a href="https://github.com/furkzel/excellens/releases/download/v3.2.1/ExcelLens-v3.2.1-Windows.zip.sha256">Download .sha256</a>
             </div>
           </div>
         </div>
@@ -449,12 +439,12 @@
             <h3>Option B — TXT-Only Source Package</h3>
             <p data-lang="en">For security gateways that block archives containing <code>.py</code>, <code>.ps1</code>, or binary files. Preserves directory hierarchy as deterministic UTF-8 LF <code>.txt</code> files with manifest verification.</p>
             <p data-lang="tr"><code>.py</code>, <code>.ps1</code> veya ikili dosya içeren arşivleri engelleyen güvenlik geçitleri için. Klasör yapısını deterministik UTF-8 LF <code>.txt</code> dosyaları ve bütünlük manifestosu ile korur.</p>
-            <div class="sha">SHA-256: <code>504330bee60db127a9e62db6100c2be2f6901f389928c1e14db89a45ed1daad0</code></div>
+            <div class="sha">SHA-256: Pending release build (see ExcelLens-v3.2.1-Source-TXT.zip.sha256)</div>
           </div>
           <div>
-            <a class="btn btn-secondary" href="https://github.com/furkzel/excellens/releases/download/v3.2.0/ExcelLens-v3.2.0-Source-TXT.zip">ExcelLens-v3.2.0-Source-TXT.zip</a>
+            <a class="btn btn-secondary" href="https://github.com/furkzel/excellens/releases/download/v3.2.1/ExcelLens-v3.2.1-Source-TXT.zip">ExcelLens-v3.2.1-Source-TXT.zip</a>
             <div style="margin-top:8px;font-size:13px;">
-              <a href="https://github.com/furkzel/excellens/releases/download/v3.2.0/ExcelLens-v3.2.0-Source-TXT.zip.sha256">Download .sha256</a>
+              <a href="https://github.com/furkzel/excellens/releases/download/v3.2.1/ExcelLens-v3.2.1-Source-TXT.zip.sha256">Download .sha256</a>
             </div>
           </div>
         </div>
@@ -464,12 +454,12 @@
             <h3>Option C — Offline Wheelhouse (win_amd64)</h3>
             <p data-lang="en">Pinned Python 3.13 x64 wheels (<code>PySide6-Essentials 6.12.1</code>, <code>python-calamine 0.10.0</code>, <code>openpyxl 3.1.5</code>, <code>defusedxml 0.7.1</code>, plus verified wheelhouse packages) with <code>WHEELHOUSE_SHA256.txt</code>.</p>
             <p data-lang="tr">Kurumsal ortamlar için <code>WHEELHOUSE_SHA256.txt</code> doğrulamalı sabitlenmiş Python 3.13 x64 wheel paketi (<code>PySide6-Essentials</code>, <code>python-calamine</code>, <code>openpyxl</code>, <code>defusedxml</code> ve doğrulanmış wheelhouse paketleri).</p>
-            <div class="sha">SHA-256: <code>43e31f3b6b1917f0bac70df3081d0301f19bb8f4616a09f9a39b9e442f9fc3b2</code></div>
+            <div class="sha">SHA-256: Pending release build (see ExcelLens-v3.2.1-Wheelhouse-Windows-x64.zip.sha256)</div>
           </div>
           <div>
-            <a class="btn btn-secondary" href="https://github.com/furkzel/excellens/releases/download/v3.2.0/ExcelLens-v3.2.0-Wheelhouse-Windows-x64.zip">ExcelLens-v3.2.0-Wheelhouse-Windows-x64.zip</a>
+            <a class="btn btn-secondary" href="https://github.com/furkzel/excellens/releases/download/v3.2.1/ExcelLens-v3.2.1-Wheelhouse-Windows-x64.zip">ExcelLens-v3.2.1-Wheelhouse-Windows-x64.zip</a>
             <div style="margin-top:8px;font-size:13px;">
-              <a href="https://github.com/furkzel/excellens/releases/download/v3.2.0/ExcelLens-v3.2.0-Wheelhouse-Windows-x64.zip.sha256">Download .sha256</a>
+              <a href="https://github.com/furkzel/excellens/releases/download/v3.2.1/ExcelLens-v3.2.1-Wheelhouse-Windows-x64.zip.sha256">Download .sha256</a>
             </div>
           </div>
         </div>
@@ -477,15 +467,15 @@
 
       <h3 style="margin-top:32px;" data-lang="en">Quick One-Command Setup (PowerShell)</h3>
       <h3 style="margin-top:32px;" data-lang="tr">Tek Komutla Kurulum (PowerShell)</h3>
-      <pre><code># 1) After extracting ExcelLens-v3.2.0-Windows.zip:
+      <pre><code># 1) After extracting ExcelLens-v3.2.1-Windows.zip:
 .\Install.ps1
 .\ExcelLens.cmd
 
 # 2) Or reconstruct Source-TXT + Offline Wheelhouse, then run Install.ps1:
 $SrcDir  = "$PWD\ExcelLens-Source-TXT"
 $DepsDir = "$PWD\ExcelLens-Wheelhouse"
-Expand-Archive .\ExcelLens-v3.2.0-Source-TXT.zip -DestinationPath $SrcDir
-Expand-Archive .\ExcelLens-v3.2.0-Wheelhouse-Windows-x64.zip -DestinationPath $DepsDir
+Expand-Archive .\ExcelLens-v3.2.1-Source-TXT.zip -DestinationPath $SrcDir
+Expand-Archive .\ExcelLens-v3.2.1-Wheelhouse-Windows-x64.zip -DestinationPath $DepsDir
 Set-Location $SrcDir
 Get-Content .\RECONSTRUCT_WINDOWS.txt | Invoke-Expression
 .\Install.ps1 -Wheelhouse (Join-Path $DepsDir 'wheelhouse')
@@ -513,6 +503,7 @@ Get-Content .\RECONSTRUCT_WINDOWS.txt | Invoke-Expression
       <h3 style="margin-top:28px;" data-lang="en">Previous Releases</h3>
       <h3 style="margin-top:28px;" data-lang="tr">Önceki Sürümler</h3>
       <p style="font-size:14px; color:var(--muted);">
+        <a href="https://github.com/furkzel/excellens/releases/tag/v3.2.0" target="_blank" rel="noopener">v3.2.0</a> (Stabilization, Universal Discovery &amp; X-Ray) ·
         <a href="https://github.com/furkzel/excellens/releases/tag/v3.1.0" target="_blank" rel="noopener">v3.1.0</a> (Workbook Intelligence, Explorer &amp; Formula Lineage) ·
         <a href="https://github.com/furkzel/excellens/releases/tag/v3.0.0" target="_blank" rel="noopener">v3.0.0</a> ·
         <a href="https://github.com/furkzel/excellens/releases/tag/v2.0.0" target="_blank" rel="noopener">v2.0.0</a> ·
@@ -524,7 +515,7 @@ Get-Content .\RECONSTRUCT_WINDOWS.txt | Invoke-Expression
 
 <footer>
   <div class="container">
-    ExcelLens 3.2.0 · Offline Read-Only Spreadsheet Reverse-Engineering · MIT License ·
+    ExcelLens 3.2.1 · Offline Read-Only Spreadsheet Reverse-Engineering · All Rights Reserved ·
     <a href="https://github.com/furkzel/excellens" target="_blank" rel="noopener">github.com/furkzel/excellens</a>
   </div>
 </footer>

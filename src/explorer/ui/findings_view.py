@@ -1,4 +1,4 @@
-"""Actionable Findings view with severity and coverage filters."""
+"""Filterable and searchable Findings table using Glacier/Midnight tokens and full EN/TR localization."""
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
@@ -14,13 +14,19 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..i18n import tr
+from ..i18n import (
+    localize_coverage,
+    localize_finding,
+    localize_finding_category,
+    localize_severity,
+    tr,
+)
 from ..models import FindingItem
 from .theme import PALETTES
 
 
 class FindingsView(QWidget):
-    """Filterable table of workbook and sheet findings with coverage labels and evidence navigation."""
+    """Filterable table of workbook and sheet findings with localized labels and navigation."""
 
     finding_activated = Signal(str, str)  # sheet_name, coord
 
@@ -32,13 +38,16 @@ class FindingsView(QWidget):
         self._filtered: list[FindingItem] = []
 
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(12, 12, 12, 12)
+        lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(8)
 
         bar = QHBoxLayout()
+        bar.setSpacing(8)
         self.sev_combo = QComboBox()
+        self.sev_combo.setMinimumWidth(145)
         self.sev_combo.currentIndexChanged.connect(self._apply_filter)
         self.search_edit = QLineEdit()
+        self.search_edit.setClearButtonEnabled(True)
         self.search_edit.textChanged.connect(self._apply_filter)
         bar.addWidget(self.sev_combo)
         bar.addWidget(self.search_edit, 1)
@@ -48,6 +57,7 @@ class FindingsView(QWidget):
         self.table.setAlternatingRowColors(True)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.table.verticalHeader().setDefaultSectionSize(28)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.itemDoubleClicked.connect(self._on_row_double_clicked)
@@ -85,6 +95,7 @@ class FindingsView(QWidget):
             tr(lang, "find_summary"),
             tr(lang, "find_detail"),
         ])
+        self._apply_filter()
 
     def set_findings(self, findings: list[FindingItem]) -> None:
         self._findings = list(findings)
@@ -105,24 +116,23 @@ class FindingsView(QWidget):
     def _apply_filter(self) -> None:
         sev = self.sev_combo.currentData() or "all"
         term = self.search_edit.text().strip().casefold()
-        filtered = [
-            f for f in self._findings
-            if (sev == "all" or f.severity == sev)
-            and (
-                not term
-                or term in f.sheet_name.casefold()
-                or term in f.category.casefold()
-                or term in f.title.casefold()
-                or term in f.detail.casefold()
-                or (f.coord and term in f.coord.casefold())
-            )
-        ]
+        filtered: list[FindingItem] = []
+        for f in self._findings:
+            if sev != "all" and f.severity != sev:
+                continue
+            loc_title, loc_detail = localize_finding(self._lang, f)
+            if term:
+                hay = " ".join((f.sheet_name, f.category, loc_title, loc_detail, f.coord or "")).casefold()
+                if term not in hay:
+                    continue
+            filtered.append(f)
         self._filtered = filtered
 
         pal = PALETTES.get(self._theme, PALETTES["light"])
         self.table.setRowCount(len(filtered))
         for r, item in enumerate(filtered):
-            sev_item = QTableWidgetItem(item.severity.upper())
+            sev_txt = localize_severity(self._lang, item.severity)
+            sev_item = QTableWidgetItem(sev_txt)
             if item.severity == "error":
                 sev_item.setForeground(QColor(pal["err_fg"]))
                 sev_item.setBackground(QColor(pal["err_bg"]))
@@ -130,23 +140,25 @@ class FindingsView(QWidget):
                 sev_item.setForeground(QColor(pal["warn_fg"]))
                 sev_item.setBackground(QColor(pal["warn_bg"]))
             else:
-                sev_item.setForeground(QColor(pal["accent"]))
+                sev_item.setForeground(QColor(pal["cyan_ink"]))
+                sev_item.setBackground(QColor(pal["surface_alt"]))
 
-            cov_label = tr(self._lang, f"coverage_{item.coverage}") if f"coverage_{item.coverage}" in (
-                "coverage_exact", "coverage_leading_region", "coverage_sampled", "coverage_partial", "coverage_metadata"
-            ) else item.coverage.capitalize()
-            kind_tag = " [Heuristic]" if item.is_heuristic else ""
+            cov_label = localize_coverage(self._lang, item.coverage)
+            cat_label = localize_finding_category(self._lang, item.category)
+            loc_title, loc_detail = localize_finding(self._lang, item)
+            heur_tag = (" [Sezgisel]" if self._lang == "tr" else " [Heuristic]") if item.is_heuristic else ""
+
             self.table.setItem(r, 0, sev_item)
-            self.table.setItem(r, 1, QTableWidgetItem(item.category))
+            self.table.setItem(r, 1, QTableWidgetItem(cat_label))
             self.table.setItem(r, 2, QTableWidgetItem(item.sheet_name))
             self.table.setItem(r, 3, QTableWidgetItem(item.coord or "—"))
             self.table.setItem(r, 4, QTableWidgetItem(cov_label))
-            self.table.setItem(r, 5, QTableWidgetItem(item.title + kind_tag))
-            self.table.setItem(r, 6, QTableWidgetItem(item.detail))
+            self.table.setItem(r, 5, QTableWidgetItem(loc_title + heur_tag))
+            self.table.setItem(r, 6, QTableWidgetItem(loc_detail))
 
         self.table.resizeColumnToContents(0)
         self.table.resizeColumnToContents(1)
         self.table.resizeColumnToContents(2)
         self.table.resizeColumnToContents(3)
         self.table.resizeColumnToContents(4)
-        self.table.setColumnWidth(5, max(230, self.table.columnWidth(5)))
+        self.table.setColumnWidth(5, max(230, min(340, self.table.columnWidth(5))))

@@ -36,7 +36,7 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           $refName = "${{ github.ref_name }}"
           if (-not ($refName -and $refName.StartsWith("v"))) {
-            $refName = "v3.2.0"
+            $refName = "v3.2.1"
           }
           $archiveName = "ExcelLens-$refName-Windows.zip"
           $sourceTxtName = "ExcelLens-$refName-Source-TXT.zip"

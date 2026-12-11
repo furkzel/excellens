@@ -1,11 +1,18 @@
-"""Unified 5-workspace main window for ExcelLens 3.2.0."""
+"""Unified 5-workspace Precision Bento shell for ExcelLens v3.2.1."""
 from __future__ import annotations
 
 from pathlib import Path
 import re
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QCloseEvent, QDragEnterEvent, QDropEvent, QKeySequence, QShortcut
+from PySide6.QtGui import (
+    QAction,
+    QCloseEvent,
+    QDragEnterEvent,
+    QDropEvent,
+    QKeySequence,
+    QShortcut,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -18,7 +25,9 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMainWindow,
+    QMenu,
     QMessageBox,
+    QPlainTextEdit,
     QProgressBar,
     QPushButton,
     QScrollArea,
@@ -26,7 +35,7 @@ from PySide6.QtWidgets import (
     QStackedWidget,
     QStatusBar,
     QTabWidget,
-    QTextEdit,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -35,7 +44,14 @@ from src.version import PRODUCT_VERSION
 
 from ..diagnostics import resolve_workbook_path
 from ..formula_ast import explain_formula, format_ast_tree, parse_formula_ast
-from ..i18n import tr
+from ..i18n import (
+    fmt_int,
+    localize_cell_kind,
+    localize_coverage,
+    localize_object_category,
+    localize_value_state,
+    tr,
+)
 from ..intelligence import analyze_single_formula_for_inspector
 from ..models import (
     CellInfo,
@@ -53,15 +69,17 @@ from ..models import (
     WorkbookOverview,
 )
 from ..reader import DEFAULT_PAGE_SIZE
+from ..working_view import WorkingViewPageResult, WorkingViewState, collect_distinct_values
 from ..worker import ExplorerController
 from .data_studio_view import DataStudioView
 from .dependencies_view import DependenciesView
 from .drop_zone import DropZoneWidget
-from .extract_dialog import ExtractDialog
+from .extract_dialog import ExportViewDialog, ExtractDialog
+from .icons import make_icon
 from .overview_view import OverviewView
 from .search_dialog import SearchDialog
 from .settings_dialog import SettingsDialog
-from .theme import build_qss
+from .theme import PALETTES, apply_palette, build_qss
 from .worksheet_view import WorksheetView
 from .xray_view import XRayView
 
@@ -80,7 +98,7 @@ def _parse_coord_str(coord_str: str) -> tuple[int, int] | None:
 
 
 class MainWindow(QMainWindow):
-    """ExcelLens 3.2.0 unified 5-workspace desktop application."""
+    """ExcelLens v3.2.1 unified Precision Bento 5-workspace desktop application."""
 
     def __init__(self, initial_lang: str = "en") -> None:
         super().__init__()
@@ -91,15 +109,17 @@ class MainWindow(QMainWindow):
         self._selected_cell: CellInfo | None = None
         self._intel: WorkbookIntelligence | None = None
         self._findings: list[FindingItem] = []
-        self._pending_target_cell: tuple[int, str, int, int] | None = None  # (nav_seq, sheet, row, col)
+        self._pending_target_cell: tuple[int, str, int, int] | None = None
         self._nav_seq = 0
         self._search_dlg: SearchDialog | None = None
         self._presentation_mode = False
+        self._inspector_user_override: bool | None = None  # remembers manual toggle per session
 
         self.controller = ExplorerController(self)
         self.controller.stage_changed.connect(self._on_stage_changed)
         self.controller.stage1_ready.connect(self._on_stage1_ready)
         self.controller.sheet_page_ready.connect(self._on_sheet_page_ready)
+        self.controller.working_view_ready.connect(self._on_working_view_ready)
         self.controller.sheet_discovered.connect(self._on_sheet_discovered)
         self.controller.insights_ready.connect(self._on_insights_ready)
         self.controller.intelligence_updated.connect(self._on_intelligence_updated)
@@ -112,8 +132,8 @@ class MainWindow(QMainWindow):
         self.controller.busy_changed.connect(self._on_busy_changed)
 
         self.setAcceptDrops(True)
-        self.resize(1380, 880)
-        self.setMinimumSize(980, 640)
+        self.resize(1366, 800)
+        self.setMinimumSize(1024, 640)
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -121,13 +141,18 @@ class MainWindow(QMainWindow):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
 
-        # Compact Top Bar
+        # Compact 48px Header
         self.top_bar = QFrame()
         self.top_bar.setObjectName("TopBar")
-        self.top_bar.setFixedHeight(50)
+        self.top_bar.setFixedHeight(48)
         tb = QHBoxLayout(self.top_bar)
-        tb.setContentsMargins(14, 6, 14, 6)
+        tb.setContentsMargins(12, 6, 12, 6)
         tb.setSpacing(8)
+
+        self.sidebar_btn = QPushButton()
+        self.sidebar_btn.setCheckable(True)
+        self.sidebar_btn.setChecked(True)
+        self.sidebar_btn.toggled.connect(self._toggle_sidebar)
 
         self.top_brand = QLabel("ExcelLens")
         self.top_brand.setObjectName("TopBrand")
@@ -136,6 +161,7 @@ class MainWindow(QMainWindow):
 
         self.workbook_lbl = QLabel("")
         self.workbook_lbl.setObjectName("Muted")
+        self.workbook_lbl.setMinimumWidth(60)
 
         self.open_btn = QPushButton()
         self.open_btn.clicked.connect(self._browse_open)
@@ -151,29 +177,35 @@ class MainWindow(QMainWindow):
 
         self.inspector_btn = QPushButton()
         self.inspector_btn.setCheckable(True)
-        self.inspector_btn.setChecked(True)
-        self.inspector_btn.toggled.connect(self._toggle_inspector)
+        self.inspector_btn.setChecked(False)
+        self.inspector_btn.toggled.connect(self._on_inspector_toggled)
 
-        self.settings_btn = QPushButton()
-        self.settings_btn.clicked.connect(self._open_settings_dialog)
+        # Overflow menu consolidating Settings, Theme, and Language cleanly
+        self.more_btn = QToolButton()
+        self.more_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.more_menu = QMenu(self.more_btn)
+        self.more_btn.setMenu(self.more_menu)
+        self.act_theme = QAction(self)
+        self.act_theme.triggered.connect(self._toggle_theme)
+        self.act_lang = QAction(self)
+        self.act_lang.triggered.connect(self._toggle_lang)
+        self.act_settings = QAction(self)
+        self.act_settings.triggered.connect(self._open_settings_dialog)
+        self.more_menu.addAction(self.act_theme)
+        self.more_menu.addAction(self.act_lang)
+        self.more_menu.addSeparator()
+        self.more_menu.addAction(self.act_settings)
 
-        self.theme_btn = QPushButton()
-        self.theme_btn.clicked.connect(self._toggle_theme)
-
-        self.lang_btn = QPushButton()
-        self.lang_btn.clicked.connect(self._toggle_lang)
-
+        tb.addWidget(self.sidebar_btn)
         tb.addWidget(self.top_brand)
         tb.addWidget(self.version_pill)
-        tb.addSpacing(6)
+        tb.addSpacing(4)
         tb.addWidget(self.workbook_lbl, 1)
         tb.addWidget(self.open_btn)
         tb.addWidget(self.search_btn)
         tb.addWidget(self.extract_btn)
         tb.addWidget(self.inspector_btn)
-        tb.addWidget(self.settings_btn)
-        tb.addWidget(self.theme_btn)
-        tb.addWidget(self.lang_btn)
+        tb.addWidget(self.more_btn)
         root.addWidget(self.top_bar)
 
         # Main Stack: 0 = Drop Zone, 1 = Workspace
@@ -188,16 +220,16 @@ class MainWindow(QMainWindow):
         ws_container = QWidget()
         ws_lay = QHBoxLayout(ws_container)
         ws_lay.setContentsMargins(8, 8, 8, 8)
-        ws_lay.setSpacing(8)
+        ws_lay.setSpacing(6)
 
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
         ws_lay.addWidget(self.splitter, 1)
 
-        # Left Worksheet Sidebar
+        # Left Worksheet Sidebar (collapsible, graceful elision, zero horizontal scrollbar)
         self.sidebar = QFrame()
         self.sidebar.setObjectName("Sidebar")
-        self.sidebar.setMinimumWidth(190)
-        self.sidebar.setMaximumWidth(300)
+        self.sidebar.setMinimumWidth(185)
+        self.sidebar.setMaximumWidth(290)
         sb_lay = QVBoxLayout(self.sidebar)
         sb_lay.setContentsMargins(8, 10, 8, 8)
         sb_lay.setSpacing(6)
@@ -205,8 +237,11 @@ class MainWindow(QMainWindow):
         self.sheets_hdr_lbl = QLabel()
         self.sheets_hdr_lbl.setObjectName("SectionTitle")
         self.sheet_filter = QLineEdit()
+        self.sheet_filter.setClearButtonEnabled(True)
         self.sheet_filter.textChanged.connect(self._filter_sheet_list)
         self.sheet_list = QListWidget()
+        self.sheet_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.sheet_list.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.sheet_list.currentRowChanged.connect(self._on_sheet_row_selected)
 
         sb_lay.addWidget(self.sheets_hdr_lbl)
@@ -226,7 +261,10 @@ class MainWindow(QMainWindow):
 
         # 1. Explorer
         self.worksheet_view = WorksheetView(self._lang)
+        self.worksheet_view.set_distinct_provider(self._collect_distinct_for_dialog)
         self.worksheet_view.page_requested.connect(self._on_page_requested)
+        self.worksheet_view.working_view_requested.connect(self._on_working_view_requested)
+        self.worksheet_view.export_view_requested.connect(self._on_export_view_requested)
         self.worksheet_view.cell_selected.connect(self._on_cell_selected)
         self.worksheet_view.explore_lineage_requested.connect(self._on_explore_lineage_requested)
         self.worksheet_view.manual_region_requested.connect(self._on_add_manual_region)
@@ -257,18 +295,19 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.data_studio_view, "")
         self.splitter.addWidget(self.tabs)
 
-        # Right Contextual Inspector Panel (Tabbed: Cell & Formula | Objects & Pivots | Sheet & Regions)
+        # Right Contextual Inspector Panel (hidden by default on Overview)
         self.inspector_panel = QFrame()
         self.inspector_panel.setObjectName("InspectorPanel")
-        self.inspector_panel.setMinimumWidth(280)
-        self.inspector_panel.setMaximumWidth(380)
+        self.inspector_panel.setMinimumWidth(275)
+        self.inspector_panel.setMaximumWidth(390)
+        self.inspector_panel.setVisible(False)
         outer_insp = QVBoxLayout(self.inspector_panel)
-        outer_insp.setContentsMargins(4, 4, 4, 4)
+        outer_insp.setContentsMargins(6, 6, 6, 6)
 
         self.insp_tabs = QTabWidget()
         outer_insp.addWidget(self.insp_tabs)
 
-        # Inspector Tab 0: Cell & Formula
+        # Inspector Tab 0: Contextual Cell Inspector
         cell_scroll = QScrollArea()
         cell_scroll.setWidgetResizable(True)
         cell_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -276,91 +315,133 @@ class MainWindow(QMainWindow):
         cell_inner = QWidget()
         insp_lay = QVBoxLayout(cell_inner)
         insp_lay.setContentsMargins(10, 10, 10, 10)
-        insp_lay.setSpacing(6)
+        insp_lay.setSpacing(8)
 
-        self.insp_cell_title = QLabel()
-        self.insp_cell_title.setObjectName("SectionTitle")
-        cell_form = QFormLayout()
-        cell_form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
-        cell_form.setSpacing(4)
+        # Header Strip: Coord + Type Pill + Value State Pill + Copy
+        hdr_strip = QHBoxLayout()
+        hdr_strip.setSpacing(6)
         self.insp_coord_lbl = QLabel("—")
+        self.insp_coord_lbl.setObjectName("CoordBadge")
         self.insp_kind_lbl = QLabel("—")
+        self.insp_kind_lbl.setObjectName("BadgePill")
+        self.insp_copy_btn = QPushButton()
+        self.insp_copy_btn.setEnabled(False)
+        self.insp_copy_btn.clicked.connect(self._copy_inspector_value)
+        hdr_strip.addWidget(self.insp_coord_lbl)
+        hdr_strip.addWidget(self.insp_kind_lbl)
+        hdr_strip.addStretch(1)
+        hdr_strip.addWidget(self.insp_copy_btn)
+        insp_lay.addLayout(hdr_strip)
+
         self.insp_vstate_lbl = QLabel("—")
+        self.insp_vstate_lbl.setObjectName("Muted")
+        self.insp_empty_prompt = QLabel()
+        self.insp_empty_prompt.setObjectName("Muted")
+        self.insp_empty_prompt.setWordWrap(True)
+        insp_lay.addWidget(self.insp_vstate_lbl)
+        insp_lay.addWidget(self.insp_empty_prompt)
+
+        # Value & Region Card
+        self.insp_val_card = QFrame()
+        self.insp_val_card.setObjectName("SubCard")
+        vc_lay = QFormLayout(self.insp_val_card)
+        vc_lay.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
+        vc_lay.setContentsMargins(10, 8, 10, 8)
+        vc_lay.setSpacing(5)
+        self.lbl_region = QLabel()
         self.insp_region_lbl = QLabel("—")
         self.insp_region_lbl.setWordWrap(True)
-        self.insp_disp_val = QTextEdit()
-        self.insp_disp_val.setReadOnly(True)
-        self.insp_disp_val.setMaximumHeight(48)
-        self.insp_formula_val = QTextEdit()
-        self.insp_formula_val.setReadOnly(True)
-        self.insp_formula_val.setMaximumHeight(52)
-        self.insp_cache_lbl = QLabel("—")
-        self.insp_cache_lbl.setWordWrap(True)
+        self.insp_region_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.lbl_disp = QLabel()
+        self.insp_disp_val = QLabel("—")
+        self.insp_disp_val.setWordWrap(True)
+        self.insp_disp_val.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.lbl_raw = QLabel()
         self.insp_raw_lbl = QLabel("—")
         self.insp_raw_lbl.setWordWrap(True)
+        self.insp_raw_lbl.setObjectName("Mono")
+        self.insp_raw_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        vc_lay.addRow(self.lbl_region, self.insp_region_lbl)
+        vc_lay.addRow(self.lbl_disp, self.insp_disp_val)
+        vc_lay.addRow(self.lbl_raw, self.insp_raw_lbl)
+        insp_lay.addWidget(self.insp_val_card)
+
+        # Formula-Only Section (hidden automatically when non-formula cell selected)
+        self.insp_formula_section = QFrame()
+        self.insp_formula_section.setObjectName("SubCard")
+        self.insp_formula_section.setVisible(False)
+        fs_lay = QVBoxLayout(self.insp_formula_section)
+        fs_lay.setContentsMargins(10, 8, 10, 8)
+        fs_lay.setSpacing(6)
+
+        self.lbl_formula = QLabel()
+        self.lbl_formula.setObjectName("KpiLabel")
+        self.insp_formula_val = QPlainTextEdit()
+        self.insp_formula_val.setObjectName("Mono")
+        self.insp_formula_val.setReadOnly(True)
+        self.insp_formula_val.setMaximumHeight(66)
+
+        f_meta = QFormLayout()
+        f_meta.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
+        f_meta.setSpacing(4)
+        self.lbl_cache = QLabel()
+        self.insp_cache_lbl = QLabel("—")
+        self.insp_cache_lbl.setWordWrap(True)
+        self.insp_cache_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.lbl_fn = QLabel()
         self.insp_fn_lbl = QLabel("—")
         self.insp_fn_lbl.setWordWrap(True)
+        self.lbl_cmp = QLabel()
         self.insp_cmp_lbl = QLabel("—")
         self.insp_cmp_lbl.setWordWrap(True)
-        self.insp_expl_val = QTextEdit()
-        self.insp_expl_val.setReadOnly(True)
-        self.insp_expl_val.setMaximumHeight(68)
+        f_meta.addRow(self.lbl_cache, self.insp_cache_lbl)
+        f_meta.addRow(self.lbl_fn, self.insp_fn_lbl)
+        f_meta.addRow(self.lbl_cmp, self.insp_cmp_lbl)
+
+        self.lbl_expl = QLabel()
+        self.lbl_expl.setObjectName("KpiLabel")
+        self.insp_expl_val = QLabel("")
+        self.insp_expl_val.setWordWrap(True)
+        self.insp_expl_val.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+
         self.insp_ast_toggle = QPushButton()
         self.insp_ast_toggle.setCheckable(True)
         self.insp_ast_toggle.toggled.connect(self._toggle_ast_box)
-        self.insp_ast_box = QTextEdit()
+        self.insp_ast_box = QPlainTextEdit()
+        self.insp_ast_box.setObjectName("Mono")
         self.insp_ast_box.setReadOnly(True)
-        self.insp_ast_box.setMaximumHeight(110)
+        self.insp_ast_box.setMaximumHeight(115)
         self.insp_ast_box.setVisible(False)
-
-        self.lbl_coord = QLabel()
-        self.lbl_kind = QLabel()
-        self.lbl_vstate = QLabel()
-        self.lbl_region = QLabel()
-        self.lbl_disp = QLabel()
-        self.lbl_formula = QLabel()
-        self.lbl_cache = QLabel()
-        self.lbl_raw = QLabel()
-        self.lbl_fn = QLabel()
-        self.lbl_cmp = QLabel()
-        self.lbl_expl = QLabel()
-
-        cell_form.addRow(self.lbl_coord, self.insp_coord_lbl)
-        cell_form.addRow(self.lbl_kind, self.insp_kind_lbl)
-        cell_form.addRow(self.lbl_vstate, self.insp_vstate_lbl)
-        cell_form.addRow(self.lbl_region, self.insp_region_lbl)
-        cell_form.addRow(self.lbl_disp, self.insp_disp_val)
-        cell_form.addRow(self.lbl_formula, self.insp_formula_val)
-        cell_form.addRow(self.lbl_cache, self.insp_cache_lbl)
-        cell_form.addRow(self.lbl_raw, self.insp_raw_lbl)
-        cell_form.addRow(self.lbl_fn, self.insp_fn_lbl)
-        cell_form.addRow(self.lbl_cmp, self.insp_cmp_lbl)
-        cell_form.addRow(self.lbl_expl, self.insp_expl_val)
 
         self.insp_precedents_lbl = QLabel()
         self.insp_precedents_lbl.setObjectName("KpiLabel")
         self.insp_precedents_list = QListWidget()
-        self.insp_precedents_list.setMaximumHeight(95)
+        self.insp_precedents_list.setMaximumHeight(96)
+        self.insp_precedents_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.insp_precedents_list.itemClicked.connect(self._on_precedent_clicked)
 
+        fs_lay.addWidget(self.lbl_formula)
+        fs_lay.addWidget(self.insp_formula_val)
+        fs_lay.addLayout(f_meta)
+        fs_lay.addWidget(self.lbl_expl)
+        fs_lay.addWidget(self.insp_expl_val)
+        fs_lay.addWidget(self.insp_ast_toggle)
+        fs_lay.addWidget(self.insp_ast_box)
+        fs_lay.addWidget(self.insp_precedents_lbl)
+        fs_lay.addWidget(self.insp_precedents_list)
+        insp_lay.addWidget(self.insp_formula_section)
+
         insp_btn_row = QVBoxLayout()
-        insp_btn_row.setSpacing(5)
+        insp_btn_row.setSpacing(6)
         self.insp_lineage_btn = QPushButton()
         self.insp_lineage_btn.setObjectName("PrimaryBtn")
-        self.insp_lineage_btn.setEnabled(False)
+        self.insp_lineage_btn.setVisible(False)
         self.insp_lineage_btn.clicked.connect(self._on_insp_explore_lineage)
         self.insp_impact_btn = QPushButton()
-        self.insp_impact_btn.setEnabled(False)
+        self.insp_impact_btn.setVisible(False)
         self.insp_impact_btn.clicked.connect(self._on_insp_what_depends)
         insp_btn_row.addWidget(self.insp_lineage_btn)
         insp_btn_row.addWidget(self.insp_impact_btn)
-
-        insp_lay.addWidget(self.insp_cell_title)
-        insp_lay.addLayout(cell_form)
-        insp_lay.addWidget(self.insp_ast_toggle)
-        insp_lay.addWidget(self.insp_ast_box)
-        insp_lay.addWidget(self.insp_precedents_lbl)
-        insp_lay.addWidget(self.insp_precedents_list)
         insp_lay.addLayout(insp_btn_row)
         insp_lay.addStretch(1)
         cell_scroll.setWidget(cell_inner)
@@ -372,10 +453,13 @@ class MainWindow(QMainWindow):
         obj_lay.setContentsMargins(8, 8, 8, 8)
         obj_lay.setSpacing(6)
         self.obj_filter_edit = QLineEdit()
+        self.obj_filter_edit.setClearButtonEnabled(True)
         self.obj_filter_edit.textChanged.connect(self._populate_object_inspector)
         self.obj_list = QListWidget()
+        self.obj_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.obj_list.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.obj_list.currentRowChanged.connect(self._on_object_selected)
-        self.obj_detail_box = QTextEdit()
+        self.obj_detail_box = QPlainTextEdit()
         self.obj_detail_box.setReadOnly(True)
         self.obj_detail_box.setMinimumHeight(180)
         obj_lay.addWidget(self.obj_filter_edit)
@@ -422,6 +506,7 @@ class MainWindow(QMainWindow):
         self.manual_reg_title.setObjectName("KpiLabel")
         self.manual_reg_list = QListWidget()
         self.manual_reg_list.setMaximumHeight(120)
+        self.manual_reg_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         mr_btns = QHBoxLayout()
         self.mr_rename_btn = QPushButton()
         self.mr_rename_btn.clicked.connect(self._on_rename_manual_region)
@@ -433,7 +518,7 @@ class MainWindow(QMainWindow):
         sh_lay.addWidget(self.insp_sheet_title)
         sh_lay.addLayout(sh_form)
         sh_lay.addWidget(self.insp_deep_btn)
-        sh_lay.addSpacing(8)
+        sh_lay.addSpacing(6)
         sh_lay.addWidget(self.manual_reg_title)
         sh_lay.addWidget(self.manual_reg_list)
         sh_lay.addLayout(mr_btns)
@@ -441,16 +526,16 @@ class MainWindow(QMainWindow):
         self.insp_tabs.addTab(sh_tab, "")
 
         self.splitter.addWidget(self.inspector_panel)
-        self.splitter.setSizes([200, 840, 320])
+        self.splitter.setSizes([205, 860, 300])
 
         self.main_stack.addWidget(ws_container)
 
-        # Compact Status Bar
+        # Unobtrusive Status Bar
         status = QStatusBar()
         self.setStatusBar(status)
         self.status_lbl = QLabel(tr(self._lang, "footer_note"))
         self.progress_bar = QProgressBar()
-        self.progress_bar.setFixedWidth(140)
+        self.progress_bar.setFixedWidth(130)
         self.progress_bar.setRange(0, 0)
         self.progress_bar.setVisible(False)
         self.cancel_btn = QPushButton()
@@ -460,80 +545,121 @@ class MainWindow(QMainWindow):
         status.addPermanentWidget(self.progress_bar)
         status.addPermanentWidget(self.cancel_btn)
 
-        # Ctrl+F Universal Search shortcut
-        search_sc = QShortcut(QKeySequence.StandardKey.Find, self)
-        search_sc.activated.connect(self._open_search_dialog)
+        # Keyboard Shortcuts
+        QShortcut(QKeySequence.StandardKey.Find, self).activated.connect(self._open_search_dialog)
+        QShortcut(QKeySequence.StandardKey.Open, self).activated.connect(self._browse_open)
+        QShortcut(QKeySequence("Ctrl+B"), self).activated.connect(self.sidebar_btn.toggle)
+        QShortcut(QKeySequence("Ctrl+I"), self).activated.connect(self.inspector_btn.toggle)
 
         self._apply_theme()
         self.retranslate()
 
     def _apply_theme(self) -> None:
         app = QApplication.instance()
-        if app is not None:
+        if isinstance(app, QApplication):
+            apply_palette(app, self._theme)
             app.setStyleSheet(build_qss(self._theme))
+        pal = PALETTES.get(self._theme, PALETTES["light"])
+        ic = pal["ink"]
+        self.sidebar_btn.setIcon(make_icon("sidebar", ic))
+        self.open_btn.setIcon(make_icon("open", ic))
+        self.search_btn.setIcon(make_icon("search", ic))
+        self.extract_btn.setIcon(make_icon("extract", pal["on_primary"]))
+        self.inspector_btn.setIcon(make_icon("inspector", ic))
+        self.more_btn.setIcon(make_icon("more", ic))
+        self.act_theme.setIcon(make_icon("theme_dark" if self._theme == "light" else "theme_light", ic))
+        self.act_settings.setIcon(make_icon("settings", ic))
+        self.insp_copy_btn.setIcon(make_icon("copy", ic))
+
         self.overview_view.set_theme(self._theme)
         self.worksheet_view.set_theme(self._theme)
         self.xray_view.set_theme(self._theme)
         self.dependencies_view.set_theme(self._theme)
-        self.theme_btn.setText(
-            tr(self._lang, "theme_dark" if self._theme == "light" else "theme_light")
-        )
+        self.data_studio_view.set_theme(self._theme)
 
     def _toggle_theme(self) -> None:
         self._theme = "dark" if self._theme == "light" else "light"
         self._apply_theme()
+        self._update_menu_texts()
 
     def _toggle_lang(self) -> None:
         self._lang = "tr" if self._lang == "en" else "en"
         self.retranslate()
 
-    def _toggle_inspector(self, visible: bool) -> None:
-        self.inspector_panel.setVisible(visible)
+    def _toggle_sidebar(self, visible: bool) -> None:
+        self.sidebar.setVisible(visible and not self._presentation_mode)
+
+    def _on_inspector_toggled(self, visible: bool) -> None:
+        self._inspector_user_override = visible
+        self.inspector_panel.setVisible(visible and not self._presentation_mode)
+
+    def _sync_contextual_inspector(self, tab_idx: int) -> None:
+        if not hasattr(self, "inspector_panel"):
+            return
+        if self._presentation_mode:
+            self.inspector_panel.setVisible(False)
+            return
+        if self._inspector_user_override is not None:
+            vis = self._inspector_user_override
+        else:
+            # Auto-hide on Overview/Dependencies/Data Studio; show in Explorer/X-Ray
+            vis = tab_idx in (1, 2)
+        self.inspector_btn.blockSignals(True)
+        self.inspector_btn.setChecked(vis)
+        self.inspector_btn.blockSignals(False)
+        self.inspector_panel.setVisible(vis)
 
     def _set_presentation_mode(self, enabled: bool) -> None:
         self._presentation_mode = enabled
-        self.sidebar.setVisible(not enabled)
+        self.sidebar.setVisible((not enabled) and self.sidebar_btn.isChecked())
         self.inspector_panel.setVisible((not enabled) and self.inspector_btn.isChecked())
 
     def _toggle_ast_box(self, checked: bool) -> None:
         self.insp_ast_box.setVisible(checked)
 
+    def _update_menu_texts(self) -> None:
+        lang = self._lang
+        next_theme = tr(lang, "theme_dark" if self._theme == "light" else "theme_light")
+        self.act_theme.setText(("Tema: " if lang == "tr" else "Theme: ") + next_theme)
+        self.act_lang.setText("Language: English (EN)" if lang == "tr" else "Dil: Türkçe (TR)")
+        self.act_settings.setText(tr(lang, "settings_btn"))
+
     def retranslate(self) -> None:
         lang = self._lang
         self.setWindowTitle(f"ExcelLens {PRODUCT_VERSION} — Universal Workbook Discovery")
+        self.sidebar_btn.setToolTip(tr(lang, "sidebar_toggle") + " (Ctrl+B)")
         self.open_btn.setText(tr(lang, "open_file"))
+        self.open_btn.setToolTip(tr(lang, "open_file") + " (Ctrl+O)")
         self.search_btn.setText(tr(lang, "search_btn"))
+        self.search_btn.setToolTip(tr(lang, "search_btn") + " (Ctrl+F)")
         self.extract_btn.setText(tr(lang, "extract_data"))
         self.inspector_btn.setText(tr(lang, "inspector_toggle"))
-        self.settings_btn.setText(tr(lang, "settings_btn"))
-        self.theme_btn.setText(tr(lang, "theme_dark" if self._theme == "light" else "theme_light"))
-        self.lang_btn.setText("TR" if lang == "en" else "EN")
+        self.inspector_btn.setToolTip(tr(lang, "inspector_toggle") + " (Ctrl+I)")
+        self.more_btn.setToolTip(tr(lang, "more_actions"))
+        self._update_menu_texts()
+
         self.sheets_hdr_lbl.setText(tr(lang, "sheets_header"))
         self.sheet_filter.setPlaceholderText(tr(lang, "sheets_filter"))
         self.cancel_btn.setText(tr(lang, "cancel"))
 
-        # 5 Principal Workspaces
         self.tabs.setTabText(0, tr(lang, "tab_overview"))
         self.tabs.setTabText(1, tr(lang, "tab_worksheets"))
         self.tabs.setTabText(2, tr(lang, "tab_xray"))
         self.tabs.setTabText(3, tr(lang, "tab_dependencies"))
         self.tabs.setTabText(4, tr(lang, "tab_data_studio"))
 
-        # Contextual Inspector tabs
         self.insp_tabs.setTabText(0, tr(lang, "insp_tab_cell"))
         self.insp_tabs.setTabText(1, tr(lang, "insp_tab_objects"))
         self.insp_tabs.setTabText(2, tr(lang, "insp_tab_sheet"))
 
-        self.insp_cell_title.setText(tr(lang, "insp_cell_title"))
+        self.insp_copy_btn.setText(tr(lang, "insp_copy_val"))
+        self.insp_empty_prompt.setText(tr(lang, "insp_no_cell"))
         self.insp_sheet_title.setText(tr(lang, "insp_sheet_title"))
-        self.lbl_coord.setText(tr(lang, "insp_coord"))
-        self.lbl_kind.setText(tr(lang, "insp_kind"))
-        self.lbl_vstate.setText(tr(lang, "insp_value_state"))
         self.lbl_region.setText(tr(lang, "insp_region"))
         self.lbl_disp.setText(tr(lang, "insp_display"))
+        self.lbl_raw.setText(tr(lang, "insp_raw"))
         self.lbl_formula.setText(tr(lang, "insp_formula"))
         self.lbl_cache.setText(tr(lang, "insp_cache"))
-        self.lbl_raw.setText(tr(lang, "insp_raw"))
         self.lbl_fn.setText(tr(lang, "insp_functions"))
         self.lbl_cmp.setText(tr(lang, "insp_complexity"))
         self.lbl_expl.setText(tr(lang, "insp_explanation"))
@@ -558,6 +684,8 @@ class MainWindow(QMainWindow):
         self.xray_view.retranslate(lang)
         self.dependencies_view.retranslate(lang)
         self.data_studio_view.retranslate(lang)
+        self._populate_sheet_list()
+        self._populate_object_inspector()
         if self._active_sheet is not None:
             self._update_sheet_inspector(self._active_sheet)
         if self._selected_cell is not None:
@@ -585,6 +713,7 @@ class MainWindow(QMainWindow):
         self.controller.cancel_all()
         self._clear_workspace_state()
         self.workbook_lbl.setText(path.name)
+        self.workbook_lbl.setToolTip(path.name)
         self.status_lbl.setText(tr(self._lang, "stage_opening"))
         self.controller.open_workbook(path, self._lang)
 
@@ -595,6 +724,7 @@ class MainWindow(QMainWindow):
         self._intel = None
         self._findings = []
         self._pending_target_cell = None
+        self._inspector_user_override = None
         self.extract_btn.setEnabled(False)
         self.search_btn.setEnabled(False)
         self.sheet_list.clear()
@@ -622,11 +752,13 @@ class MainWindow(QMainWindow):
         self._overview = overview
         self.extract_btn.setEnabled(overview.visible_sheets > 0)
         self.search_btn.setEnabled(True)
-        self.workbook_lbl.setText(
-            f"{overview.file_name}  ({overview.file_size_bytes / (1024 * 1024):.2f} MB)"
+        sz_txt = (
+            f"{overview.file_size_bytes / (1024 * 1024):.2f} MB"
             if overview.file_size_bytes >= 1024 * 1024
-            else f"{overview.file_name}  ({overview.file_size_bytes / 1024:.1f} KB)"
+            else f"{overview.file_size_bytes / 1024:.1f} KB"
         )
+        self.workbook_lbl.setText(f"{overview.file_name} · {sz_txt}")
+        self.workbook_lbl.setToolTip(f"{overview.file_name} ({sz_txt})")
         self._populate_sheet_list()
         self.overview_view.update_overview(overview, [], None)
         self.main_stack.setCurrentIndex(1)
@@ -640,7 +772,9 @@ class MainWindow(QMainWindow):
             self.worksheet_view.set_sheet(self._active_sheet)
             self._update_sheet_inspector(self._active_sheet)
             self.data_studio_view.set_context(self._overview, self._active_sheet)
-            self.tabs.setCurrentIndex(1 if self._active_sheet.accessible else 0)
+        # Land on crisp single-screen Overview by default (inspector auto-hidden)
+        self.tabs.setCurrentIndex(0)
+        self._sync_contextual_inspector(0)
 
     def _populate_sheet_list(self) -> None:
         self.sheet_list.blockSignals(True)
@@ -654,13 +788,19 @@ class MainWindow(QMainWindow):
                 continue
             badge = "🔒 " if not sh.accessible else ""
             meta = (
-                f"{sh.observed_rows:,}r" if sh.discovered and sh.accessible
-                else sh.visibility if not sh.accessible
+                f"{fmt_int(self._lang, sh.observed_rows)}r" if sh.discovered and sh.accessible
+                else tr(self._lang, "coverage_restricted") if not sh.accessible
                 else (sh.declared_dimension or "…")
             )
             item = QListWidgetItem(f"{badge}{sh.name}  [{meta}]")
             item.setData(Qt.ItemDataRole.UserRole, sh.index)
+            if sh.accessible:
+                item.setToolTip(f"{sh.name} · {sh.declared_dimension or meta}")
+            else:
+                item.setToolTip(f"{sh.alias}: {sh.restriction_reason}")
             self.sheet_list.addItem(item)
+            if self._active_sheet and self._active_sheet.index == sh.index:
+                self.sheet_list.setCurrentItem(item)
         self.sheet_list.blockSignals(False)
 
     def _filter_sheet_list(self) -> None:
@@ -676,13 +816,12 @@ class MainWindow(QMainWindow):
         if not isinstance(sh_idx, int) or not (0 <= sh_idx < len(self._overview.sheets)):
             return
         sh = self._overview.sheets[sh_idx]
-        # Preserve current workspace if user is on X-Ray or Data Studio; otherwise switch to Explorer
         cur_tab = self.tabs.currentIndex()
         switch = cur_tab not in (1, 2, 4)
         self._select_and_load_sheet(sh, page_index=0, switch_tab=switch)
 
     def _on_main_tab_changed(self, tab_idx: int) -> None:
-        # Switching tabs never restarts completed workbook analysis; reuse cached observations/X-Ray maps!
+        self._sync_contextual_inspector(tab_idx)
         if self._active_sheet is not None:
             if tab_idx == 2:
                 self._sync_xray_for_active_sheet()
@@ -693,8 +832,7 @@ class MainWindow(QMainWindow):
         if self._active_sheet is None or self.controller.session is None:
             return
         xmap = self.controller.session.resources.xray_cache.get(self._active_sheet.name)
-        if xmap is not None and self._intel is not None:
-            # Enrich overlays with pivot & named range bounds if available
+        if xmap is not None:
             self._attach_xray_overlays(self._active_sheet, xmap)
         self.xray_view.set_xray_map(xmap)
         self.worksheet_view.set_xray_map(xmap)
@@ -747,6 +885,11 @@ class MainWindow(QMainWindow):
                 self._lang,
             )
 
+    def _collect_distinct_for_dialog(self, sh: SheetSummary, col_index: int, region: RegionInfo | None):
+        if self.controller.session is None or self.controller.session.closed:
+            return None
+        return collect_distinct_values(self.controller.session, sh, col_index, region=region)
+
     def _on_page_requested(
         self,
         sheet_name: str,
@@ -769,6 +912,60 @@ class MainWindow(QMainWindow):
             self._lang,
         )
 
+    def _on_working_view_requested(
+        self,
+        sheet_name: str,
+        state: object,
+        page_index: int,
+        include_formulas: bool,
+    ) -> None:
+        if self._overview is None or not isinstance(state, WorkingViewState):
+            return
+        sh = next((s for s in self._overview.sheets if s.name == sheet_name), None)
+        if sh is None or not sh.accessible:
+            return
+        self.controller.load_working_view(sh, state, page_index, include_formulas, self._lang)
+
+    def _on_working_view_ready(self, res: object) -> None:
+        if isinstance(res, WorkingViewPageResult) and self._active_sheet and res.page.sheet_name == self._active_sheet.name:
+            self.worksheet_view.set_working_view_result(res)
+
+    def _on_export_view_requested(
+        self,
+        sheet_name: str,
+        state: object,
+        matched_rows: int,
+        inspected_rows: int,
+        scope_truncated: bool,
+    ) -> None:
+        if self._overview is None or not isinstance(state, WorkingViewState):
+            return
+        sh = next((s for s in self._overview.sheets if s.name == sheet_name), None)
+        if sh is None or not sh.accessible:
+            return
+        dlg = ExportViewDialog(
+            self._overview,
+            sh,
+            state,
+            matched_rows,
+            inspected_rows,
+            scope_truncated,
+            self._lang,
+            self,
+        )
+        if dlg.exec() == ExportViewDialog.DialogCode.Accepted and dlg.selected_destination is not None:
+            self.controller.export_current_working_view(
+                self._overview,
+                sh,
+                state,
+                dlg.selected_format,
+                dlg.selected_destination,
+                self._lang,
+                include_source_row=dlg.include_source_row,
+                allow_overwrite=dlg.allow_overwrite,
+                escape_csv_formulas=dlg.escape_csv_formulas,
+            )
+
     def _on_sheet_page_ready(self, page: SheetPage) -> None:
         if self._active_sheet and page.sheet_name == self._active_sheet.name:
             self.worksheet_view.set_page(page)
@@ -787,7 +984,11 @@ class MainWindow(QMainWindow):
             item = self.sheet_list.item(idx)
             if item.data(Qt.ItemDataRole.UserRole) == sheet.index:
                 badge = "🔒 " if not sheet.accessible else ""
-                meta = f"{sheet.observed_rows:,}r" if sheet.accessible else sheet.visibility
+                meta = (
+                    f"{fmt_int(self._lang, sheet.observed_rows)}r"
+                    if sheet.accessible
+                    else tr(self._lang, "coverage_restricted")
+                )
                 item.setText(f"{badge}{sheet.name}  [{meta}]")
                 break
         if self._active_sheet and self._active_sheet.index == sheet.index:
@@ -822,29 +1023,37 @@ class MainWindow(QMainWindow):
         self.tabs.setCurrentIndex(3)
         self.dependencies_view.subtabs.setCurrentIndex(1)
 
+    def _copy_inspector_value(self) -> None:
+        if self._selected_cell is None:
+            return
+        txt = self._selected_cell.formula or self._selected_cell.display or ""
+        if txt:
+            QApplication.clipboard().setText(txt)
+
     def _on_cell_selected(self, cell: CellInfo | None) -> None:
         self._selected_cell = cell
         self.insp_precedents_list.clear()
         if cell is None:
             self.insp_coord_lbl.setText("—")
             self.insp_kind_lbl.setText("—")
-            self.insp_vstate_lbl.setText("—")
-            self.insp_region_lbl.setText("—")
-            self.insp_disp_val.setPlainText("")
-            self.insp_formula_val.setPlainText("")
-            self.insp_cache_lbl.setText("—")
-            self.insp_raw_lbl.setText("—")
-            self.insp_fn_lbl.setText("—")
-            self.insp_cmp_lbl.setText("—")
-            self.insp_expl_val.setPlainText("")
-            self.insp_ast_box.setPlainText("")
-            self.insp_lineage_btn.setEnabled(False)
-            self.insp_impact_btn.setEnabled(False)
+            self.insp_vstate_lbl.setText("")
+            self.insp_empty_prompt.setVisible(True)
+            self.insp_val_card.setVisible(False)
+            self.insp_formula_section.setVisible(False)
+            self.insp_copy_btn.setEnabled(False)
+            self.insp_lineage_btn.setVisible(False)
+            self.insp_impact_btn.setVisible(False)
             return
 
+        self.insp_empty_prompt.setVisible(False)
+        self.insp_val_card.setVisible(True)
+        self.insp_copy_btn.setEnabled(True)
         self.insp_coord_lbl.setText(cell.coord)
-        self.insp_kind_lbl.setText(cell.kind)
-        self.insp_vstate_lbl.setText(cell.value_state)
+        self.insp_kind_lbl.setText(localize_cell_kind(self._lang, cell.kind))
+        self.insp_vstate_lbl.setText(
+            f"{tr(self._lang, 'insp_value_state')}: {localize_value_state(self._lang, cell.value_state)}"
+        )
+
         reg_name = "—"
         if self._active_sheet:
             for reg in self._active_sheet.regions:
@@ -852,44 +1061,50 @@ class MainWindow(QMainWindow):
                     reg_name = f"{reg.name} [{reg.cell_range}]"
                     break
         self.insp_region_lbl.setText(reg_name)
-        self.insp_disp_val.setPlainText(cell.display)
-        self.insp_formula_val.setPlainText(cell.formula or "")
-        if cell.formula is not None:
+
+        disp_txt = cell.display if cell.display != "" else ("(Boş)" if self._lang == "tr" else "(Blank)")
+        self.insp_disp_val.setText(disp_txt)
+        raw_txt = cell.raw_value if cell.raw_value is not None else ("" if cell.value is None else str(cell.value))
+        show_raw = bool(raw_txt and raw_txt != cell.display)
+        self.lbl_raw.setVisible(show_raw)
+        self.insp_raw_lbl.setVisible(show_raw)
+        if show_raw:
+            self.insp_raw_lbl.setText(raw_txt)
+
+        has_formula = cell.formula is not None
+        self.insp_formula_section.setVisible(has_formula)
+        can_lineage = bool(self._overview and self._intel and self._active_sheet and self._active_sheet.accessible)
+        self.insp_lineage_btn.setVisible(has_formula and can_lineage)
+        self.insp_impact_btn.setVisible(can_lineage)
+
+        if has_formula:
+            self.insp_formula_val.setPlainText(cell.formula or "")
             self.insp_cache_lbl.setText(
                 cell.display if cell.has_cached_value else tr(self._lang, "insp_no_cache")
             )
-        else:
-            self.insp_cache_lbl.setText("N/A" if cell.kind == "empty" else cell.display)
-        self.insp_raw_lbl.setText(cell.raw_value or ("" if cell.value is None else str(cell.value)))
+            if self._overview and self._active_sheet:
+                rec = analyze_single_formula_for_inspector(cell, self._active_sheet, self._overview, self._intel)
+                if rec is not None:
+                    self.insp_fn_lbl.setText(", ".join(rec.functions) if rec.functions else "—")
+                    resolved_cnt = sum(1 for r in rec.refs if r.resolution_status == "resolved")
+                    unres_cnt = len(rec.refs) - resolved_cnt
+                    if self._lang == "tr":
+                        self.insp_cmp_lbl.setText(f"Derinlik {rec.depth} · {resolved_cnt} çözüldü / {unres_cnt} özel")
+                    else:
+                        self.insp_cmp_lbl.setText(f"Depth {rec.depth} · {resolved_cnt} resolved / {unres_cnt} special")
+                    for r in rec.refs[:25]:
+                        prefix = "✓" if r.resolution_status == "resolved" else "⚠"
+                        lbl = f"{prefix} {r.source_sheet}!{r.target_ref}" if r.source_sheet != r.target_ref else f"{prefix} {r.target_ref}"
+                        it = QListWidgetItem(lbl)
+                        it.setData(Qt.ItemDataRole.UserRole, r)
+                        self.insp_precedents_list.addItem(it)
 
-        can_lineage = bool(self._overview and self._intel and self._active_sheet and self._active_sheet.accessible)
-        self.insp_lineage_btn.setEnabled(can_lineage and cell.formula is not None)
-        self.insp_impact_btn.setEnabled(can_lineage)
-
-        if cell.formula is not None and self._overview and self._active_sheet:
-            rec = analyze_single_formula_for_inspector(cell, self._active_sheet, self._overview, self._intel)
-            if rec is not None:
-                self.insp_fn_lbl.setText(", ".join(rec.functions) if rec.functions else "—")
-                resolved_cnt = sum(1 for r in rec.refs if r.resolution_status == "resolved")
-                unres_cnt = len(rec.refs) - resolved_cnt
-                self.insp_cmp_lbl.setText(
-                    f"Depth {rec.depth} · {resolved_cnt} resolved / {unres_cnt} special"
-                )
-                for r in rec.refs[:25]:
-                    prefix = "✓" if r.resolution_status == "resolved" else "⚠"
-                    lbl = f"{prefix} {r.source_sheet}!{r.target_ref}" if r.source_sheet != r.target_ref else f"{prefix} {r.target_ref}"
-                    it = QListWidgetItem(lbl)
-                    it.setData(Qt.ItemDataRole.UserRole, r)
-                    self.insp_precedents_list.addItem(it)
-
-            ast_res = parse_formula_ast(cell.formula)
+            ast_res = parse_formula_ast(cell.formula or "")
             expl = explain_formula(ast_res, self._lang)
-            self.insp_expl_val.setPlainText(f"{expl.summary}\n[{expl.disclaimer}]")
+            self.insp_expl_val.setText(f"{expl.summary}\n({expl.disclaimer})")
             self.insp_ast_box.setPlainText("\n".join(format_ast_tree(ast_res.root)))
         else:
-            self.insp_fn_lbl.setText("—")
-            self.insp_cmp_lbl.setText("—")
-            self.insp_expl_val.setPlainText("")
+            self.insp_formula_val.setPlainText("")
             self.insp_ast_box.setPlainText("")
 
     def _populate_object_inspector(self) -> None:
@@ -898,9 +1113,11 @@ class MainWindow(QMainWindow):
             return
         filt = self.obj_filter_edit.text().strip().casefold()
         for obj in self._intel.objects:
-            if filt and filt not in obj.name.casefold() and filt not in obj.category.casefold() and filt not in obj.sheet_name.casefold():
+            cat_l = localize_object_category(self._lang, obj.category)
+            if filt and filt not in obj.name.casefold() and filt not in cat_l.casefold() and filt not in obj.sheet_name.casefold():
                 continue
-            item = QListWidgetItem(f"[{obj.category}] {obj.sheet_name}: {obj.name}")
+            item = QListWidgetItem(f"[{cat_l}] {obj.sheet_name}: {obj.name}")
+            item.setToolTip(f"{cat_l} · {obj.sheet_name}!{obj.location_ref}")
             item.setData(Qt.ItemDataRole.UserRole, obj)
             self.obj_list.addItem(item)
 
@@ -912,35 +1129,56 @@ class MainWindow(QMainWindow):
         obj = item.data(Qt.ItemDataRole.UserRole) if item else None
         if not isinstance(obj, WorkbookObjectItem):
             return
-        lines = [
-            f"ID: {obj.object_id}",
-            f"Category: {obj.category}",
-            f"Name: {obj.name}",
-            f"Sheet: {obj.sheet_name}",
-            f"Location: {obj.location_ref}",
-            f"Status: {obj.status} (evidence: {obj.evidence_class})",
-            f"Detail: {obj.detail}",
-        ]
-        if obj.upstream_refs:
-            lines.append("Upstream: " + ", ".join(obj.upstream_refs[:6]))
+        cat_l = localize_object_category(self._lang, obj.category)
+        if self._lang == "tr":
+            lines = [
+                f"Kimlik: {obj.object_id}",
+                f"Kategori: {cat_l}",
+                f"Ad: {obj.name}",
+                f"Sayfa: {obj.sheet_name}",
+                f"Konum: {obj.location_ref}",
+                f"Durum: {obj.status}",
+                f"Ayrıntı: {obj.detail}",
+            ]
+            if obj.upstream_refs:
+                lines.append("Kaynaklar: " + ", ".join(obj.upstream_refs[:6]))
+        else:
+            lines = [
+                f"ID: {obj.object_id}",
+                f"Category: {cat_l}",
+                f"Name: {obj.name}",
+                f"Sheet: {obj.sheet_name}",
+                f"Location: {obj.location_ref}",
+                f"Status: {obj.status}",
+                f"Detail: {obj.detail}",
+            ]
+            if obj.upstream_refs:
+                lines.append("Upstream: " + ", ".join(obj.upstream_refs[:6]))
         if obj.category == "pivot_table" and self._intel is not None:
             pv = next((p for p in self._intel.pivots if p.pivot_id == obj.object_id), None)
             if isinstance(pv, PivotDetail):
-                lines.extend([
-                    "",
-                    "--- Pivot Intelligence (Static) ---",
-                    f"Cache ID: {pv.cache_id} · Source kind: {pv.source_kind}",
-                    f"Source: {pv.source_sheet or '—'} {pv.source_ref or pv.source_table or ''}",
-                    f"Row fields: {', '.join(pv.row_fields) or 'None'}",
-                    f"Col fields: {', '.join(pv.col_fields) or 'None'}",
-                    f"Filter fields: {', '.join(pv.filter_fields) or 'None'}",
-                    f"Value fields: {', '.join(f'{n} ({agg})' for n, agg in pv.value_fields) or 'None'}",
-                    f"Groupings: {', '.join(pv.grouping_fields) or 'None'}",
-                    f"Calculated fields: {', '.join(f'{n}={f}' for n, f in pv.calculated_fields) or 'None'}",
-                    f"RefreshOnLoad: {pv.refresh_on_load} · RecordCount: {pv.record_count if pv.record_count is not None else '—'} · SaveData: {pv.save_data}",
-                    f"Shared cache peers: {', '.join(pv.shared_cache_peers) or 'None'}",
-                    pv.status_note or "Static metadata only; pivotCacheRecords never read.",
-                ])
+                lines.extend(["", tr(self._lang, "insp_pivot_title")])
+                if self._lang == "tr":
+                    lines.extend([
+                        f"Önbellek Kimliği: {pv.cache_id} · Tür: {pv.source_kind}",
+                        f"Kaynak: {pv.source_sheet or '—'} {pv.source_ref or pv.source_table or ''}",
+                        f"Satır alanları: {', '.join(pv.row_fields) or 'Yok'}",
+                        f"Sütun alanları: {', '.join(pv.col_fields) or 'Yok'}",
+                        f"Filtre alanları: {', '.join(pv.filter_fields) or 'Yok'}",
+                        f"Değer alanları: {', '.join(f'{n} ({agg})' for n, agg in pv.value_fields) or 'Yok'}",
+                        "Statik üstveri; önbellek kayıtları okunmaz veya yenilenmez.",
+                    ])
+                else:
+                    lines.extend([
+                        f"Cache ID: {pv.cache_id} · Source kind: {pv.source_kind}",
+                        f"Source: {pv.source_sheet or '—'} {pv.source_ref or pv.source_table or ''}",
+                        f"Row fields: {', '.join(pv.row_fields) or 'None'}",
+                        f"Col fields: {', '.join(pv.col_fields) or 'None'}",
+                        f"Filter fields: {', '.join(pv.filter_fields) or 'None'}",
+                        f"Value fields: {', '.join(f'{n} ({agg})' for n, agg in pv.value_fields) or 'None'}",
+                        f"Groupings: {', '.join(pv.grouping_fields) or 'None'}",
+                        pv.status_note or "Static metadata only; pivot cache records never read or refreshed.",
+                    ])
         self.obj_detail_box.setPlainText("\n".join(lines))
 
     def _on_add_manual_region(self, sheet_name: str, name: str, r1: int, c1: int, r2: int, c2: int) -> None:
@@ -952,7 +1190,7 @@ class MainWindow(QMainWindow):
             self.worksheet_view.update_sheet_metadata(sh)
             self._update_sheet_inspector(sh)
             self._sync_xray_for_active_sheet()
-        self.status_lbl.setText(f"Added manual region: {reg.name} [{reg.cell_range}]")
+        self.status_lbl.setText(f"{reg.name} [{reg.cell_range}]")
 
     def _on_rename_manual_region(self) -> None:
         if self._active_sheet is None or self.controller.session is None:
@@ -1068,6 +1306,7 @@ class MainWindow(QMainWindow):
             and self._active_sheet.name == sh.name
             and self.worksheet_view._page is not None
             and self.worksheet_view._page.page_index == target_page
+            and not self.worksheet_view.has_active_working_transforms()
             and self.worksheet_view._page.region_filter is None
         ):
             self._pending_target_cell = None
@@ -1126,12 +1365,18 @@ class MainWindow(QMainWindow):
             role_txt += " (heuristic)" if self._lang == "en" else " (sezgisel)"
         self.insp_role_lbl.setText(role_txt)
         self.insp_decl_lbl.setText(sh.declared_dimension or "—")
-        self.insp_obs_lbl.setText(
-            f"{sh.observed_rows:,} rows x {sh.observed_cols} cols ({sh.populated_cells:,} cells)"
-            if sh.discovered else "…"
-        )
-        cov_key = f"coverage_{sh.coverage}"
-        self.insp_cov_lbl.setText(tr(self._lang, cov_key) if sh.discovered else "…")
+        if sh.discovered:
+            if self._lang == "tr":
+                self.insp_obs_lbl.setText(
+                    f"{fmt_int(self._lang, sh.observed_rows)} satır × {sh.observed_cols} sütun ({fmt_int(self._lang, sh.populated_cells)} hücre)"
+                )
+            else:
+                self.insp_obs_lbl.setText(
+                    f"{fmt_int(self._lang, sh.observed_rows)} rows × {sh.observed_cols} cols ({fmt_int(self._lang, sh.populated_cells)} cells)"
+                )
+        else:
+            self.insp_obs_lbl.setText("…")
+        self.insp_cov_lbl.setText(localize_coverage(self._lang, sh.coverage) if sh.discovered else "…")
         self.insp_ev_lbl.setText("; ".join(sh.role_evidence) if sh.role_evidence else "—")
         self.insp_deep_btn.setVisible(
             sh.accessible and sh.discovered and sh.coverage in ("leading_region", "partial")

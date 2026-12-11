@@ -1,5 +1,13 @@
 # Değişiklikler
 
+## 3.2.1 (P03-POLISH — Precision Bento & Architecture X-Ray)
+
+- **Precision Bento Tasarım Sistemi ve Yerel Simgeler (`src/explorer/ui/theme.py`, `icons.py`)**: Tek merkezli **Glacier (Açık)** ve **Midnight (Koyu)** renk belirteçleri, modern ince kaydırma çubukları, stillendirilmiş açılır listeler/menüler ve saf Python `QPainter` vektör simge seti eklendi.
+- **Tek Ekranlı Yönetici Genel Bakışı ve Çekmeceler (`src/explorer/ui/overview_view.py`, `findings_view.py`)**: Dış kaydırma çubuğu olmayan 12 sütunlu duyarlı Genel Bakış, yapılandırılmış Formül/Mimari kartları ve tam aranabilir **Bulgular** ile **Sağlık Skoru Yöntem/Danışman** çekmeceleri eklendi.
+- **Otomatik Mimari X-Ray ve Birleşik SVG/PNG Çıktısı (`src/explorer/xray.py`, `ui/xray_view.py`, `scanner.py`)**: Sayfa açılır açılmaz yapısal bölgeleri, başlık şeritlerini, formül yoğunluğunu, hataları/önbelleksiz formülleri ve incelenmemiş taralı sınırları gösteren varsayılan **Mimari (Otomatik)** görünümü; orantılı sınırlı eksen dönüşümü (`XRayTransform`), eksen cetvelleri (A, B, C / satır numaraları), bölge odaklı yaklaşma, senkron **Mimari Mini Harita** ve uyumlu SVG/PNG dışa aktarımı eklendi.
+- **Tam Türkçe Yerelleştirme ve Bağlamsal Denetçi (`src/explorer/i18n.py`, `main_window.py`, `dependencies_view.py`, `data_studio_view.py`)**: Ham enum/İngilizce sızıntıları temizlendi; Genel Bakış'ta otomatik gizlenen bağlamsal denetçi, daraltılabilir yan panel ve kompakt üst/araç çubukları uygulandı.
+- **Tahribatsız Keşif Çalışma Görünümü ve Yalnızca Değer XLSX Dışa Aktarımı (`src/explorer/working_view.py`, `export.py`, `ui/worksheet_view.py`, `extract_dialog.py`)**: Özgün Excel satır numaralarını koruyan sütun sıralama, metin/sayı/tarih/durum/tekil-değer filtreleme, sütun gizleme, Özgün/Çalışma görünümü geçişi ve `_Provenance` sayfalı **Yalnızca Değer XLSX** dahil CSV/SQLite/DuckDB dışa aktarımı eklendi.
+
 ## 3.2.0 (Stabilization & Universal Discovery)
 
 - **Paylaşımlı Oturum ve Uyarlanabilir Kaynak Yöneticisi (`src/explorer/session.py`, `resources.py`)**: Tek salt-okunur `WorkbookSession`, P04 gözlem kontratı (`CellObservation`), sınırlı LRU sayfa/gözlem/X-Ray/AST önbellekleri, dize paylaşımı, isteğe bağlı yalıtılmış geçici disk önbelleği (`TempSessionStore`) ve terk edilmiş oturum temizliği eklendi.

@@ -7,6 +7,7 @@ import csv
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import importlib.util
+import json
 import os
 from pathlib import Path
 import re
@@ -19,8 +20,9 @@ from src.models import AnalysisResult, Limits, Policy
 from src.security import AuditError, Package, local_path
 
 from .intelligence import check_source_unchanged
-from .models import RegionInfo, SheetSummary, WorkbookOverview
+from .models import CellInfo, RegionInfo, SheetSummary, WorkbookOverview
 from .reader import col_letter, format_cell_display
+from .working_view import WORKING_VIEW_ROW_BUDGET, WorkingViewState, collect_working_view_rows
 
 _SAFE_IDENT = re.compile(r"[^A-Za-z0-9_]+")
 _SIGNED_NUM_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$")
@@ -43,6 +45,10 @@ class ExtractionTarget:
 
 def duckdb_available() -> bool:
     return importlib.util.find_spec("duckdb") is not None
+
+
+def xlsx_available() -> bool:
+    return importlib.util.find_spec("openpyxl") is not None
 
 
 def _sanitize_name(raw: str, fallback: str) -> str:
@@ -456,3 +462,301 @@ def export_selected_data(
                         stage_db.unlink()
                     except OSError:
                         pass
+
+
+def _working_view_cell_text(cell: CellInfo) -> str | None:
+    """Return literal display/value text without inventing missing cached formula results."""
+    if cell.value_state == "empty":
+        return None
+    if cell.value_state == "missing_formula_cache":
+        return None
+    if cell.formula is not None and not cell.has_cached_value:
+        return None
+    if cell.kind == "error" or cell.value_state == "excel_error":
+        return cell.display
+    if cell.raw_value is not None:
+        return cell.raw_value
+    return cell.display
+
+
+def _working_view_xlsx_value(cell: CellInfo) -> tuple[object, str | None]:
+    """Convert CellInfo into (xlsx_python_value, forced_data_type) for values-only XLSX without formulas."""
+    if cell.value_state == "empty" or (cell.formula is not None and not cell.has_cached_value):
+        return None, None
+    if cell.kind == "error" or cell.value_state == "excel_error":
+        return str(cell.display or ""), "s"
+    val = cell.value
+    if isinstance(val, bool):
+        return val, "b"
+    if isinstance(val, int):
+        # Preserve >15 digit precision cleanly as literal text
+        if abs(val) > 999_999_999_999_999:
+            return cell.raw_value or str(val), "s"
+        return val, "n"
+    if isinstance(val, float):
+        return val, "n"
+    from decimal import Decimal
+
+    if isinstance(val, Decimal):
+        raw_s = cell.raw_value or format(val, "f")
+        digits = raw_s.lstrip("+-").replace(".", "")
+        if len(digits) > 15:
+            return raw_s, "s"
+        try:
+            f_v = float(val)
+            return (int(val), "n") if f_v.is_integer() and abs(f_v) <= 999_999_999_999_999 else (f_v, "n")
+        except (ValueError, OverflowError):
+            return raw_s, "s"
+    from datetime import date, datetime, time
+
+    if isinstance(val, (datetime, date, time)):
+        return val, None
+    txt = cell.display if cell.display is not None else ""
+    return txt, "s"
+
+
+def export_working_view(
+    session: object,
+    overview: WorkbookOverview,
+    sheet: SheetSummary,
+    state: WorkingViewState,
+    fmt: str,
+    destination: Path,
+    *,
+    include_source_row: bool = True,
+    allow_overwrite: bool = False,
+    escape_csv_formulas: bool = True,
+    cancel_event: threading.Event | None = None,
+    progress_cb: Callable[[str], None] | None = None,
+) -> Path:
+    """Export current authorized Working View snapshot cleanly to CSV, Values-Only XLSX, SQLite, or DuckDB."""
+    if not sheet.accessible:
+        raise AuditError("sheet_metadata", 2)
+
+    check_source_unchanged(overview.source_path, overview)
+    local_path(destination)
+    if _paths_collide(overview.source_path, destination):
+        raise AuditError("output_collision", 2)
+
+    fmt_norm = fmt.lower()
+    if fmt_norm not in ("csv", "xlsx", "sqlite", "duckdb"):
+        raise ValueError(f"Unsupported export format: {fmt}")
+    if fmt_norm == "duckdb" and not duckdb_available():
+        raise ImportError("duckdb is not installed")
+    if fmt_norm == "xlsx" and not xlsx_available():
+        raise ImportError("openpyxl is not installed")
+    if destination.exists() and not allow_overwrite:
+        raise AuditError("output_collision", 2)
+
+    if progress_cb:
+        progress_cb("Collecting current Working View rows...")
+
+    out_rows, vis_cols, headers, inspected_cnt, scope_trunc, _ = collect_working_view_rows(
+        session,  # type: ignore[arg-type]
+        sheet,
+        state,
+        include_formulas=False,
+        row_budget=WORKING_VIEW_ROW_BUDGET,
+        cancel_event=cancel_event,
+    )
+
+    missing_cache_cnt = sum(
+        1 for row in out_rows for cell in row if cell.value_state == "missing_formula_cache"
+    )
+    ts_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    export_headers = (["_source_row"] + headers) if include_source_row else list(headers)
+
+    provenance_meta = {
+        "source_file": overview.file_name,
+        "sheet_name": sheet.name,
+        "region": state.region.cell_range if state.region else (sheet.declared_dimension or "Full sheet"),
+        "working_view_active": state.has_transforms(),
+        "visible_columns": [col_letter(c) for c in vis_cols],
+        "hidden_columns": sorted(col_letter(c) for c in state.hidden_cols) if not state.use_original_view else [],
+        "active_filters": len([f for f in state.filters.values() if f.is_active()]) if not state.use_original_view else 0,
+        "sort": (
+            f"{col_letter(state.sort.col_index)} {'ASC' if state.sort.ascending else 'DESC'}"
+            if (state.sort and not state.use_original_view)
+            else "Original order"
+        ),
+        "inspected_rows": inspected_cnt,
+        "exported_rows": len(out_rows),
+        "scope_truncated": scope_trunc,
+        "row_budget": WORKING_VIEW_ROW_BUDGET,
+        "missing_formula_cache_cells_blanked": missing_cache_cnt,
+        "values_only_safety": "No formulas executed or emitted; formula-like text stored strictly as literal strings.",
+        "exported_at_utc": ts_utc,
+    }
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    stage_path = destination.parent / f".excellens_stage_{uuid.uuid4().hex[:10]}.{fmt_norm}.tmp"
+
+    if fmt_norm == "csv":
+        manifest_path = destination.with_suffix(".provenance.json")
+        if _paths_collide(overview.source_path, manifest_path):
+            raise AuditError("output_collision", 2)
+        stage_manifest = destination.parent / f".excellens_stage_{uuid.uuid4().hex[:10]}.json.tmp"
+        try:
+            with stage_path.open("w", encoding="utf-8-sig", newline="") as fh:
+                writer = csv.writer(fh)
+                writer.writerow([_escape_csv_cell(h, escape_csv_formulas) for h in export_headers])
+                for r_cells in out_rows:
+                    if cancel_event and cancel_event.is_set():
+                        raise AuditError("cancelled", 130)
+                    row_vals: list[str] = []
+                    if include_source_row:
+                        row_vals.append(str(r_cells[0].row) if r_cells else "")
+                    for cell in r_cells:
+                        row_vals.append(_escape_csv_cell(_working_view_cell_text(cell), escape_csv_formulas))
+                    writer.writerow(row_vals)
+            stage_manifest.write_text(json.dumps(provenance_meta, indent=2, ensure_ascii=False), encoding="utf-8")
+            os.replace(stage_path, destination)
+            os.replace(stage_manifest, manifest_path)
+            return destination
+        finally:
+            for sp in (stage_path, stage_manifest):
+                if sp.exists():
+                    try:
+                        sp.unlink()
+                    except OSError:
+                        pass
+
+    if fmt_norm == "xlsx":
+        import openpyxl
+        from openpyxl.cell import WriteOnlyCell
+
+        wb = openpyxl.Workbook(write_only=True)
+        ws_title = _sanitize_name(sheet.name, "WorkingView")[:31]
+        ws = wb.create_sheet(title=ws_title)
+        hdr_cells = []
+        for h_txt in export_headers:
+            hc = WriteOnlyCell(ws, value=str(h_txt))
+            hc.data_type = "s"
+            hdr_cells.append(hc)
+        ws.append(hdr_cells)
+
+        for r_cells in out_rows:
+            if cancel_event and cancel_event.is_set():
+                raise AuditError("cancelled", 130)
+            row_items: list[WriteOnlyCell] = []
+            if include_source_row:
+                rc = WriteOnlyCell(ws, value=r_cells[0].row if r_cells else None)
+                row_items.append(rc)
+            for cell in r_cells:
+                val, forced_dt = _working_view_xlsx_value(cell)
+                wc = WriteOnlyCell(ws)
+                if val is None:
+                    wc.value = None
+                elif forced_dt == "s":
+                    s_val = str(val)
+                    wc.value = s_val
+                    # Force string type AFTER setting value so formula prefixes (=, +, -) never serialize as <f>
+                    wc.data_type = "s"
+                else:
+                    wc.value = val
+                    if forced_dt == "n":
+                        wc.data_type = "n"
+                    elif forced_dt == "b":
+                        wc.data_type = "b"
+                row_items.append(wc)
+            ws.append(row_items)
+
+        ws_prov = wb.create_sheet(title="_Provenance")
+        for k, v in provenance_meta.items():
+            kc = WriteOnlyCell(ws_prov, value=str(k))
+            kc.data_type = "s"
+            vc = WriteOnlyCell(ws_prov, value=json.dumps(v, ensure_ascii=False) if isinstance(v, (list, dict)) else str(v))
+            vc.data_type = "s"
+            ws_prov.append([kc, vc])
+
+        try:
+            wb.save(str(stage_path))
+            os.replace(stage_path, destination)
+            return destination
+        finally:
+            if stage_path.exists():
+                try:
+                    stage_path.unlink()
+                except OSError:
+                    pass
+
+    # SQLite or DuckDB Working View snapshot
+    conn = None
+    try:
+        if fmt_norm == "sqlite":
+            conn = sqlite3.connect(str(stage_path))
+            col_type = "TEXT"
+            count_type = "INTEGER"
+        else:
+            import duckdb
+
+            conn = duckdb.connect(str(stage_path))
+            col_type = "VARCHAR"
+            count_type = "BIGINT"
+
+        conn.execute(
+            f"CREATE TABLE _excellens_provenance ("
+            f"table_name {col_type}, source_file {col_type}, sheet_name {col_type}, "
+            f"cell_range {col_type}, exported_rows {count_type}, "
+            f"metadata_json {col_type}, exported_at_utc {col_type})"
+        )
+        tbl = _sanitize_name(sheet.name, "working_view")
+        if tbl.lower() == "_excellens_provenance":
+            tbl = "working_view_data"
+        col_defs: list[str] = []
+        used_cols: set[str] = set()
+        for c_idx, h in enumerate(export_headers, start=1):
+            c_name = _sanitize_name(h, f"col_{c_idx}")
+            while c_name.lower() in used_cols:
+                c_name = f"{c_name}_{c_idx}"
+            used_cols.add(c_name.lower())
+            col_defs.append(f'"{c_name}" {col_type}')
+        conn.execute(f'CREATE TABLE "{tbl}" ({", ".join(col_defs)})')
+        placeholders = ", ".join(["?"] * len(col_defs))
+        insert_sql = f'INSERT INTO "{tbl}" VALUES ({placeholders})'
+
+        batch: list[list[str | None]] = []
+        for r_cells in out_rows:
+            if cancel_event and cancel_event.is_set():
+                raise AuditError("cancelled", 130)
+            vals: list[str | None] = []
+            if include_source_row:
+                vals.append(str(r_cells[0].row) if r_cells else None)
+            for cell in r_cells:
+                vals.append(_working_view_cell_text(cell))
+            batch.append(vals)
+            if len(batch) >= _BATCH_SIZE:
+                conn.executemany(insert_sql, batch)
+                batch.clear()
+        if batch:
+            conn.executemany(insert_sql, batch)
+
+        conn.execute(
+            "INSERT INTO _excellens_provenance VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                tbl,
+                overview.file_name,
+                sheet.name,
+                provenance_meta["region"],
+                len(out_rows),
+                json.dumps(provenance_meta, ensure_ascii=False),
+                ts_utc,
+            ),
+        )
+        if hasattr(conn, "commit"):
+            conn.commit()
+        conn.close()
+        conn = None
+        os.replace(stage_path, destination)
+        return destination
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+        if stage_path.exists():
+            try:
+                stage_path.unlink()
+            except OSError:
+                pass

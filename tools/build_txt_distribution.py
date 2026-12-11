@@ -19,10 +19,10 @@ from tools.wheel_manifest import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_REF = "v3.2.0"
-DEFAULT_SOURCE_ZIP = "ExcelLens-v3.2.0-Source-TXT.zip"
-DEFAULT_WHEELHOUSE_ZIP = "ExcelLens-v3.2.0-Wheelhouse-Windows-x64.zip"
-EXPECTED_VERSION = "3.2.0"
+DEFAULT_REF = "v3.2.1"
+DEFAULT_SOURCE_ZIP = "ExcelLens-v3.2.1-Source-TXT.zip"
+DEFAULT_WHEELHOUSE_ZIP = "ExcelLens-v3.2.1-Wheelhouse-Windows-x64.zip"
+EXPECTED_VERSION = "3.2.1"
 EXPLORER_WHEEL_GROUPS = frozenset({"core", "optional", "explorer"})
 
 SOURCE_ROOT_FILES = (
