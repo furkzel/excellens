@@ -293,6 +293,37 @@ class TempSessionStore:
                     )
 
 
+def get_process_rss_mb() -> float | None:
+    """Measure current process working-set RSS in MiB without external dependencies."""
+    if os.name == "nt":
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            class _PROCESS_MEMORY_COUNTERS(ctypes.Structure):
+                _fields_ = [
+                    ("cb", wintypes.DWORD),
+                    ("PageFaultCount", wintypes.DWORD),
+                    ("PeakWorkingSetSize", ctypes.c_size_t),
+                    ("WorkingSetSize", ctypes.c_size_t),
+                    ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                    ("PagefileUsage", ctypes.c_size_t),
+                    ("PeakPagefileUsage", ctypes.c_size_t),
+                ]
+
+            pmc = _PROCESS_MEMORY_COUNTERS()
+            pmc.cb = ctypes.sizeof(_PROCESS_MEMORY_COUNTERS)
+            proc = ctypes.windll.kernel32.GetCurrentProcess()
+            if ctypes.windll.psapi.GetProcessMemoryInfo(proc, ctypes.byref(pmc), pmc.cb):
+                return round(pmc.WorkingSetSize / (1024 * 1024), 2)
+        except Exception:
+            return None
+    return None
+
+
 def estimate_page_bytes(page: Any) -> int:
     """Rough bounded RAM estimate for a cached SheetPage."""
     rows = getattr(page, "rows", None)
@@ -410,6 +441,7 @@ class ResourceManager:
         return {
             "ram_budget_mb": self.config.ram_budget_mb,
             "estimated_ram_mb": round(self.estimated_ram_bytes() / (1024 * 1024), 2),
+            "measured_rss_mb": get_process_rss_mb(),
             "page_cache": self.page_cache.stats(),
             "observation_cache": self.observation_cache.stats(),
             "xray_cache": self.xray_cache.stats(),

@@ -166,13 +166,13 @@ def search_workbook(
                 break
             if not sh.accessible or not sh.part:
                 continue
-            r_sh = session.reader.sheets[sh.index]
-            hidden_cols = {c for lo, hi in r_sh.hidden_columns for c in range(lo, hi + 1)}
             last_row = 0
             tags_by_ns: dict[str, tuple[str, str, str, str]] = {}
 
-            with session.lock:
-                for path_nodes, elem in session.reader.spreadsheet(
+            with session.borrow_reader("interactive") as reader:
+                r_sh = reader.sheets[sh.index]
+                hidden_cols = {c for lo, hi in r_sh.hidden_columns for c in range(lo, hi + 1)}
+                for path_nodes, elem in reader.spreadsheet(
                     r_sh.part,
                     "worksheet",
                     retain=("sheetData/row",),
@@ -207,7 +207,7 @@ def search_workbook(
                         scanned += 1
                         if scanned > max_scan_cells:
                             break
-                        c_obj = session.reader.cell(ns, child, row_num, prev_col, f_tag, v_tag, is_tag)
+                        c_obj = reader.cell(ns, child, row_num, prev_col, f_tag, v_tag, is_tag)
                         if c_obj.kind == "blank" and c_obj.formula is None:
                             continue
                         disp = format_cell_display(c_obj.kind, c_obj.value, c_obj.raw_numeric)

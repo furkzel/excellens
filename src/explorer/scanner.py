@@ -419,9 +419,11 @@ def scan_sheet_mechanical(
     style_bucket_map: dict[str, int] = {}
 
     col_widths: dict[int, float] = {}
+    first_row_col_types: dict[int, str] = {}
     row_counter = 0
-    with session.lock:
-        for path_nodes, elem in session.reader.spreadsheet(
+    with session.borrow_reader("background") as reader:
+        target_sh = reader.sheets[sh_summary.index]
+        for path_nodes, elem in reader.spreadsheet(
             target_sh.part,
             "worksheet",
             retain=("sheetData/row",),
@@ -445,8 +447,8 @@ def scan_sheet_mechanical(
                         pass
                 continue
             row_counter += 1
-            if yield_event is not None and yield_event.is_set() and row_counter % 400 == 0:
-                time.sleep(0.005)
+            if row_counter % 200 == 0:
+                time.sleep(0.002 if (yield_event is not None and yield_event.is_set()) else 0.001)
 
             row_num = integer(elem.get("r"), 1, MAX_ROW) if "r" in elem.attrib else last_row + 1
             if row_num is None or not last_row < row_num <= MAX_ROW:
@@ -484,7 +486,7 @@ def scan_sheet_mechanical(
                     continue
 
                 style_id = integer(child.get("s"))
-                c_obj = session.reader.cell(ns, child, row_num, prev_col, f_tag, v_tag, is_tag)
+                c_obj = reader.cell(ns, child, row_num, prev_col, f_tag, v_tag, is_tag)
                 has_formula = c_obj.formula is not None
                 if c_obj.kind == "blank" and not has_formula:
                     continue
@@ -705,6 +707,8 @@ def scan_sheet_mechanical(
                     cell_styles[(row_num, prev_col)] = style_id
 
                 if prev_col <= 64:
+                    if row_num == first_pop_row:
+                        first_row_col_types[prev_col] = norm_type
                     col_non_empty[prev_col] += 1
                     col_types[prev_col][norm_type] += 1
                     if len(col_distinct[prev_col]) < 500:
@@ -866,15 +870,27 @@ def scan_sheet_mechanical(
     )
     session.resources.xray_cache.put(sh_summary.name, xray_map, 2048 + len(xray_tiles) * 96)
 
-    # Column profiles
+    # Column profiles (exclude detected header row from column type checks so text headers never trigger mixed-type false positives)
     hdr_row = sh_summary.regions[0].header_row if sh_summary.regions else first_pop_row
+    hdr_is_text_row = (
+        hdr_row is not None
+        and hdr_row == first_pop_row
+        and sum(1 for t in first_row_col_types.values() if t == "text") >= max(1, len(first_row_col_types) // 2)
+    )
     col_profiles: list[ColumnProfile] = []
     for c_idx in sorted(col_non_empty):
-        counts_t = col_types[c_idx]
-        dominant, dom_cnt = counts_t.most_common(1)[0]
+        counts_t = Counter(col_types[c_idx])
         non_emp = col_non_empty[c_idx]
+        if hdr_is_text_row and non_emp > 1 and c_idx in first_row_col_types:
+            ht = first_row_col_types[c_idx]
+            if counts_t.get(ht, 0) > 0:
+                counts_t[ht] -= 1
+                if counts_t[ht] <= 0:
+                    del counts_t[ht]
+                non_emp -= 1
+        dominant, dom_cnt = counts_t.most_common(1)[0] if counts_t else ("empty", 0)
         dtype = "mixed" if (len(counts_t) > 1 and dom_cnt < non_emp * 0.85) else dominant
-        est_rows = max(1, obs_rows - (hdr_row or 1) + 1)
+        est_rows = max(1, obs_rows - (hdr_row or 1) + (0 if hdr_is_text_row else 1))
         emp_cnt = max(0, est_rows - non_emp)
         hdr_label = header_texts.get((hdr_row or 1, c_idx), f"Column {col_letter(c_idx)}")
         col_profiles.append(
@@ -1105,12 +1121,13 @@ def discover_workbook_session(
     session.verify_source_unchanged()
     overview = session.overview
 
-    with session.lock:
-        ext_index_map, base_ext_links = extract_ooxml_external_metadata(session.package, session.reader, overview)
+    with session.borrow_reader("background") as bg_reader:
+        assert session.package is not None
+        ext_index_map, base_ext_links = extract_ooxml_external_metadata(session.package, bg_reader, overview)
         sheet_lookup, named_lookup, table_index = _build_indexes(session)
+        objects, pivots, footprints = extract_universal_objects(session)
 
     wb_findings = _workbook_metadata_findings(overview)
-    objects, pivots, footprints = extract_universal_objects(session)
 
     # Order sheets: accessible sheets sorted smaller-XML-first during adaptive scan for fast UX feedback
     cfg = session.resources.config

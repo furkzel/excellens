@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "excellens"
-version = "3.2.1"
-description = "Offline, read-only ExcelLens 3.2.1 universal spreadsheet reverse-engineering desktop application (PySide6 Essentials) & CLI for .xlsx and .xlsm files."
+version = "3.3.0"
+description = "Offline, read-only ExcelLens 3.3.0 universal spreadsheet reverse-engineering, statistical profiling, relational discovery, and analytical extraction desktop application (PySide6 Essentials) & CLI."
 readme = "README.md"
 license = { file = "LICENSE" }
 classifiers = [

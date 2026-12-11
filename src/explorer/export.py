@@ -51,6 +51,13 @@ def xlsx_available() -> bool:
     return importlib.util.find_spec("openpyxl") is not None
 
 
+def parquet_available() -> bool:
+    return (
+        importlib.util.find_spec("pyarrow") is not None
+        or importlib.util.find_spec("polars") is not None
+    )
+
+
 def _sanitize_name(raw: str, fallback: str) -> str:
     cleaned = _SAFE_IDENT.sub("_", raw).strip("_")
     if not cleaned:

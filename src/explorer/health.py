@@ -15,7 +15,7 @@ from .models import (
     WorkbookOverview,
 )
 
-METHODOLOGY_VERSION = "1.0.0"
+METHODOLOGY_VERSION = "1.1.0"
 
 _BASE_WEIGHTS = {
     "structural": 0.25,
@@ -220,15 +220,27 @@ def compute_health_score(
             recommendations=(),
         )
 
-    any_partial = any(s.coverage in ("leading_region", "partial", "metadata") for s in acc_sheets)
+    any_partial = (
+        any(s.coverage in ("leading_region", "partial", "metadata") for s in acc_sheets)
+        or bool(intelligence.formula_index_truncated)
+    )
     any_restricted = overview.restricted_sheets > 0 or overview.workbook_protected
     cov_tag = "Partial / bounded coverage" if (any_partial or any_restricted) else "Full accessible coverage"
 
     recs: list[ImprovementRecommendation] = []
 
     # 1. Structural Consistency (25%)
-    total_cols = sum(len(s.columns) for s in acc_sheets)
-    mixed_cols = sum(1 for s in acc_sheets for c in s.columns if c.detected_type == "mixed")
+    # Exclude documentation/parameter/free-form sheets from harsh mixed-type penalties
+    tabular_sheets = [
+        s for s in acc_sheets
+        if s.role not in ("documentation", "parameter_table")
+        and not (
+            s.regions
+            and all(r.region_kind in ("parameter_region", "free_form", "sparse_structure") for r in s.regions)
+        )
+    ]
+    total_cols = sum(len(s.columns) for s in tabular_sheets)
+    mixed_cols = sum(1 for s in tabular_sheets for c in s.columns if c.detected_type == "mixed")
     dup_hdr_sheets = 0
     bloat_sheets = 0
     for s in acc_sheets:
@@ -251,10 +263,13 @@ def compute_health_score(
     s_pos: list[str] = []
     s_neg: list[str] = []
     if mixed_cols == 0:
-        s_pos.append(f"All {total_cols} profiled columns have consistent dominant types.")
+        if total_cols > 0:
+            s_pos.append(f"All {total_cols} profiled tabular columns have consistent dominant types.")
+        else:
+            s_pos.append("No tabular mixed-type inconsistencies observed (non-tabular/parameter layout preserved).")
     else:
-        s_neg.append(f"{mixed_cols}/{total_cols} columns show mixed data types ({mixed_rate:.0%}).")
-        for s in acc_sheets:
+        s_neg.append(f"{mixed_cols}/{total_cols} tabular columns show mixed data types ({mixed_rate:.0%}).")
+        for s in tabular_sheets:
             mcols = [c.header for c in s.columns if c.detected_type == "mixed"]
             if mcols:
                 recs.append(
@@ -265,7 +280,7 @@ def compute_health_score(
                         evidence=f"Mixed types observed in {s.name}",
                         dimension="Structural Consistency",
                         suggestion="Review text-vs-numeric formatting and placeholder entries in mixed columns.",
-                        uncertainty="Based on inspected column profiles.",
+                        uncertainty="Based on inspected data rows (excluding header row and parameter/free-form layouts).",
                     )
                 )
     if dup_hdr_sheets > 0:
@@ -296,9 +311,9 @@ def compute_health_score(
         f_score = max(
             0.0,
             100.0
-            - _bounded_penalty(dev_rate, 350.0, 40.0)
-            - _bounded_penalty(hc_rate, 300.0, 25.0)
-            - _bounded_penalty(mc_rate, 80.0, 20.0)
+            - _bounded_penalty(dev_rate, 350.0, 42.0)
+            - _bounded_penalty(hc_rate, 300.0, 28.0)
+            - _bounded_penalty(mc_rate, 30.0, 8.0)
             - _bounded_penalty(wide_rate, 120.0, 15.0),
         )
         if inconsistent_cnt == 0 and hardcoded_cnt == 0:
@@ -308,7 +323,12 @@ def compute_health_score(
         if hardcoded_cnt > 0:
             f_neg.append(f"{hardcoded_cnt} hardcoded value candidate(s) in formula-dominant columns.")
         if miss_cache > 0:
-            f_neg.append(f"{miss_cache:,}/{total_f:,} formulas lack cached results ({mc_rate:.1%}).")
+            f_neg.append(
+                f"{miss_cache:,}/{total_f:,} formulas lack cached values ({mc_rate:.1%}); "
+                "missing cached values reflect uncalculated formulas, not confirmed calculation errors."
+            )
+        if intelligence.formula_index_truncated:
+            f_neg.append("Formula index reached its bounded capacity; formula metrics are partial.")
         for rc in intelligence.review_candidates[:6]:
             if rc.candidate_kind in ("neighbor_deviation", "hardcoded_in_formula_region", "wide_range_ref"):
                 recs.append(

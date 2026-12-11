@@ -36,7 +36,7 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           $refName = "${{ github.ref_name }}"
           if (-not ($refName -and $refName.StartsWith("v"))) {
-            $refName = "v3.2.1"
+            $refName = "v3.3.0"
           }
           $archiveName = "ExcelLens-$refName-Windows.zip"
           $sourceTxtName = "ExcelLens-$refName-Source-TXT.zip"
@@ -55,7 +55,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          name: ${{ !contains(github.ref_name, 'rc') && format('ExcelLens {0} — Stable', github.ref_name) || format('ExcelLens {0} (Pre-release)', github.ref_name) }}
+          name: ${{ !contains(github.ref_name, 'rc') && format('ExcelLens {0}', github.ref_name) || format('ExcelLens {0} (Pre-release)', github.ref_name) }}
           draft: false
           prerelease: ${{ contains(github.ref_name, 'rc') }}
           make_latest: ${{ !contains(github.ref_name, 'rc') && 'true' || 'false' }}

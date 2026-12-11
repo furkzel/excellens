@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 import importlib.util
 from pathlib import Path
 import threading
+import time
 from typing import Any
 
 from src.extractor import MAX_COL, MAX_ROW, WorkbookReader, coord, hidden, integer, local, q, rectangle
@@ -86,7 +87,11 @@ def classify_value_state(
     formula: str | None,
     has_cached: bool,
 ) -> str:
-    """Preserve explicit distinction between numeric zero, empty, empty string, placeholders, errors, and missing cache."""
+    """Preserve explicit distinction between numeric zero, empty, empty string, placeholders, errors, missing cache, and failed/restricted states."""
+    if kind == "unread":
+        return "uninspected"
+    if kind in ("unavailable", "unsupported"):
+        return "conversion_failed"
     if formula is not None and not has_cached:
         return "missing_formula_cache"
     if kind == "error":
@@ -146,6 +151,33 @@ class CellObservation:
     provenance: str
     coverage_status: str
     evidence_class: str  # observed | derived | inferred
+    observed_value: Any = None
+    cached_value: Any = None
+
+
+@dataclass(frozen=True, slots=True)
+class RegionDataset:
+    """Immutable canonical snapshot of an authorized sheet or region for profiling, transforms, and SQL."""
+
+    workbook_sha: str
+    file_name: str
+    sheet_name: str
+    region_id: str
+    region_name: str
+    cell_range: str
+    headers: tuple[str, ...]
+    col_indices: tuple[int, ...]
+    row_numbers: tuple[int, ...]
+    rows: tuple[tuple[CellInfo, ...], ...]
+    header_row: int | None
+    detected_kind: str
+    projection_mode: str
+    interpretation_status: str
+    inspected_rows: int
+    total_rows_estimate: int
+    coverage_status: str
+    scope_truncated: bool
+    value_state_counts: dict[str, int] = field(default_factory=dict)
 
 
 def _restriction_reason(workbook_protected: bool, sheet_obj: Any, lang: str = "en") -> str:
@@ -255,7 +287,7 @@ def _parse_style_descriptors(reader: WorkbookReader, resource_mgr: ResourceManag
 
 
 class WorkbookSession:
-    """Single shared read-only workbook session eliminating duplicate opens, XML parses, and caches."""
+    """Single shared read-only workbook session with dual-lane reader isolation and non-blocking disposal."""
 
     def __init__(
         self,
@@ -264,29 +296,52 @@ class WorkbookSession:
         limits: Limits | None = None,
         lang: str = "en",
         resource_manager: ResourceManager | None = None,
+        session_gen: int = 0,
+        cancel_event: threading.Event | None = None,
+        auto_open: bool = True,
     ) -> None:
         self.path = path
         self.limits = limits or Limits.for_profile("standard")
         self.lang = lang
         self.resources = resource_manager or ResourceManager()
-        self.lock = threading.RLock()
+        self.session_gen = session_gen
+        self._bg_lock = threading.RLock()
+        self.lock = self._bg_lock  # backward-compatible alias
+        self._interactive_lock = threading.RLock()
+        self._ref_lock = threading.Lock()
+        self._active_borrows = 0
+        self._closing = False
+        self._disposed = False
         self._stack = ExitStack()
+        self._interactive_stack: ExitStack | None = None
         self._stream = None
         self.package: Package | None = None
         self.reader: WorkbookReader | None = None
+        self._interactive_reader: WorkbookReader | None = None
         self.overview: WorkbookOverview | None = None
         self.style_map: dict[int, StyleDescriptor] = {}
         self.manual_regions: dict[str, list[RegionInfo]] = {}
+        self.interpretation_overrides: dict[tuple[str, str], dict[str, Any]] = {}
+        self.semantic_role_overrides: dict[tuple[str, str, str], str] = {}
         self.scan_outputs: dict[str, Any] = {}
         self.strings_loaded = False
         self.closed = False
-        self._open()
+        self._last_stat_check_ts = 0.0
+        if auto_open:
+            self._open(cancel_event=cancel_event)
 
-    def _open(self) -> None:
+    def _check_cancel(self, cancel_event: threading.Event | None) -> None:
+        if self._closing or self.closed or (cancel_event is not None and cancel_event.is_set()):
+            raise AuditError("cancelled", 130)
+
+    def _open(self, cancel_event: threading.Event | None = None) -> None:
+        self._check_cancel(cancel_event)
         st = self.path.stat()
         stream = self._stack.enter_context(self.path.open("rb"))
         self._stream = stream
+        self._check_cancel(cancel_event)
         sha_prefix = digest(stream, self.limits.archive_bytes)[:6].hex()
+        self._check_cancel(cancel_event)
         package = self._stack.enter_context(Package(stream, self.limits))
         self.package = package
 
@@ -297,21 +352,16 @@ class WorkbookSession:
         )
         result = AnalysisResult(mode="architecture", limits=self.limits, report_policy="internal")
         reader = WorkbookReader(package, policy, result, self._stack)
-        # Load workbook metadata, sheet structure, tables, merges, names, styles ONCE (skip strings until needed)
-        reader.policy = Policy(
-            mode="architecture",
-            report_policy="internal",
-            allow_visible_shared_strings=True,
-        )
+        self._check_cancel(cancel_event)
         reader.load()
-        # Note: Policy(mode="architecture").values is False by default? Let's check:
-        # In src/models.py, Policy.values is property mode in ("profile", "architecture", "export") -> True!
         self.strings_loaded = True
         self.reader = reader
+        self._check_cancel(cancel_event)
         self.style_map = _parse_style_descriptors(reader, self.resources)
 
         from src.v2.inventory import build_workbook_inventory
 
+        self._check_cancel(cancel_event)
         inv = build_workbook_inventory(reader, result=result)
 
         sheets: list[SheetSummary] = []
@@ -419,8 +469,79 @@ class WorkbookSession:
             source_size_snapshot=st.st_size,
         )
 
-    def verify_source_unchanged(self) -> None:
+        self._last_stat_check_ts = time.monotonic()
+
+    def _ensure_interactive_reader(self) -> WorkbookReader:
+        """Return an independent read-only WorkbookReader sharing immutable metadata when safe."""
+        if self.reader is None:
+            raise AuditError("unsupported_workbook", 2)
+        if self._interactive_reader is not None:
+            return self._interactive_reader
+        stack = ExitStack()
+        try:
+            stream = stack.enter_context(self.path.open("rb"))
+            pkg = stack.enter_context(Package(stream, self.limits))
+            policy = Policy(
+                mode="architecture",
+                report_policy="internal",
+                allow_visible_shared_strings=True,
+            )
+            result = AnalysisResult(mode="architecture", limits=self.limits, report_policy="internal")
+            ir = WorkbookReader(pkg, policy, result, stack)
+            if self.reader.strings.db is None:
+                ir.parts = self.reader.parts
+                ir.sheets = self.reader.sheets
+                ir.defined = self.reader.defined
+                ir.counts = self.reader.counts
+                ir.workbook = self.reader.workbook
+                ir.workbook_rels = self.reader.workbook_rels
+                ir.workbook_protected = self.reader.workbook_protected
+                ir.date1904 = self.reader.date1904
+                ir.styles = self.reader.styles
+                ir.formats = self.reader.formats
+                ir.table_cache = self.reader.table_cache
+                ir.strings = self.reader.strings
+            else:
+                ir.load()
+            self._interactive_stack = stack
+            self._interactive_reader = ir
+            return ir
+        except Exception:
+            stack.close()
+            raise
+
+    @contextmanager
+    def borrow_reader(self, lane: str = "interactive") -> Iterator[WorkbookReader]:
+        """Borrow a lane-isolated WorkbookReader under reference-counted disposal protection."""
+        with self._ref_lock:
+            if self._closing or self.closed or self._disposed:
+                raise AuditError("cancelled", 130)
+            self._active_borrows += 1
+        try:
+            if lane == "background":
+                with self._bg_lock:
+                    if self._closing or self.closed or self.reader is None:
+                        raise AuditError("cancelled", 130)
+                    yield self.reader
+            else:
+                with self._interactive_lock:
+                    if self._closing or self.closed:
+                        raise AuditError("cancelled", 130)
+                    yield self._ensure_interactive_reader()
+        finally:
+            should_dispose = False
+            with self._ref_lock:
+                self._active_borrows = max(0, self._active_borrows - 1)
+                if self._closing and self._active_borrows == 0 and not self._disposed:
+                    should_dispose = True
+            if should_dispose:
+                self._dispose_async()
+
+    def verify_source_unchanged(self, force: bool = False) -> None:
         if self.overview is None:
+            return
+        now = time.monotonic()
+        if not force and (now - self._last_stat_check_ts) < 0.25:
             return
         try:
             st = self.path.stat()
@@ -433,6 +554,7 @@ class WorkbookSession:
         ):
             self.resources.clear_workbook_caches()
             raise AuditError("source_changed", 2)
+        self._last_stat_check_ts = now
 
     def get_sheet(self, sheet_name: str) -> SheetSummary | None:
         if self.overview is None:
@@ -610,9 +732,9 @@ class WorkbookSession:
             except Exception:
                 pass
 
-        with self.lock:
-            target_sh = self.reader.sheets[sheet.index]
-            if not self.reader.accessible(target_sh) or not target_sh.part:
+        with self.borrow_reader("interactive") as reader:
+            target_sh = reader.sheets[sheet.index]
+            if not reader.accessible(target_sh) or not target_sh.part:
                 raise AuditError("sheet_metadata", 2)
 
             hidden_cols = {c for lo, hi in target_sh.hidden_columns for c in range(lo, hi + 1)}
@@ -623,7 +745,7 @@ class WorkbookSession:
             tags_by_ns: dict[str, tuple[str, str, str, str]] = {}
             shared_anchors: dict[str, str] = {}
 
-            for path_nodes, elem in self.reader.spreadsheet(
+            for path_nodes, elem in reader.spreadsheet(
                 target_sh.part,
                 "worksheet",
                 retain=("sheetData/row",),
@@ -668,7 +790,7 @@ class WorkbookSession:
                         max_col = prev_col
 
                     style_id = integer(child.get("s"))
-                    c_obj = self.reader.cell(ns, child, row_num, prev_col, f_tag, v_tag, is_tag)
+                    c_obj = reader.cell(ns, child, row_num, prev_col, f_tag, v_tag, is_tag)
                     has_formula = c_obj.formula is not None
                     has_cache = bool(c_obj.cached) if has_formula else True
                     if c_obj.kind == "blank" and not has_formula:
@@ -752,10 +874,11 @@ class WorkbookSession:
         row_end: int | None = None,
         region: RegionInfo | None = None,
         batch_size: int = 500,
+        cancel_event: threading.Event | None = None,
     ) -> Iterator[list[CellObservation]]:
         """Stream bounded batches of P04-ready CellObservation records without materializing all cells."""
         sh = self.get_sheet(sheet_name)
-        if sh is None or not sh.accessible or self.overview is None or self.reader is None:
+        if sh is None or not sh.accessible or self.overview is None:
             raise AuditError("sheet_metadata", 2)
         self.verify_source_unchanged()
 
@@ -764,19 +887,22 @@ class WorkbookSession:
         c_lo = region.first_col if region else 1
         c_hi = region.last_col if region else MAX_COL
 
-        with self.lock:
-            target_sh = self.reader.sheets[sh.index]
+        with self.borrow_reader("interactive") as reader:
+            target_sh = reader.sheets[sh.index]
             hidden_cols = {c for lo, hi in target_sh.hidden_columns for c in range(lo, hi + 1)}
             last_row_seen = 0
             tags_by_ns: dict[str, tuple[str, str, str, str]] = {}
+            shared_anchors: dict[str, str] = {}
             batch: list[CellObservation] = []
 
-            for path_nodes, elem in self.reader.spreadsheet(
+            for path_nodes, elem in reader.spreadsheet(
                 target_sh.part,
                 "worksheet",
                 retain=("sheetData/row",),
                 conditional={"sheetData/row": lambda attrs: not hidden(attrs)},
             ):
+                if cancel_event and cancel_event.is_set():
+                    raise AuditError("cancelled", 130)
                 row_num = integer(elem.get("r"), 1, MAX_ROW) if "r" in elem.attrib else last_row_seen + 1
                 if row_num is None or not last_row_seen < row_num <= MAX_ROW:
                     raise AuditError("row_order", 2)
@@ -807,7 +933,7 @@ class WorkbookSession:
                         continue
 
                     style_id = integer(child.get("s"))
-                    c_obj = self.reader.cell(ns, child, row_num, prev_col, f_tag, v_tag, is_tag)
+                    c_obj = reader.cell(ns, child, row_num, prev_col, f_tag, v_tag, is_tag)
                     has_formula = c_obj.formula is not None
                     if c_obj.kind == "blank" and not has_formula:
                         continue
@@ -818,10 +944,18 @@ class WorkbookSession:
                         if (not has_formula or has_cache)
                         else ""
                     )
+                    raw_f = str(c_obj.formula or "") if has_formula else ""
+                    if has_formula and c_obj.formula_kind == "shared" and c_obj.shared_index:
+                        if raw_f:
+                            shared_anchors[c_obj.shared_index] = raw_f
+                        elif c_obj.shared_index in shared_anchors:
+                            raw_f = f"{shared_anchors[c_obj.shared_index]}  [shared #{c_obj.shared_index}]"
+                        else:
+                            raw_f = f"[shared formula #{c_obj.shared_index}]"
                     f_txt = (
-                        f"={c_obj.formula}"
-                        if (has_formula and c_obj.formula and not str(c_obj.formula).startswith("="))
-                        else (str(c_obj.formula) if has_formula else None)
+                        self.resources.intern_text(raw_f if (raw_f.startswith("=") or raw_f.startswith("[")) else ("=" + raw_f))
+                        if has_formula
+                        else None
                     )
                     v_state = classify_value_state(c_obj.kind, c_obj.value, c_obj.raw_numeric, f_txt, has_cache)
                     s_desc = self.style_map.get(style_id) if style_id is not None else None
@@ -851,6 +985,8 @@ class WorkbookSession:
                             provenance=f"{self.overview.file_name}!{sh.name}!{cell_coord(row_num, prev_col)}",
                             coverage_status=sh.coverage,
                             evidence_class="observed",
+                            observed_value=c_obj.value,
+                            cached_value=c_obj.value if (has_formula and has_cache) else None,
                         )
                     )
                     if len(batch) >= batch_size:
@@ -860,11 +996,247 @@ class WorkbookSession:
             if batch:
                 yield batch
 
-    def close(self) -> None:
-        with self.lock:
-            if self.closed:
+    def collect_region_dataset(
+        self,
+        sheet: SheetSummary,
+        *,
+        region: RegionInfo | None = None,
+        header_row: int | None = None,
+        row_budget: int = 25_000,
+        include_formulas: bool = True,
+        cancel_event: threading.Event | None = None,
+    ) -> RegionDataset:
+        """Collect a bounded, immutable RegionDataset snapshot through the shared observation lane."""
+        if not sheet.accessible or self.overview is None:
+            raise AuditError("sheet_metadata", 2)
+        self.verify_source_unchanged()
+
+        reg_id = region.region_id if region else "__sheet__"
+        cache_key = ("region_ds", sheet.name, reg_id, header_row, int(row_budget), bool(include_formulas))
+        cached = self.resources.observation_cache.get(cache_key)
+        if isinstance(cached, RegionDataset):
+            return cached
+
+        min_row = region.first_row if region else 1
+        max_row = region.last_row if region else MAX_ROW
+        min_col = region.first_col if region else 1
+        max_col_bound = region.last_col if region else MAX_COL
+
+        rows_by_num: dict[int, dict[int, CellInfo]] = {}
+        row_order: list[int] = []
+        obs_max_col = min_col
+        obs_min_col = max_col_bound if region else MAX_COL + 1
+        scope_truncated = False
+        state_counts: dict[str, int] = {}
+
+        with self.borrow_reader("interactive") as reader:
+            target_sh = reader.sheets[sheet.index]
+            if not reader.accessible(target_sh) or not target_sh.part:
+                raise AuditError("sheet_metadata", 2)
+            hidden_cols = {c for lo, hi in target_sh.hidden_columns for c in range(lo, hi + 1)}
+            last_row_seen = 0
+            tags_by_ns: dict[str, tuple[str, str, str, str]] = {}
+            shared_anchors: dict[str, str] = {}
+
+            for path_nodes, elem in reader.spreadsheet(
+                target_sh.part,
+                "worksheet",
+                retain=("sheetData/row",),
+                conditional={"sheetData/row": lambda attrs: not hidden(attrs)},
+            ):
+                if cancel_event and cancel_event.is_set():
+                    raise AuditError("cancelled", 130)
+                row_num = integer(elem.get("r"), 1, MAX_ROW) if "r" in elem.attrib else last_row_seen + 1
+                if row_num is None or not last_row_seen < row_num <= MAX_ROW:
+                    raise AuditError("row_order", 2)
+                last_row_seen = row_num
+                if row_num < min_row:
+                    continue
+                if row_num > max_row:
+                    break
+                if hidden(elem.attrib):
+                    continue
+                if len(row_order) >= row_budget:
+                    scope_truncated = True
+                    break
+
+                ns = path_nodes[-1][1:].split("}", 1)[0]
+                tags = tags_by_ns.get(ns)
+                if tags is None:
+                    tags = (q(ns, "c"), q(ns, "f"), q(ns, "v"), q(ns, "is"))
+                    tags_by_ns[ns] = tags
+                c_tag, f_tag, v_tag, is_tag = tags
+
+                row_map: dict[int, CellInfo] = {}
+                prev_col = 0
+                for child in elem:
+                    if child.tag != c_tag:
+                        continue
+                    loc = coord(child.get("r")) if "r" in child.attrib else (row_num, prev_col + 1)
+                    if not loc or loc[0] != row_num or not prev_col < loc[1] <= MAX_COL:
+                        raise AuditError("cell_order", 2)
+                    prev_col = loc[1]
+                    if prev_col in hidden_cols or prev_col < min_col or prev_col > max_col_bound:
+                        continue
+                    if prev_col - min_col + 1 > MAX_PREVIEW_COLS:
+                        continue
+
+                    style_id = integer(child.get("s"))
+                    c_obj = reader.cell(ns, child, row_num, prev_col, f_tag, v_tag, is_tag)
+                    has_formula = c_obj.formula is not None
+                    has_cache = bool(c_obj.cached) if has_formula else True
+                    if c_obj.kind == "blank" and not has_formula:
+                        continue
+
+                    if has_formula:
+                        raw_f = str(c_obj.formula or "")
+                        if c_obj.formula_kind == "shared" and c_obj.shared_index:
+                            if raw_f:
+                                shared_anchors[c_obj.shared_index] = raw_f
+                            elif c_obj.shared_index in shared_anchors:
+                                raw_f = f"{shared_anchors[c_obj.shared_index]}  [shared #{c_obj.shared_index}]"
+                            else:
+                                raw_f = f"[shared formula #{c_obj.shared_index}]"
+                        formula_txt = self.resources.intern_text(
+                            raw_f if (raw_f.startswith("=") or raw_f.startswith("[")) else ("=" + raw_f)
+                        )
+                        if has_cache and c_obj.value is not None:
+                            disp = format_cell_display(c_obj.kind, c_obj.value, c_obj.raw_numeric)
+                        elif has_cache and c_obj.kind == "text":
+                            disp = str(c_obj.value or "")
+                        else:
+                            disp = (formula_txt if include_formulas else "")
+                        kind = "error" if c_obj.kind == "error" else "formula"
+                    else:
+                        formula_txt = None
+                        disp = format_cell_display(c_obj.kind, c_obj.value, c_obj.raw_numeric)
+                        kind = c_obj.kind
+
+                    v_state = classify_value_state(c_obj.kind, c_obj.value, c_obj.raw_numeric, formula_txt, has_cache)
+                    state_counts[v_state] = state_counts.get(v_state, 0) + 1
+                    s_desc = self.style_map.get(style_id) if style_id is not None else None
+                    row_map[prev_col] = CellInfo(
+                        row=row_num,
+                        col=prev_col,
+                        coord=cell_coord(row_num, prev_col),
+                        display=disp,
+                        value=c_obj.value,
+                        raw_value=c_obj.raw_numeric,
+                        formula=formula_txt,
+                        has_cached_value=has_cache,
+                        kind=kind,
+                        value_state=v_state,
+                        style_id=style_id,
+                        number_format=s_desc.format_code if s_desc else "",
+                    )
+                    if prev_col > obs_max_col:
+                        obs_max_col = prev_col
+                    if prev_col < obs_min_col:
+                        obs_min_col = prev_col
+
+                if row_map:
+                    rows_by_num[row_num] = row_map
+                    row_order.append(row_num)
+
+        if obs_min_col > obs_max_col:
+            obs_min_col = min_col
+        col_indices = tuple(range(min_col if region else obs_min_col, obs_max_col + 1))
+
+        # Determine header row: explicit override -> region.header_row -> auto first text-dominant row
+        eff_hdr: int | None = None
+        if header_row is not None and header_row in rows_by_num:
+            eff_hdr = header_row
+        elif region is not None and region.header_row is not None and region.header_row in rows_by_num:
+            eff_hdr = region.header_row
+        elif len(row_order) >= 2:
+            r0 = row_order[0]
+            r0_cells = rows_by_num[r0].values()
+            txt_cnt = sum(1 for c in r0_cells if c.kind == "text" and c.formula is None)
+            if txt_cnt >= max(1, len(rows_by_num[r0]) // 2):
+                eff_hdr = r0
+
+        used_hdrs: dict[str, int] = {}
+        headers_out: list[str] = []
+        hdr_map = rows_by_num.get(eff_hdr, {}) if eff_hdr is not None else {}
+        for c_idx in col_indices:
+            if eff_hdr is not None and c_idx in hdr_map and hdr_map[c_idx].display.strip():
+                base = hdr_map[c_idx].display.strip()[:80]
+            elif region and region.headers and 0 <= (c_idx - region.first_col) < len(region.headers):
+                base = region.headers[c_idx - region.first_col].strip()[:80] or col_letter(c_idx)
+            else:
+                base = f"col_{col_letter(c_idx)}"
+            cnt = used_hdrs.get(base, 0) + 1
+            used_hdrs[base] = cnt
+            headers_out.append(base if cnt == 1 else f"{base}_{cnt}")
+
+        data_row_nums = [r for r in row_order if r != eff_hdr]
+        rows_out: list[tuple[CellInfo, ...]] = []
+        for r_num in data_row_nums:
+            rm = rows_by_num[r_num]
+            rows_out.append(
+                tuple(
+                    rm.get(c)
+                    or CellInfo(
+                        row=r_num,
+                        col=c,
+                        coord=cell_coord(r_num, c),
+                        display="",
+                        value=None,
+                        raw_value=None,
+                        formula=None,
+                        has_cached_value=True,
+                        kind="empty",
+                        value_state="empty",
+                    )
+                    for c in col_indices
+                )
+            )
+
+        cov_status = (
+            "leading_region"
+            if (scope_truncated or sheet.coverage in ("leading_region", "partial", "metadata"))
+            else "exact"
+        )
+        ds = RegionDataset(
+            workbook_sha=self.overview.sha256_prefix,
+            file_name=self.overview.file_name,
+            sheet_name=sheet.name,
+            region_id=reg_id,
+            region_name=region.name if region else sheet.name,
+            cell_range=region.cell_range if region else (sheet.declared_dimension or "Full sheet"),
+            headers=tuple(headers_out),
+            col_indices=col_indices,
+            row_numbers=tuple(data_row_nums),
+            rows=tuple(rows_out),
+            header_row=eff_hdr,
+            detected_kind=region.region_kind if region else "worksheet",
+            projection_mode="raw_region",
+            interpretation_status=region.interpretation_status if region else "observed",
+            inspected_rows=len(data_row_nums),
+            total_rows_estimate=max(len(data_row_nums), (region.row_count if region else sheet.observed_rows)),
+            coverage_status=cov_status,
+            scope_truncated=scope_truncated,
+            value_state_counts=state_counts,
+        )
+        est_bytes = 4096 + len(rows_out) * max(1, len(col_indices)) * 128
+        if est_bytes <= 24 * 1024 * 1024:
+            self.resources.observation_cache.put(cache_key, ds, est_bytes)
+        return ds
+
+    def _dispose_now(self) -> None:
+        with self._ref_lock:
+            if self._disposed:
                 return
-            self.closed = True
+            self._disposed = True
+        with self._interactive_lock:
+            if self._interactive_stack is not None:
+                try:
+                    self._interactive_stack.close()
+                except Exception:
+                    pass
+                self._interactive_stack = None
+            self._interactive_reader = None
+        with self._bg_lock:
             self.scan_outputs.clear()
             self.resources.clear_workbook_caches()
             try:
@@ -874,3 +1246,45 @@ class WorkbookSession:
             self._stream = None
             self.package = None
             self.reader = None
+
+    def _dispose_async(self) -> None:
+        t = threading.Thread(target=self._dispose_now, name="ExcelLens-SessionDispose", daemon=True)
+        self._dispose_thread = t
+        t.start()
+
+    def wait_disposed(self, timeout: float = 1.0) -> None:
+        t = getattr(self, "_dispose_thread", None)
+        if t is not None and t.is_alive():
+            t.join(timeout=timeout)
+        if not self._disposed and self._active_borrows == 0:
+            self._dispose_now()
+
+    def request_close(self) -> None:
+        """Non-blocking session disposal safe to call from the GUI thread."""
+        should_dispose = False
+        with self._ref_lock:
+            if self._disposed:
+                self.closed = True
+                self._closing = True
+                return
+            self._closing = True
+            self.closed = True
+            if self._active_borrows == 0:
+                should_dispose = True
+        if should_dispose:
+            self._dispose_async()
+
+    def close(self) -> None:
+        """Close session resources safely without blocking if readers are still active."""
+        should_sync = False
+        with self._ref_lock:
+            if self._disposed:
+                self.closed = True
+                self._closing = True
+                return
+            self._closing = True
+            self.closed = True
+            if self._active_borrows == 0:
+                should_sync = True
+        if should_sync:
+            self._dispose_now()

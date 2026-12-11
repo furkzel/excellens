@@ -1,5 +1,12 @@
 # Değişiklikler
 
+## 3.3.0 (P04 — Performance Recovery & Universal Data Intelligence)
+
+- **Öncelik Sıfır Performans Kurtarma ve Tanılama (`src/explorer/session.py`, `worker.py`, `scanner.py`, `resources.py`, `ui/main_window.py`, `ui/worksheet_view.py`, `ui/settings_dialog.py`)**: `WorkbookSession` başlatması ve tekil değer (distinct) toplama tamamen GUI iş parçacığı dışına taşındı; çift şeritli okuyucu izolasyonu (`borrow_reader`), nesil kimliği (`session_gen`), bloklamayan oturum kapatma (`request_close`), işbirlikçi GIL bırakma, 150ms görünürlük duyarlı birleştirilmiş arayüz güncellemeleri ve Ayarlar'da yerel **Performans Tanıları** sekmesi (tahmini önbellek RAM vs ölçülen RSS) eklendi.
+- **Paylaşımlı Gözlem ve Evrensel Veri Yorumlama (`src/explorer/interpretation.py`, `session.py`)**: `CellObservation` ve `RegionDataset` sözleşmeleri üzerinden 7 analitik projeksiyon (`typed_table`, `key_value`, `matrix_preserving`, `unpivoted_long`, `transposed_table`, `formula_dependency_dataset`, `canonical_coordinates`) ve kullanıcı geçersiz kılma kontrolleri eklendi.
+- **Uyarlanabilir İstatistiksel ve İlişkisel Zekâ (`src/explorer/statistics.py`, `relational.py`, `ui/data_studio_charts.py`)**: Sayısal kararlı Welford özetleri, histogram/kutu grafiği, kategorik entropi, zamansal aralık/boşluk analizi, metin örüntüleri, çok değişkenli Pearson/Spearman/eksiklik/Cramér's V/dağılım grafiği, tekil/bileşik anahtar adayları, değer kümesi kapsama bağımlılıkları, birleştirme çokluk uyarıları, sınırlı fonksiyonel bağımlılıklar ve etkileşimli ERD diyagramı eklendi.
+- **Tahribatsız Dönüştürme, 4 Modlu Akıllı Dışa Aktarım ve Salt Okunur SQL Gezgini (`src/explorer/transforms.py`, `export_modes.py`, `sql_explorer.py`, `ui/data_studio_view.py`, `ui/sql_explorer_widget.py`)**: Geri alma/yineleme destekli 13 adımlı dönüşüm hattı; **Kanonik**, **Analitik**, **İlişkisel** ve **İçgörü** dışa aktarım modları; SQLite authorizer + isteğe bağlı sertleştirilmiş DuckDB destekli salt okunur **SQL Gezgini** ve **Sağlık Skoru v1.1.0** (`src/explorer/health.py`) entegrasyonu tamamlandı.
+
 ## 3.2.1 (P03-POLISH — Precision Bento & Architecture X-Ray)
 
 - **Precision Bento Tasarım Sistemi ve Yerel Simgeler (`src/explorer/ui/theme.py`, `icons.py`)**: Tek merkezli **Glacier (Açık)** ve **Midnight (Koyu)** renk belirteçleri, modern ince kaydırma çubukları, stillendirilmiş açılır listeler/menüler ve saf Python `QPainter` vektör simge seti eklendi.

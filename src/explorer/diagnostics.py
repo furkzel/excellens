@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import stat
 import struct
+import traceback
 from urllib.parse import unquote, urlparse
 from zipfile import BadZipFile
 from zlib import error as CompressionError
@@ -60,6 +61,40 @@ def _redact_text(text: str) -> str:
     cleaned = re.sub(r"[A-Za-z]:\\[^\s\"']+", "[local-path]", text)
     cleaned = re.sub(r"\\\\[^\s\"']+", "[unc-path]", cleaned)
     return cleaned[:400]
+
+
+def _sanitize_tb_filename(filename: str) -> str:
+    """Reduce a traceback filename to repo-relative 'src/...' or basename only."""
+    norm = filename.replace("\\", "/")
+    idx = norm.rfind("/src/")
+    if idx >= 0:
+        return norm[idx + 1 :]
+    if norm.startswith("src/"):
+        return norm
+    return Path(filename).name or "<unknown>"
+
+
+def _format_sanitized_exception_details(exc: BaseException) -> str:
+    """Format unexpected exceptions with failing module, function, and line without leaking user data."""
+    parts = [f"exception={type(exc).__name__}"]
+    frames = traceback.extract_tb(exc.__traceback__) if exc.__traceback__ is not None else []
+    if frames:
+        app_frames = [
+            fr
+            for fr in frames
+            if "/src/" in fr.filename.replace("\\", "/")
+            or fr.filename.replace("\\", "/").startswith("src/")
+            or Path(fr.filename).name == "main.py"
+        ]
+        target = app_frames[-1] if app_frames else frames[-1]
+        rel_file = _sanitize_tb_filename(target.filename)
+        func = target.name or "<unknown>"
+        parts.append(f"location={rel_file}:{target.lineno} in {func}")
+    if isinstance(exc, (NameError, AttributeError)):
+        sym = getattr(exc, "name", None)
+        if isinstance(sym, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", sym):
+            parts.append(f"symbol={sym}")
+    return _redact_text("; ".join(parts))
 
 
 def _make_error(
@@ -453,5 +488,5 @@ def classify_runtime_error(exc: BaseException, lang: str = "en") -> ErrorReport:
             "Çalışma kitabı okunurken beklenmeyen bir hata oluştu.",
             "Dosyayı yeniden açmayı deneyin veya Teknik ayrıntıları kontrol edin.",
         ),
-        details=f"exception={type(exc).__name__}",
+        details=_format_sanitized_exception_details(exc),
     )

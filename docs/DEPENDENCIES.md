@@ -1,6 +1,6 @@
-# Offline Dependencies & Licenses (ExcelLens 3.1.0)
+# Offline Dependencies & Licenses (ExcelLens 3.3.0)
 
-## Default Explorer Runtime Wheels (6 wheels in `ExcelLens-v3.1.0-Windows.zip`)
+## Default Explorer Runtime Wheels (6 wheels in `ExcelLens-v3.3.0-Windows.zip`)
 
 | Wheel | Version | Group | Platform / ABI | SHA-256 | License |
 |---|---|---|---|---|---|
@@ -24,7 +24,7 @@
 
 ## Offline Installation (Windows x64 · Python 3.13)
 
-- **Windows Offline Package (`ExcelLens-v3.1.0-Windows.zip`):** Extract the ZIP and install from the bundled `.\wheelhouse` folder:
+- **Windows Offline Package (`ExcelLens-v3.3.0-Windows.zip`):** Extract the ZIP and install from the bundled `.\wheelhouse` folder:
 
 ```powershell
 py -3.13 -m venv .venv
@@ -36,6 +36,6 @@ $Wheels = (Resolve-Path '.\wheelhouse').Path
 & $Python main.py --version
 ```
 
-- **TXT-Only Source Package (`ExcelLens-v3.1.0-Source-TXT.zip`):** Contains separate human-readable `.txt` source/configuration files, `MANIFEST.json.txt`, `INSTALL_EN.txt`, and `INSTALL_TR.txt` (no binary wheels). Pair it with the separate **Offline Dependency Wheelhouse** (`ExcelLens-v3.1.0-Wheelhouse-Windows-x64.zip`, SHA-256 `43e31f3b6b1917f0bac70df3081d0301f19bb8f4616a09f9a39b9e442f9fc3b2`) or install from an approved institutional package repository.
+- **TXT-Only Source Package (`ExcelLens-v3.3.0-Source-TXT.zip`):** Contains separate human-readable `.txt` source/configuration files, `MANIFEST.json.txt`, `INSTALL_EN.txt`, and `INSTALL_TR.txt` (no binary wheels). Pair it with the separate **Offline Dependency Wheelhouse** (`ExcelLens-v3.3.0-Wheelhouse-Windows-x64.zip`) or install from an approved institutional package repository.
 
 See [INSTALL_EN.txt](../INSTALL_EN.txt), [INSTALL_TR.txt](../INSTALL_TR.txt), [INSTALL.md](INSTALL.md), and [THIRD_PARTY_NOTICES.txt](../THIRD_PARTY_NOTICES.txt).

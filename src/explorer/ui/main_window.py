@@ -1,10 +1,10 @@
-"""Unified 5-workspace Precision Bento shell for ExcelLens v3.2.1."""
+"""Unified 5-workspace Precision Bento shell for ExcelLens v3.3.0."""
 from __future__ import annotations
 
 from pathlib import Path
 import re
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import (
     QAction,
     QCloseEvent,
@@ -43,6 +43,14 @@ from PySide6.QtWidgets import (
 from src.version import PRODUCT_VERSION
 
 from ..diagnostics import resolve_workbook_path
+from ..export import ExtractionTarget
+from ..export_modes import (
+    ExportResult,
+    export_analytical,
+    export_canonical,
+    export_insights,
+    export_relational,
+)
 from ..formula_ast import explain_formula, format_ast_tree, parse_formula_ast
 from ..i18n import (
     fmt_int,
@@ -53,6 +61,7 @@ from ..i18n import (
     tr,
 )
 from ..intelligence import analyze_single_formula_for_inspector
+from ..interpretation import project_region
 from ..models import (
     CellInfo,
     ErrorReport,
@@ -69,7 +78,8 @@ from ..models import (
     WorkbookOverview,
 )
 from ..reader import DEFAULT_PAGE_SIZE
-from ..working_view import WorkingViewPageResult, WorkingViewState, collect_distinct_values
+from ..transforms import transform_plan_from_working_view
+from ..working_view import WorkingViewPageResult, WorkingViewState
 from ..worker import ExplorerController
 from .data_studio_view import DataStudioView
 from .dependencies_view import DependenciesView
@@ -79,6 +89,7 @@ from .icons import make_icon
 from .overview_view import OverviewView
 from .search_dialog import SearchDialog
 from .settings_dialog import SettingsDialog
+from .sql_explorer_widget import SqlExplorerDialog
 from .theme import PALETTES, apply_palette, build_qss
 from .worksheet_view import WorksheetView
 from .xray_view import XRayView
@@ -98,7 +109,7 @@ def _parse_coord_str(coord_str: str) -> tuple[int, int] | None:
 
 
 class MainWindow(QMainWindow):
-    """ExcelLens v3.2.1 unified Precision Bento 5-workspace desktop application."""
+    """ExcelLens v3.3.0 unified Precision Bento 5-workspace desktop application."""
 
     def __init__(self, initial_lang: str = "en") -> None:
         super().__init__()
@@ -112,22 +123,35 @@ class MainWindow(QMainWindow):
         self._pending_target_cell: tuple[int, str, int, int] | None = None
         self._nav_seq = 0
         self._search_dlg: SearchDialog | None = None
+        self._sql_dlg: SqlExplorerDialog | None = None
         self._presentation_mode = False
         self._inspector_user_override: bool | None = None  # remembers manual toggle per session
+        self._dirty_tabs: set[int] = set()
+        self._refresh_timer = QTimer(self)
+        self._refresh_timer.setSingleShot(True)
+        self._refresh_timer.setInterval(150)
+        self._refresh_timer.timeout.connect(self._flush_coalesced_updates)
 
         self.controller = ExplorerController(self)
         self.controller.stage_changed.connect(self._on_stage_changed)
         self.controller.stage1_ready.connect(self._on_stage1_ready)
         self.controller.sheet_page_ready.connect(self._on_sheet_page_ready)
         self.controller.working_view_ready.connect(self._on_working_view_ready)
+        self.controller.distinct_values_ready.connect(self._on_distinct_values_ready)
         self.controller.sheet_discovered.connect(self._on_sheet_discovered)
         self.controller.insights_ready.connect(self._on_insights_ready)
         self.controller.intelligence_updated.connect(self._on_intelligence_updated)
         self.controller.lineage_ready.connect(self._on_lineage_ready)
         self.controller.search_batch.connect(self._on_search_batch)
         self.controller.search_finished.connect(self._on_search_finished)
+        self.controller.profile_ready.connect(self._on_profile_ready)
+        self.controller.multivariate_ready.connect(self._on_multivariate_ready)
+        self.controller.relations_ready.connect(self._on_relations_ready)
+        self.controller.transform_ready.connect(self._on_transform_ready)
+        self.controller.sql_result_ready.connect(self._on_sql_result_ready)
         self.controller.extract_progress.connect(self._on_extract_progress)
         self.controller.extract_finished.connect(self._on_extract_finished)
+        self.controller.export_result_ready.connect(self._on_export_result_ready)
         self.controller.error_occurred.connect(self._on_error)
         self.controller.busy_changed.connect(self._on_busy_changed)
 
@@ -262,6 +286,8 @@ class MainWindow(QMainWindow):
         # 1. Explorer
         self.worksheet_view = WorksheetView(self._lang)
         self.worksheet_view.set_distinct_provider(self._collect_distinct_for_dialog)
+        self.worksheet_view.distinct_values_requested.connect(self._on_distinct_values_requested)
+        self.worksheet_view.distinct_values_cancelled.connect(self.controller.cancel_distinct)
         self.worksheet_view.page_requested.connect(self._on_page_requested)
         self.worksheet_view.working_view_requested.connect(self._on_working_view_requested)
         self.worksheet_view.export_view_requested.connect(self._on_export_view_requested)
@@ -287,6 +313,13 @@ class MainWindow(QMainWindow):
         # 4. Data Studio
         self.data_studio_view = DataStudioView(self._lang)
         self.data_studio_view.extract_requested.connect(self._open_extract_dialog)
+        self.data_studio_view.profile_requested.connect(self._on_ds_profile_requested)
+        self.data_studio_view.multivariate_requested.connect(self._on_ds_multivariate_requested)
+        self.data_studio_view.relations_requested.connect(self._on_ds_relations_requested)
+        self.data_studio_view.transform_requested.connect(self._on_ds_transform_requested)
+        self.data_studio_view.export_mode_requested.connect(self._on_ds_export_requested)
+        self.data_studio_view.sql_explorer_requested.connect(self._open_sql_explorer)
+        self.data_studio_view.semantic_role_overridden.connect(self._on_ds_role_override)
 
         self.tabs.addTab(self.overview_view, "")
         self.tabs.addTab(self.worksheet_view, "")
@@ -822,11 +855,12 @@ class MainWindow(QMainWindow):
 
     def _on_main_tab_changed(self, tab_idx: int) -> None:
         self._sync_contextual_inspector(tab_idx)
+        self._flush_tab_if_dirty(tab_idx)
         if self._active_sheet is not None:
-            if tab_idx == 2:
+            if tab_idx == 2 and 2 not in self._dirty_tabs:
                 self._sync_xray_for_active_sheet()
-            elif tab_idx == 4:
-                self.data_studio_view.set_context(self._overview, self._active_sheet)
+            elif tab_idx == 4 and 4 not in self._dirty_tabs:
+                self.data_studio_view.set_context(self._overview, self._active_sheet, self._intel)
 
     def _sync_xray_for_active_sheet(self) -> None:
         if self._active_sheet is None or self.controller.session is None:
@@ -886,9 +920,19 @@ class MainWindow(QMainWindow):
             )
 
     def _collect_distinct_for_dialog(self, sh: SheetSummary, col_index: int, region: RegionInfo | None):
+        # Cache-only non-blocking lookup; misses are fetched asynchronously via _on_distinct_values_requested
         if self.controller.session is None or self.controller.session.closed:
             return None
-        return collect_distinct_values(self.controller.session, sh, col_index, region=region)
+        reg_id = region.region_id if region else ""
+        return self.controller.session.resources.observation_cache.get(
+            ("distinct", sh.name, col_index, reg_id, 25_000)
+        )
+
+    def _on_distinct_values_requested(self, sh: SheetSummary, col_index: int, region: RegionInfo | None) -> None:
+        self.controller.request_distinct_values(sh, col_index, region, self._lang)
+
+    def _on_distinct_values_ready(self, sample: object) -> None:
+        self.worksheet_view.on_distinct_values_ready(sample)
 
     def _on_page_requested(
         self,
@@ -977,6 +1021,24 @@ class MainWindow(QMainWindow):
                 elif seq < self._nav_seq:
                     self._pending_target_cell = None
 
+    def _flush_tab_if_dirty(self, tab_idx: int) -> None:
+        if tab_idx not in self._dirty_tabs:
+            return
+        self._dirty_tabs.discard(tab_idx)
+        if self._overview is None:
+            return
+        if tab_idx == 0:
+            self.overview_view.update_overview(self._overview, self._findings, self._intel)
+        elif tab_idx == 2:
+            self._sync_xray_for_active_sheet()
+        elif tab_idx == 3 and self._intel is not None:
+            self.dependencies_view.set_intelligence(self._overview, self._intel)
+        elif tab_idx == 4:
+            self.data_studio_view.set_context(self._overview, self._active_sheet, self._intel)
+
+    def _flush_coalesced_updates(self) -> None:
+        self._flush_tab_if_dirty(self.tabs.currentIndex())
+
     def _on_sheet_discovered(self, sheet: SheetSummary) -> None:
         if self._overview is None:
             return
@@ -994,9 +1056,9 @@ class MainWindow(QMainWindow):
         if self._active_sheet and self._active_sheet.index == sheet.index:
             self.worksheet_view.update_sheet_metadata(sheet)
             self._update_sheet_inspector(sheet)
-            self._sync_xray_for_active_sheet()
-            self.data_studio_view.set_context(self._overview, sheet)
-        self.overview_view.update_overview(self._overview, self._findings, self._intel)
+        self._dirty_tabs.update((0, 2, 4))
+        if not self._refresh_timer.isActive():
+            self._refresh_timer.start()
 
     def _on_insights_ready(self, intelligence: WorkbookIntelligence) -> None:
         self._apply_intelligence(intelligence)
@@ -1007,16 +1069,164 @@ class MainWindow(QMainWindow):
     def _apply_intelligence(self, intelligence: WorkbookIntelligence) -> None:
         self._intel = intelligence
         self._findings = list(intelligence.findings)
-        if self._overview is not None:
-            self.overview_view.update_overview(self._overview, self._findings, intelligence)
-            self.dependencies_view.set_intelligence(self._overview, intelligence)
         self._populate_object_inspector()
         if self._active_sheet is not None:
             self._update_sheet_inspector(self._active_sheet)
-            self._sync_xray_for_active_sheet()
-            self.data_studio_view.set_context(self._overview, self._active_sheet)
         if self._selected_cell is not None:
             self._on_cell_selected(self._selected_cell)
+        self._dirty_tabs.update((0, 2, 3, 4))
+        self._flush_tab_if_dirty(self.tabs.currentIndex())
+
+    # --- P04 Data Studio & SQL Explorer handlers ---
+
+    def _on_ds_profile_requested(self, sheet: object, region: object, proj_mode: object, hdr_row: object) -> None:
+        if isinstance(sheet, SheetSummary):
+            self.controller.run_statistical_profile(
+                sheet,
+                region if isinstance(region, RegionInfo) else None,
+                str(proj_mode) if proj_mode else None,
+                int(hdr_row) if isinstance(hdr_row, int) else None,
+                self._intel,
+                self._lang,
+            )
+
+    def _on_profile_ready(self, payload: object) -> None:
+        if isinstance(payload, tuple) and len(payload) == 2:
+            ds, report = payload
+            self.data_studio_view.set_profile_result(ds, report)
+
+    def _on_ds_multivariate_requested(self, ds: object, prof: object) -> None:
+        self.controller.run_multivariate_analysis(ds, prof, self._lang)
+
+    def _on_multivariate_ready(self, mv: object) -> None:
+        self.data_studio_view.set_multivariate_result(mv)
+
+    def _on_ds_relations_requested(self, target_regions: object) -> None:
+        if self._overview is not None:
+            self.controller.run_relational_discovery(
+                self._overview,
+                target_regions if isinstance(target_regions, list) else None,
+                self._lang,
+            )
+
+    def _on_relations_ready(self, report: object) -> None:
+        self.data_studio_view.set_relations_result(report)
+
+    def _on_ds_transform_requested(self, sheet: object, plan: object, page_idx: int, full_scope: bool) -> None:
+        if isinstance(sheet, SheetSummary):
+            self.controller.run_transform_preview(sheet, plan, page_idx, full_scope, self._lang)
+
+    def _on_transform_ready(self, res: object) -> None:
+        self.data_studio_view.set_transform_result(res)
+
+    def _on_ds_role_override(self, sheet_name: str, region_id: str, col_header: str, new_role: str) -> None:
+        if self.controller.session is None or self._active_sheet is None:
+            return
+        self.controller.session.semantic_role_overrides[(sheet_name, region_id, col_header)] = new_role
+        self.data_studio_view._request_profile()
+
+    def sync_working_view_to_studio(self) -> None:
+        if self._active_sheet is None or self.worksheet_view._wv_state is None:
+            return
+        plan = transform_plan_from_working_view(self.worksheet_view._wv_state, self._active_sheet)
+        self.data_studio_view.sync_plan_from_explorer(plan)
+
+    def _on_ds_export_requested(self, spec: dict) -> None:
+        if self.controller.session is None or self._overview is None:
+            return
+        sess = self.controller.session
+        ov = self._overview
+        intel = self._intel
+        mode = spec["mode"]
+        fmt = spec["format"]
+        dest = spec["destination"]
+
+        def _export_fn(cancel_ev, prog_cb):
+            if mode == "canonical":
+                return export_canonical(
+                    sess, ov, ov.sheets, fmt, dest,
+                    allow_overwrite=spec["allow_overwrite"],
+                    escape_csv_formulas=spec["escape_csv_formulas"],
+                    cancel_event=cancel_ev,
+                    progress_cb=prog_cb,
+                )
+            if mode == "analytical":
+                return export_analytical(
+                    sess, ov, spec["sheet"], spec["plan"], fmt, dest,
+                    full_scope=spec["full_scope"],
+                    accept_partial=spec["accept_partial"],
+                    include_source_row=spec["include_source_row"],
+                    allow_overwrite=spec["allow_overwrite"],
+                    escape_csv_formulas=spec["escape_csv_formulas"],
+                    cancel_event=cancel_ev,
+                    progress_cb=prog_cb,
+                )
+            if mode == "relational":
+                targets = []
+                for sh in ov.sheets:
+                    if not sh.accessible:
+                        continue
+                    regs = [r for r in sh.regions if r.region_kind in ("conventional_table", "merged_header", "multi_level_header", "repeated_block", "manual")]
+                    if regs:
+                        for rg in regs:
+                            targets.append(ExtractionTarget(sheet=sh, region=rg))
+                    elif sh.populated_cells > 0:
+                        targets.append(ExtractionTarget(sheet=sh, region=None))
+                return export_relational(
+                    sess, ov, targets[:20], spec.get("relations"), fmt, dest,
+                    full_scope=spec["full_scope"],
+                    accept_partial=spec["accept_partial"],
+                    allow_overwrite=spec["allow_overwrite"],
+                    cancel_event=cancel_ev,
+                    progress_cb=prog_cb,
+                )
+            return export_insights(
+                ov, intel, spec.get("profile"), spec.get("relations"), fmt, dest,
+                allow_overwrite=spec["allow_overwrite"],
+                cancel_event=cancel_ev,
+                progress_cb=prog_cb,
+            )
+
+        self.controller.run_intelligent_export(_export_fn, self._lang)
+
+    def _on_export_result_ready(self, res: object) -> None:
+        if isinstance(res, ExportResult):
+            self.data_studio_view.set_export_result(res)
+            self.status_lbl.setText(tr(self._lang, "stage_ready"))
+            QMessageBox.information(
+                self,
+                tr(self._lang, "ext_title"),
+                tr(self._lang, "ext_done", path=str(res.output_path)),
+            )
+
+    def _open_sql_explorer(self) -> None:
+        if self.controller.session is None or self._overview is None:
+            return
+        if self._sql_dlg is None:
+            self._sql_dlg = SqlExplorerDialog(self._lang, self)
+            self._sql_dlg.query_requested.connect(
+                lambda eng, sql, dbp, dss, mx: self.controller.run_sql_query(eng, sql, dbp, dss, mx, self._lang)
+            )
+            self._sql_dlg.cancel_requested.connect(lambda: self.controller.cancel_lane("sql"))
+        datasets: dict[str, object] = {}
+        for sh in self._overview.sheets:
+            if not sh.accessible:
+                continue
+            regs = [r for r in sh.regions if r.region_kind in ("conventional_table", "merged_header", "manual")]
+            if regs:
+                for rg in regs[:4]:
+                    datasets[f"{sh.name}_{rg.name}"] = project_region(self.controller.session, sh, region=rg, projection_mode="typed_table")
+            elif sh.populated_cells > 0 and len(datasets) < 8:
+                datasets[sh.name] = project_region(self.controller.session, sh, projection_mode="typed_table")
+            if len(datasets) >= 8:
+                break
+        self._sql_dlg.set_datasets(datasets)  # type: ignore[arg-type]
+        self._sql_dlg.show()
+        self._sql_dlg.raise_()
+
+    def _on_sql_result_ready(self, res: object) -> None:
+        if self._sql_dlg is not None:
+            self._sql_dlg.set_result(res)  # type: ignore[arg-type]
 
     def _on_lineage_ready(self, lineage: LineageGraph) -> None:
         self.dependencies_view.set_lineage_graph(lineage)
@@ -1355,7 +1565,12 @@ class MainWindow(QMainWindow):
             self._navigate_to_sheet(hit.sheet_name)
 
     def _open_settings_dialog(self) -> None:
-        dlg = SettingsDialog(self.controller.resources, self._lang, self)
+        dlg = SettingsDialog(
+            self.controller.resources,
+            self._lang,
+            self,
+            diagnostics_provider=self.controller.get_diagnostics_snapshot,
+        )
         if dlg.exec() == SettingsDialog.DialogCode.Accepted and dlg.result_config is not None:
             self.controller.update_resource_config(dlg.result_config)
 
@@ -1421,6 +1636,8 @@ class MainWindow(QMainWindow):
 
     def _present_error(self, err: ErrorReport) -> None:
         self.status_lbl.setText(err.title)
+        if self._sql_dlg is not None and self._sql_dlg.isVisible():
+            self._sql_dlg.set_error(err.summary)
         if err.code == "source_changed":
             self.controller.cancel_all()
             self._clear_workspace_state()

@@ -306,14 +306,14 @@ def _stream_sheet_rows(
     obs_max_col = min_col
     scope_truncated = False
 
-    with session.lock:
-        target_sh = session.reader.sheets[sheet.index]
+    with session.borrow_reader("interactive") as reader:
+        target_sh = reader.sheets[sheet.index]
         hidden_cols = {c for lo, hi in target_sh.hidden_columns for c in range(lo, hi + 1)}
         last_row_seen = 0
         tags_by_ns: dict[str, tuple[str, str, str, str]] = {}
         shared_anchors: dict[str, str] = {}
 
-        for path_nodes, elem in session.reader.spreadsheet(
+        for path_nodes, elem in reader.spreadsheet(
             target_sh.part,
             "worksheet",
             retain=("sheetData/row",),
@@ -358,7 +358,7 @@ def _stream_sheet_rows(
                     continue
 
                 style_id = integer(child.get("s"))
-                c_obj = session.reader.cell(ns, child, row_num, prev_col, f_tag, v_tag, is_tag)
+                c_obj = reader.cell(ns, child, row_num, prev_col, f_tag, v_tag, is_tag)
                 has_formula = c_obj.formula is not None
                 has_cache = bool(c_obj.cached) if has_formula else True
                 if c_obj.kind == "blank" and not has_formula:
@@ -434,14 +434,22 @@ def collect_distinct_values(
     *,
     region: RegionInfo | None = None,
     row_budget: int = WORKING_VIEW_ROW_BUDGET,
+    cancel_event: threading.Event | None = None,
 ) -> DistinctValuesSample:
-    """Collect bounded distinct values and observed value states for a column's filter popover."""
+    """Collect bounded distinct values and observed value states for a column's filter popover (cache-aware & cancellable)."""
+    reg_id = region.region_id if region else ""
+    cache_key = ("distinct", sheet.name, col_index, reg_id, int(row_budget))
+    cached = session.resources.observation_cache.get(cache_key)
+    if isinstance(cached, DistinctValuesSample):
+        return cached
+
     rows_by_num, row_order, _, _, scope_trunc, pinned_hdr = _stream_sheet_rows(
         session,
         sheet,
         region=region,
         include_formulas=True,
         row_budget=row_budget,
+        cancel_event=cancel_event,
     )
     vals: list[str] = []
     seen_vals: set[str] = set()
@@ -449,6 +457,8 @@ def collect_distinct_values(
     truncated = False
 
     for r_num in row_order:
+        if cancel_event and cancel_event.is_set():
+            raise AuditError("cancelled", 130)
         if r_num == pinned_hdr:
             continue
         cell = rows_by_num[r_num].get(col_index) or _blank_cell(r_num, col_index)
@@ -460,7 +470,7 @@ def collect_distinct_values(
                 seen_vals.add(cell.display)
                 vals.append(cell.display)
 
-    return DistinctValuesSample(
+    sample = DistinctValuesSample(
         col_index=col_index,
         values=tuple(sorted(vals, key=lambda s: (s == "", s.casefold()))),
         states=tuple(st for st in _ALL_STATES if st in states_seen),
@@ -468,6 +478,8 @@ def collect_distinct_values(
         inspected_rows=len(row_order),
         scope_truncated=scope_trunc,
     )
+    session.resources.observation_cache.put(cache_key, sample, 1024 + len(sample.values) * 48)
+    return sample
 
 
 def _evaluate_rows(

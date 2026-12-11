@@ -5,6 +5,7 @@ from collections import Counter, defaultdict, deque
 import html
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
+from typing import Any
 from urllib.parse import unquote, urlparse
 
 from src.extractor import (

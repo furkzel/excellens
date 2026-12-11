@@ -1,12 +1,12 @@
 ================================================================================
-EXCELLENS v3.2.1 — KURULUM VE DAĞITIM REHBERİ (TÜRKÇE)
+EXCELLENS v3.3.0 — KURULUM VE DAĞITIM REHBERİ (TÜRKÇE)
 ================================================================================
 
-SEÇENEK A — TEK KOMUTLUK ÇEVRİMDIŞI WINDOWS PAKETİ (ExcelLens-v3.2.1-Windows.zip)
+SEÇENEK A — TEK KOMUTLUK ÇEVRİMDIŞI WINDOWS PAKETİ (ExcelLens-v3.3.0-Windows.zip)
 --------------------------------------------------------------------------------
-1. ExcelLens-v3.2.1-Windows.zip paketini doğrudan yerel bir klasöre çıkarın
+1. ExcelLens-v3.3.0-Windows.zip paketini doğrudan yerel bir klasöre çıkarın
    (ör. C:\Approved\ExcelLens):
-     Expand-Archive .\ExcelLens-v3.2.1-Windows.zip -DestinationPath C:\Approved\ExcelLens
+     Expand-Archive .\ExcelLens-v3.3.0-Windows.zip -DestinationPath C:\Approved\ExcelLens
 2. Çevrimdışı kurucuyu çalıştırın (.venv oluşturur/kullanır, wheel SHA-256
    bütünlüğünü doğrular, sabit paketleri internetsiz kurar, yönetici yetkisi gerekmez):
      Set-Location C:\Approved\ExcelLens
@@ -14,10 +14,10 @@ SEÇENEK A — TEK KOMUTLUK ÇEVRİMDIŞI WINDOWS PAKETİ (ExcelLens-v3.2.1-Wind
 3. ExcelLens'i başlatın:
      .\ExcelLens.cmd
 
-SEÇENEK B — YALNIZCA TXT KAYNAK PAKETİ (ExcelLens-v3.2.1-Source-TXT.zip)
+SEÇENEK B — YALNIZCA TXT KAYNAK PAKETİ (ExcelLens-v3.3.0-Source-TXT.zip)
 --------------------------------------------------------------------------------
 ÖNEMLİ NOTLAR:
-- ExcelLens-v3.2.1-Source-TXT.zip okunabilir .txt kaynak ve ayar dosyaları ile
+- ExcelLens-v3.3.0-Source-TXT.zip okunabilir .txt kaynak ve ayar dosyaları ile
   MANIFEST.json.txt, INSTALL_EN.txt ve INSTALL_TR.txt dosyalarını içerir.
 - İkili (binary) wheel, DLL, çalıştırılabilir dosya veya yerel bağımlılık İÇERMEZ.
 - Gerekli çalışma ortamı: Windows x64 + onaylı Python 3.13 (3.13-win_amd64).
@@ -29,9 +29,9 @@ ADIM 1 — SHA-256 DOĞRULAMASI VE İNCELEME KLASÖRÜNE ÇIKARMA
   $WorkDir   = 'C:\Approved\ExcelLens'
   $ReviewDir = Join-Path $WorkDir 'Review'
   Set-Location $WorkDir
-  (Get-FileHash .\ExcelLens-v3.2.1-Source-TXT.zip -Algorithm SHA256).Hash
-  Get-Content .\ExcelLens-v3.2.1-Source-TXT.zip.sha256
-  Expand-Archive .\ExcelLens-v3.2.1-Source-TXT.zip -DestinationPath $ReviewDir
+  (Get-FileHash .\ExcelLens-v3.3.0-Source-TXT.zip -Algorithm SHA256).Hash
+  Get-Content .\ExcelLens-v3.3.0-Source-TXT.zip.sha256
+  Expand-Archive .\ExcelLens-v3.3.0-Source-TXT.zip -DestinationPath $ReviewDir
 
 ADIM 2 — MANIFEST.json.txt İNCELEMESİ VE KAYNAK DOSYALARI AKTARMA
   $Manifest = Get-Content (Join-Path $ReviewDir 'MANIFEST.json.txt') -Raw | ConvertFrom-Json
@@ -61,9 +61,9 @@ ADIM 2 — MANIFEST.json.txt İNCELEMESİ VE KAYNAK DOSYALARI AKTARMA
   }
 
 ADIM 3 — BAĞIMLILIK KURULUMU VE BAŞLATMA
-  # ExcelLens-v3.2.1-Wheelhouse-Windows-x64.zip $DepsDir klasörüne çıkarıldığında:
+  # ExcelLens-v3.3.0-Wheelhouse-Windows-x64.zip $DepsDir klasörüne çıkarıldığında:
   $DepsDir = Join-Path $WorkDir 'Deps'
-  Expand-Archive (Join-Path $WorkDir 'ExcelLens-v3.2.1-Wheelhouse-Windows-x64.zip') -DestinationPath $DepsDir
+  Expand-Archive (Join-Path $WorkDir 'ExcelLens-v3.3.0-Wheelhouse-Windows-x64.zip') -DestinationPath $DepsDir
   Set-Location $AppDir
   .\Install.ps1 -Wheelhouse (Join-Path $DepsDir 'wheelhouse')
   .\ExcelLens.cmd

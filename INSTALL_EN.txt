@@ -1,12 +1,12 @@
 ================================================================================
-EXCELLENS v3.2.1 — INSTALLATION & DEPLOYMENT GUIDE (ENGLISH)
+EXCELLENS v3.3.0 — INSTALLATION & DEPLOYMENT GUIDE (ENGLISH)
 ================================================================================
 
-OPTION A — ONE-COMMAND WINDOWS OFFLINE PACKAGE (ExcelLens-v3.2.1-Windows.zip)
+OPTION A — ONE-COMMAND WINDOWS OFFLINE PACKAGE (ExcelLens-v3.3.0-Windows.zip)
 --------------------------------------------------------------------------------
-1. Extract ExcelLens-v3.2.1-Windows.zip into a direct local directory
+1. Extract ExcelLens-v3.3.0-Windows.zip into a direct local directory
    (e.g. C:\Approved\ExcelLens):
-     Expand-Archive .\ExcelLens-v3.2.1-Windows.zip -DestinationPath C:\Approved\ExcelLens
+     Expand-Archive .\ExcelLens-v3.3.0-Windows.zip -DestinationPath C:\Approved\ExcelLens
 2. Run the offline installer (creates/reuses .venv, verifies SHA-256 wheel
    integrity, installs pinned wheels strictly offline, no admin rights needed):
      Set-Location C:\Approved\ExcelLens
@@ -14,10 +14,10 @@ OPTION A — ONE-COMMAND WINDOWS OFFLINE PACKAGE (ExcelLens-v3.2.1-Windows.zip)
 3. Launch ExcelLens:
      .\ExcelLens.cmd
 
-OPTION B — TXT-ONLY SOURCE PACKAGE (ExcelLens-v3.2.1-Source-TXT.zip)
+OPTION B — TXT-ONLY SOURCE PACKAGE (ExcelLens-v3.3.0-Source-TXT.zip)
 --------------------------------------------------------------------------------
 IMPORTANT NOTES:
-- ExcelLens-v3.2.1-Source-TXT.zip contains human-readable .txt source and
+- ExcelLens-v3.3.0-Source-TXT.zip contains human-readable .txt source and
   configuration files plus MANIFEST.json.txt, INSTALL_EN.txt, and INSTALL_TR.txt.
 - It does NOT contain binary wheels, DLLs, executables, or native dependencies.
 - Required runtime: Windows x64 + approved Python 3.13 (3.13-win_amd64).
@@ -29,9 +29,9 @@ STEP 1 — VERIFY SHA-256 & EXTRACT INTO A REVIEW DIRECTORY
   $WorkDir   = 'C:\Approved\ExcelLens'
   $ReviewDir = Join-Path $WorkDir 'Review'
   Set-Location $WorkDir
-  (Get-FileHash .\ExcelLens-v3.2.1-Source-TXT.zip -Algorithm SHA256).Hash
-  Get-Content .\ExcelLens-v3.2.1-Source-TXT.zip.sha256
-  Expand-Archive .\ExcelLens-v3.2.1-Source-TXT.zip -DestinationPath $ReviewDir
+  (Get-FileHash .\ExcelLens-v3.3.0-Source-TXT.zip -Algorithm SHA256).Hash
+  Get-Content .\ExcelLens-v3.3.0-Source-TXT.zip.sha256
+  Expand-Archive .\ExcelLens-v3.3.0-Source-TXT.zip -DestinationPath $ReviewDir
 
 STEP 2 — REVIEW MANIFEST.json.txt & PROVISION APPROVED SOURCE FILES
   $Manifest = Get-Content (Join-Path $ReviewDir 'MANIFEST.json.txt') -Raw | ConvertFrom-Json
@@ -61,9 +61,9 @@ STEP 2 — REVIEW MANIFEST.json.txt & PROVISION APPROVED SOURCE FILES
   }
 
 STEP 3 — INSTALL DEPENDENCIES & LAUNCH
-  # With ExcelLens-v3.2.1-Wheelhouse-Windows-x64.zip extracted to $DepsDir:
+  # With ExcelLens-v3.3.0-Wheelhouse-Windows-x64.zip extracted to $DepsDir:
   $DepsDir = Join-Path $WorkDir 'Deps'
-  Expand-Archive (Join-Path $WorkDir 'ExcelLens-v3.2.1-Wheelhouse-Windows-x64.zip') -DestinationPath $DepsDir
+  Expand-Archive (Join-Path $WorkDir 'ExcelLens-v3.3.0-Wheelhouse-Windows-x64.zip') -DestinationPath $DepsDir
   Set-Location $AppDir
   .\Install.ps1 -Wheelhouse (Join-Path $DepsDir 'wheelhouse')
   .\ExcelLens.cmd

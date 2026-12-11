@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-One-command offline installer for ExcelLens 3.2.1 (Windows x64).
+One-command offline installer for ExcelLens 3.3.0 (Windows x64).
 
 .DESCRIPTION
 Detects an approved Python 3.12+ (recommended 3.13 x64) installation,
@@ -21,7 +21,7 @@ $AppRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 if (-not $AppRoot) { $AppRoot = (Get-Location).Path }
 Set-Location -LiteralPath $AppRoot
 
-Write-Host "=== ExcelLens 3.2.1 Offline Installer ===" -ForegroundColor Cyan
+Write-Host "=== ExcelLens 3.3.0 Offline Installer ===" -ForegroundColor Cyan
 
 # 1. Detect approved 64-bit Python >= 3.12 (prefer 3.13)
 $PyCmd = $null

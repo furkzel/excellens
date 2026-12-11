@@ -17,7 +17,7 @@ from tools.wheel_manifest import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_BASENAME = "ExcelLens-v3.2.1-Windows.zip"
+DEFAULT_BASENAME = "ExcelLens-v3.3.0-Windows.zip"
 V1 = "ExcelLens-V1.0.0-Workplace-Pilot.zip"
 V2 = "ExcelLens-V2.0.0-Workplace-Pilot.zip"
 V1_STABLE = "ExcelLens-1.0.0-Stable-Windows.zip"
@@ -25,6 +25,7 @@ V2_STABLE = "ExcelLens-v2.0.0-Windows.zip"
 V3_0_STABLE = "ExcelLens-v3.0.0-Windows.zip"
 V3_1_STABLE = "ExcelLens-v3.1.0-Windows.zip"
 V3_2_STABLE = "ExcelLens-v3.2.0-Windows.zip"
+V3_2_1_STABLE = "ExcelLens-v3.2.1-Windows.zip"
 V1_SHA256 = "ef0d8d9275188109b096c92609923c1a8319df03fbccd2ffcc74ad2e7cf1ab60"
 V1_STABLE_SHA256 = "37203be00d783339a72b1b3dcb76534f5cff57bfc3941272cca05925f377f4cb"
 PRESERVED_ARCHIVES = {
@@ -35,6 +36,7 @@ PRESERVED_ARCHIVES = {
     V3_0_STABLE: None,
     V3_1_STABLE: None,
     V3_2_STABLE: None,
+    V3_2_1_STABLE: None,
 }
 EXPLORER_WHEEL_GROUPS = frozenset({"core", "optional", "explorer"})
 MANIFEST = "MANIFEST.sha256"
@@ -61,7 +63,7 @@ RUNTIME_ROOT_FILES = (
     "requirements-experimental.txt",
     "docs/INSTALL.md",
     "docs/DEPENDENCIES.md",
-    "docs/RELEASE_NOTES_v3.2.1.md",
+    "docs/RELEASE_NOTES_v3.3.0.md",
     "wheelhouse/manifest.json",
     "wheelhouse/SHA256SUMS.txt",
 )

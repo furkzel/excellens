@@ -186,6 +186,7 @@ class ColumnFilterDialog(QDialog):
         super().__init__(parent)
         self._col_index = col_index
         self._lang = lang
+        self._current_filter = current_filter
         self.sort_action: str | None = None  # "asc" | "desc" | "clear" | None
         self.hide_requested: bool = False
         self.result_filter: ColumnFilterSpec | None = None
@@ -259,25 +260,17 @@ class ColumnFilterDialog(QDialog):
         lay.addLayout(d_hdr)
 
         self.distinct_list = QListWidget()
-        self._distinct_truncated = bool(distinct_sample and distinct_sample.truncated)
-        if distinct_sample is not None:
-            allowed_vals = current_filter.allowed_values if current_filter else None
-            for val in distinct_sample.values:
-                disp = val if val != "" else ("(Boş)" if lang == "tr" else "(Blank)")
-                it = QListWidgetItem(disp)
-                it.setData(Qt.ItemDataRole.UserRole, val)
-                it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-                it.setCheckState(
-                    Qt.CheckState.Checked if (allowed_vals is None or val in allowed_vals) else Qt.CheckState.Unchecked
-                )
-                self.distinct_list.addItem(it)
-            if distinct_sample.truncated or distinct_sample.scope_truncated:
-                note = QLabel(
-                    f"Sample bounded ({len(distinct_sample.values)} distinct / {fmt_int(lang, distinct_sample.inspected_rows)} rows)"
-                )
-                note.setObjectName("Muted")
-                lay.addWidget(note)
+        self._distinct_truncated = False
+        self.distinct_note_lbl = QLabel("")
+        self.distinct_note_lbl.setObjectName("Muted")
+        lay.addWidget(self.distinct_note_lbl)
         lay.addWidget(self.distinct_list, 1)
+
+        if distinct_sample is not None:
+            self.populate_distinct_values(distinct_sample)
+        else:
+            self.distinct_note_lbl.setText(tr(lang, "wv_distinct_loading"))
+            self.distinct_note_lbl.setVisible(True)
 
         btn_row = QHBoxLayout()
         clear_btn = QPushButton(tr(lang, "clear"))
@@ -292,6 +285,30 @@ class ColumnFilterDialog(QDialog):
         btn_row.addWidget(cancel_btn)
         btn_row.addWidget(apply_btn)
         lay.addLayout(btn_row)
+
+    def populate_distinct_values(self, distinct_sample: DistinctValuesSample) -> None:
+        """Populate distinct values progressively without blocking dialog startup."""
+        if distinct_sample.col_index != self._col_index:
+            return
+        self.distinct_list.clear()
+        self._distinct_truncated = bool(distinct_sample.truncated)
+        allowed_vals = self._current_filter.allowed_values if self._current_filter else None
+        for val in distinct_sample.values:
+            disp = val if val != "" else ("(Boş)" if self._lang == "tr" else "(Blank)")
+            it = QListWidgetItem(disp)
+            it.setData(Qt.ItemDataRole.UserRole, val)
+            it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            it.setCheckState(
+                Qt.CheckState.Checked if (allowed_vals is None or val in allowed_vals) else Qt.CheckState.Unchecked
+            )
+            self.distinct_list.addItem(it)
+        if distinct_sample.truncated or distinct_sample.scope_truncated:
+            self.distinct_note_lbl.setText(
+                f"Sample bounded ({len(distinct_sample.values)} distinct / {fmt_int(self._lang, distinct_sample.inspected_rows)} rows)"
+            )
+            self.distinct_note_lbl.setVisible(True)
+        else:
+            self.distinct_note_lbl.setVisible(False)
 
     def _set_all_distinct(self, checked: bool) -> None:
         st = Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
@@ -351,6 +368,8 @@ class WorksheetView(QWidget):
     manual_region_requested = Signal(str, str, int, int, int, int)  # sheet, name, r1, c1, r2, c2
     deep_scan_sheet_requested = Signal(str)
     xray_navigate_requested = Signal(str, int, int)
+    distinct_values_requested = Signal(object, int, object)  # sheet, col_index, region
+    distinct_values_cancelled = Signal()
 
     def __init__(self, lang: str = "en", parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -365,7 +384,8 @@ class WorksheetView(QWidget):
         self._wv_matched: int = 0
         self._wv_inspected: int = 0
         self._wv_truncated: bool = False
-        self._distinct_provider = None  # optional callable (col_index) -> DistinctValuesSample
+        self._distinct_provider = None  # optional cache-only callable (sheet, col_index, region) -> DistinctValuesSample | None
+        self._active_filter_dlg: ColumnFilterDialog | None = None
 
         root = QVBoxLayout(self)
         root.setContentsMargins(10, 10, 10, 10)
@@ -817,6 +837,10 @@ class WorksheetView(QWidget):
             parts.append(tr(self._lang, "wv_truncated_note", limit=fmt_int(self._lang, self._wv_inspected)))
         self.wv_summary_lbl.setText("  ·  ".join(parts))
 
+    def on_distinct_values_ready(self, sample: DistinctValuesSample) -> None:
+        if self._active_filter_dlg is not None:
+            self._active_filter_dlg.populate_distinct_values(sample)
+
     def _on_header_clicked(self, section: int) -> None:
         if self._sheet is None or not self._sheet.accessible or self._wv_state is None:
             return
@@ -838,7 +862,13 @@ class WorksheetView(QWidget):
             lang=self._lang,
             parent=self,
         )
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        self._active_filter_dlg = dlg
+        if distinct_sample is None:
+            self.distinct_values_requested.emit(self._sheet, ex_col, self._wv_state.region)
+        res_code = dlg.exec()
+        self._active_filter_dlg = None
+        if res_code != QDialog.DialogCode.Accepted:
+            self.distinct_values_cancelled.emit()
             return
 
         self._wv_state.use_original_view = False
