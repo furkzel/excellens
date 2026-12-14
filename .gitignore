@@ -27,3 +27,12 @@ ExcelLens_Final_Review_Handover.md
 /R*_REVIEW_*.zip
 /artifacts/r02_synthetic_outputs/
 /artifacts/r03_batch_outputs/
+
+/artifacts/
+/.f01/
+/native/target/
+*.whl
+*.pyd
+*.zip
+*.tar.gz
+.env

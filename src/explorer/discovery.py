@@ -38,6 +38,7 @@ from .models import (
     PackageFootprintItem,
     PivotDetail,
     RegionInfo,
+    RegionDependencyEdge,
     SheetSummary,
     WorkbookIntelligence,
     WorkbookObjectItem,
@@ -50,8 +51,8 @@ WORKBOOK_CELL_BUDGET = 1_500_000
 DEEP_SHEET_CELL_BUDGET = 1_000_000
 MAX_SAMPLE_ROWS_PER_COL = 2_000
 MAX_DEP_SAMPLES = 6
-MAX_FORMULA_INDEX = 40_000
-MAX_RANGE_INDEX = 60_000
+MAX_FORMULA_INDEX = 200_000
+MAX_RANGE_INDEX = 200_000
 
 _SEVERITY_ORDER = {"error": 0, "warning": 1, "info": 2}
 
@@ -676,6 +677,7 @@ def _aggregate_intelligence(
     objects: list[WorkbookObjectItem] | None = None,
     pivots: list[PivotDetail] | None = None,
     footprints: list[PackageFootprintItem] | None = None,
+    native_snapshot=None,
 ) -> WorkbookIntelligence:
     """Assemble WorkbookIntelligence from per-sheet discovery results."""
     dep_counts: dict[tuple[str, str, str, str], int] = defaultdict(int)
@@ -704,6 +706,19 @@ def _aggregate_intelligence(
 
     ext_formula_usage: dict[tuple[str, str, str], int] = defaultdict(int)
     ext_formula_samples: dict[tuple[str, str, str], list[str]] = defaultdict(list)
+
+    native_edges = None
+    if native_snapshot and any(res["formula_records"] for res in sheet_results.values()):
+        source = next((s for s in native_snapshot.sheets_by_name.values() if s.accessible and s.native_rows), None)
+        if source:
+            regions = {s.name: [(r.first_row, r.first_col, r.last_row, r.last_col, r.name)
+                                for r in s.regions] for s in overview.sheets if s.accessible}
+            formula_records, reverse_index, range_reverse_index, formula_index_truncated, native_edges = (
+                source.native_rows.summary("aggregate", source.sheet_alias,
+                    groups=[res["formula_records"] for res in sheet_results.values()],
+                    regions=regions, caps=(MAX_FORMULA_INDEX, MAX_RANGE_INDEX),
+                    region_bytes=sum(256 + 4 * len(region[-1]) for group in regions.values() for region in group))
+            )
 
     range_count = 0
     for sh_name, res in sheet_results.items():
@@ -741,12 +756,16 @@ def _aggregate_intelligence(
         review_candidates_all.extend(res.get("review_candidates", ()))
         findings.extend(res["findings"])
 
+        formula_index_truncated |= res.get("index_cut", False)
+        total_formulas_indexed += res.get("analyzed_count", len(res["formula_records"]))
+        if native_edges is not None:
+            continue
         for rec in res["formula_records"]:
-            total_formulas_indexed += 1
             if len(formula_records) < MAX_FORMULA_INDEX:
                 formula_records[(rec.sheet_name, rec.row, rec.col)] = rec
             else:
                 formula_index_truncated = True
+                continue
 
             for ref in rec.refs:
                 if ref.resolution_status != "resolved" or ref.first is None:
@@ -768,15 +787,22 @@ def _aggregate_intelligence(
                         )
                     )
                     range_count += 1
+                else:
+                    formula_index_truncated = True
 
-    any_leading = any(s.coverage in ("leading_region", "partial") for s in overview.sheets)
-    cov_status = "leading_region" if any_leading else "exact"
-    overview.stage = "partial" if any_leading else "ready"
-    overview.coverage_note = (
-        "Bounded leading-region scan reached on large sheet(s); use 'Deep Scan' for deeper coverage."
-        if any_leading
-        else "All accessible sheets inspected within safety limits."
-    )
+    any_leading = any((s.accessible and s.coverage != "exact") or s.restriction_reason == "validation_pending" for s in overview.sheets)
+    notes = []
+    if any_leading:
+        notes.append("Some sheets have limited cell coverage.")
+    if formula_index_truncated:
+        notes.append("Formula or range index limit reached. Reverse lineage is partial.")
+    if dyn_unres_refs or ext_refs:
+        notes.append("Dynamic, unresolved or external references limit dependency coverage.")
+    if not any(sh.accessible for sh in overview.sheets):
+        notes.append("No accessible worksheets.")
+    cov_status = "leading_region" if any_leading else "partial" if notes else "exact"
+    overview.stage = "partial" if notes else "ready"
+    overview.coverage_note = " ".join(notes) or "All accessible sheets inspected within safety limits."
 
     edges = [
         DependencyEdge(
@@ -803,7 +829,14 @@ def _aggregate_intelligence(
 
     graph_metrics = compute_graph_metrics(overview, edges, cov_status)
     bottlenecks = compute_bottlenecks(overview, edges)
-    region_edges = build_region_dependency_edges(overview, formula_records)
+    if native_edges is None:
+        region_edges = build_region_dependency_edges(overview, formula_records)
+    else:
+        region_edges = [
+            RegionDependencyEdge(source_sheet=src, source_region=sr, target_sheet=dst, target_region=dr,
+                                 ref_count=count, edge_kind=kind, sample_refs=tuple(samples))
+            for (src, sr, dst, dr, kind), count, samples in native_edges
+        ]
 
     # Refine sheet roles using graph degree signals now that edges exist
     for sh in overview.sheets:
@@ -918,8 +951,8 @@ def _aggregate_intelligence(
         findings=findings,
         formula_records=formula_records,
         formula_index_truncated=formula_index_truncated,
-        reverse_index=dict(reverse_index),
-        range_reverse_index=dict(range_reverse_index),
+        reverse_index=reverse_index if native_edges is not None else dict(reverse_index),
+        range_reverse_index=range_reverse_index if native_edges is not None else dict(range_reverse_index),
         coverage_status=cov_status,
         coverage_note=overview.coverage_note,
         pivots=pv_list,
@@ -1152,12 +1185,113 @@ def search_reverse_dependents(
     *,
     limits: Limits | None = None,
     cancel_event: threading.Event | None = None,
+    session: Any | None = None,
 ) -> LineageGraph:
-    """Bounded background scan across accessible sheets to discover formulas referencing target cell."""
+    """Scan accessible sheets (preferring shared WorkbookSnapshot) to discover formulas referencing target cell."""
     check_source_unchanged(path, overview)
     tgt_summary = next((s for s in overview.sheets if s.name == target_sheet), None)
     if tgt_summary is None or not tgt_summary.accessible:
         return build_cell_lineage(overview, intelligence, target_sheet, target_row, target_col)
+
+    hits: list[FormulaRecord] = []
+    scanned_cells = 0
+
+    snap = getattr(session, "snapshot", None) if session is not None else None
+    reader_obj = getattr(session, "reader", None) if session is not None else None
+    if snap is not None and reader_obj is not None:
+        sheet_lookup, named_lookup, table_index = _build_indexes(reader_obj, overview)
+        for sh_summary in overview.sheets:
+            if cancel_event and cancel_event.is_set():
+                break
+            if not sh_summary.accessible:
+                continue
+            sheet_snap = snap.get_sheet(sh_summary.name)
+            if sheet_snap is None or not sheet_snap.accessible:
+                continue
+            target_sh = reader_obj.sheets[sh_summary.index]
+            shared_anchors: dict[str, tuple[tuple[int, int], tuple[int, int, int, int] | None, str]] = {}
+            before = scanned_cells
+            if sheet_snap.native_rows:
+                # Ordinals include ordinary populated cells, preserving the original search ceiling.
+                rows = ((sc.row, (sc,), ordinal, direct) for sc, ordinal, direct in sheet_snap.native_rows(
+                    sheet_snap.sheet_alias, 1, 2_500_000 - before, formulas=True,
+                    reverse=(tgt_summary.alias, target_row, target_col)))
+            else:
+                rows = ((r, cells, None, None) for r, cells in sheet_snap.iter_rows())
+            for row_num, row_cells, ordinal, direct in rows:
+                if cancel_event and cancel_event.is_set():
+                    break
+                if scanned_cells >= 2_500_000 or len(hits) >= 500:
+                    break
+                for sc in row_cells:
+                    if scanned_cells >= 2_500_000 or len(hits) >= 500:
+                        break
+                    scanned_cells = before + ordinal if ordinal else scanned_cells + 1
+                    if sc.formula is None:
+                        continue
+                    f_text = str(sc.formula or "")
+                    origin = (row_num, sc.col)
+                    shift = (0, 0)
+                    if sc.formula_kind == "shared" and sc.shared_index:
+                        si = sc.shared_index
+                        if f_text.strip():
+                            bounds = rectangle(sc.formula_range)
+                            if len(shared_anchors) < 4096:
+                                shared_anchors[si] = ((row_num, sc.col), bounds, f_text)
+                        elif si in shared_anchors:
+                            anc_origin, anc_bounds, anc_text = shared_anchors[si]
+                            if anc_bounds is None or (
+                                anc_bounds[0] <= row_num <= anc_bounds[2]
+                                and anc_bounds[1] <= sc.col <= anc_bounds[3]
+                            ):
+                                origin = anc_origin
+                                shift = (row_num - anc_origin[0], sc.col - anc_origin[1])
+                                f_text = anc_text
+                    if not f_text.strip():
+                        continue
+                    rec = analyze_formula_cell(
+                        formula=f_text,
+                        sheet=sh_summary,
+                        row=row_num,
+                        col=sc.col,
+                        direct_shape=direct,
+                        formula_kind=sc.formula_kind or "normal",
+                        origin=origin,
+                        shift=shift,
+                        cached_display=format_cell_display(sc.kind, sc.value, sc.raw_numeric)
+                        if sc.has_cached_value and sc.value is not None else "",
+                        has_cached_value=sc.has_cached_value,
+                        sheet_lookup=sheet_lookup,
+                        named_lookup=named_lookup,
+                        table_index=table_index,
+                        reader_sheet_obj=target_sh,
+                        ext_index_map=intelligence.external_index_map,
+                    )
+                    for ref in rec.refs:
+                        if ref.resolution_status != "resolved" or ref.source_sheet != target_sheet or ref.first is None:
+                            continue
+                        r1, c1 = ref.first
+                        r2, c2 = ref.last if ref.last is not None else ref.first
+                        if r1 <= target_row <= r2 and c1 <= target_col <= c2:
+                            hits.append(rec)
+                            break
+            if sheet_snap.native_rows and len(hits) < 500:
+                scanned_cells = min(2_500_000, before + sheet_snap.cell_count)
+            if scanned_cells >= 2_500_000 or len(hits) >= 500:
+                break
+        graph = build_cell_lineage(
+            overview,
+            intelligence,
+            target_sheet,
+            target_row,
+            target_col,
+            extra_reverse_records=hits,
+        )
+
+        if scanned_cells >= 2_500_000 or len(hits) >= 500:
+            from dataclasses import replace
+            return replace(graph, is_complete_reverse=False, coverage_note="Targeted reverse search reached its limit.")
+        return graph
 
     eff_limits = limits or Limits.for_profile("large")
     hits: list[FormulaRecord] = []

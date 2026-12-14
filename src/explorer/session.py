@@ -1,14 +1,18 @@
 """Shared read-only WorkbookSession, style descriptors, and P04 observation contracts."""
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
-import importlib.util
+import datetime as _dt
+from decimal import Decimal as _Decimal
+from .presentation import general_number
+import os
 from pathlib import Path
 import threading
 import time
 from typing import Any
+import uuid
 
 from src.extractor import MAX_COL, MAX_ROW, WorkbookReader, coord, hidden, integer, local, q, rectangle
 from src.models import AnalysisResult, Limits, Policy
@@ -21,6 +25,16 @@ from .models import (
     SheetPage,
     SheetSummary,
     WorkbookOverview,
+)
+from .native_adapter import (
+    NativeCapabilityStatus,
+    SheetSnapshot,
+    SnapshotCell,
+    WorkbookSnapshot,
+    SnapshotBudget,
+    build_native_snapshot,
+    build_python_snapshot,
+    probe_native_engine,
 )
 from .resources import ResourceConfig, ResourceManager, estimate_page_bytes
 
@@ -49,8 +63,8 @@ def cell_coord(row: int, col: int) -> str:
 
 def format_cell_display(kind: str, value: Any, raw_numeric: str | None = None) -> str:
     """Format cell value cleanly without silently altering financial values."""
-    from datetime import date, datetime, time, timedelta
-    from decimal import Decimal
+    # Module-level aliases: a per-cell import pays the Shiboken import hook once PySide6 is loaded.
+    date, datetime, time, timedelta, Decimal = _dt.date, _dt.datetime, _dt.time, _dt.timedelta, _Decimal
 
     if value is None:
         return ""
@@ -69,14 +83,12 @@ def format_cell_display(kind: str, value: Any, raw_numeric: str | None = None) -
     if isinstance(value, Decimal):
         if raw_numeric is not None and "." not in raw_numeric and "e" not in raw_numeric.lower():
             return raw_numeric
-        text = format(value, "f")
-        if "." in text:
-            text = text.rstrip("0").rstrip(".")
-        return text or "0"
+        # Excel General: 15 significant digits, so stored binary residue does not reach the UI.
+        return general_number(value, raw_numeric) or "0"
     if isinstance(value, float):
-        if value.is_integer():
+        if value.is_integer() and abs(value) < 1e15:
             return str(int(value))
-        return f"{value:g}"
+        return general_number(value) or str(value)
     return str(value)
 
 
@@ -299,15 +311,45 @@ class WorkbookSession:
         session_gen: int = 0,
         cancel_event: threading.Event | None = None,
         auto_open: bool = True,
+        adaptive: bool = False,
+        metadata_ready=None,
+        priority_sheet: str | None = None,
+        native_enabled: bool = True,
+        progress_cb: Callable[[str, int, int, str], None] | None = None,
     ) -> None:
         self.path = path
-        self.limits = limits or Limits.for_profile("standard")
+        self.priority_sheet = priority_sheet
+        self.adaptive = adaptive
+        self._metadata_ready = metadata_ready
+        self._native_enabled = native_enabled
+        self._progress_cb = progress_cb
+        self._session_id = uuid.uuid4().hex
+        self.coverage_revision = 0
+        self.relation_reports = {}
+        self._relation_bytes = 0
+        self.snapshot: WorkbookSnapshot | None = None
+        self.snapshot_revision = 0
+        self.backend_name = "python"
+        self.backend_reason = "not_initialized"
+        self.engine_version = ""
+        self.capability_status: NativeCapabilityStatus | None = None
+        from .singleflight import SingleFlight
+        self._flights = SingleFlight()
+        from .resources import automatic_limits
+        self.limits = limits or automatic_limits(path, resource_manager.config.resource_profile if resource_manager else "automatic")
+        self._working_cache = None
+        self._plan_cache = None
+        self.working_hits = self.working_builds = 0
+        self._working_lock = threading.Lock()
+        self._source_invalid = False
         self.lang = lang
         self.resources = resource_manager or ResourceManager()
         self.session_gen = session_gen
         self._bg_lock = threading.RLock()
         self.lock = self._bg_lock  # backward-compatible alias
         self._interactive_lock = threading.RLock()
+        self._analysis_lock = threading.RLock()
+        self._analysis_reader = self._analysis_stack = None
         self._ref_lock = threading.Lock()
         self._active_borrows = 0
         self._closing = False
@@ -328,7 +370,20 @@ class WorkbookSession:
         self.closed = False
         self._last_stat_check_ts = 0.0
         if auto_open:
-            self._open(cancel_event=cancel_event)
+            try:
+                self._open(cancel_event=cancel_event)
+            except BaseException:
+                if self.snapshot is not None:
+                    self.snapshot.close()
+                self._stack.close()
+                raise
+
+    def _emit_progress(self, stage: str, current: int, total: int, detail: str = "") -> None:
+        if self._progress_cb is not None:
+            try:
+                self._progress_cb(stage, current, total, detail)
+            except Exception:
+                pass
 
     def _check_cancel(self, cancel_event: threading.Event | None) -> None:
         if self._closing or self.closed or (cancel_event is not None and cancel_event.is_set()):
@@ -336,14 +391,35 @@ class WorkbookSession:
 
     def _open(self, cancel_event: threading.Event | None = None) -> None:
         self._check_cancel(cancel_event)
+        self._emit_progress("verify", 0, 2, self.path.name)
         st = self.path.stat()
         stream = self._stack.enter_context(self.path.open("rb"))
+        self._source_id = os.fstat(stream.fileno())
+        if not os.path.samestat(st, self._source_id):
+            raise AuditError("source_changed", 2)
         self._stream = stream
         self._check_cancel(cancel_event)
-        sha_prefix = digest(stream, self.limits.archive_bytes)[:6].hex()
+        self.source_digest = digest(stream, self.limits.archive_bytes, lambda: self._check_cancel(cancel_event))
+        sha_prefix = self.source_digest[:6].hex()
         self._check_cancel(cancel_event)
         package = self._stack.enter_context(Package(stream, self.limits))
         self.package = package
+        package.check = lambda: self._check_cancel(cancel_event)
+        package.snapshot_budget = SnapshotBudget(self.resources)
+        self._stack.callback(package.snapshot_budget.close)
+        package.desktop = True
+        package.adaptive = self.adaptive
+        package.metadata_ready = self._metadata_ready
+        if self.adaptive:
+            package.priority_sheet = self.priority_sheet
+        self._emit_progress("verify", 2, 2, self.path.name)
+
+        self._emit_progress("authorize", 0, 2, self.path.name)
+        cap = probe_native_engine(native_enabled=self._native_enabled)
+        self.capability_status = cap
+        self.backend_name = cap.backend if not self.adaptive else "python"
+        self.backend_reason = cap.reason if not self.adaptive else "legacy_adaptive"
+        self.engine_version = cap.engine_version if not self.adaptive else "python-adaptive"
 
         policy = Policy(
             mode="architecture",
@@ -353,13 +429,65 @@ class WorkbookSession:
         result = AnalysisResult(mode="architecture", limits=self.limits, report_policy="internal")
         reader = WorkbookReader(package, policy, result, self._stack)
         self._check_cancel(cancel_event)
-        reader.load()
-        self.strings_loaded = True
-        self.reader = reader
+
+        if cap.available and not self.adaptive:
+            # The pinned fused engine validates complete worksheet streams before publication.
+            reader.load_metadata(defer_names=True)
+            package.metadata_ready = self._metadata_ready = None
+            self.reader = reader
+            self._emit_progress("authorize", 2, 2, self.path.name)
+            self._emit_progress("scan", 0, 1, self.path.name)
+            self.snapshot = build_native_snapshot(
+                package,
+                reader,
+                source_digest=self.source_digest,
+                session_id=self._session_id,
+                session_gen=self.session_gen,
+                resources=self.resources,
+                capability=cap,
+                cancel_event=cancel_event,
+                progress_cb=lambda done, tot, sname: self._emit_progress("scan", done, tot, sname),
+            )
+            self._emit_progress("publish", 1, 1, self.path.name)
+            self.snapshot_revision = self.snapshot.revision
+            self.backend_name = self.snapshot.backend
+            self.backend_reason = self.snapshot.backend_reason
+            self.engine_version = self.snapshot.engine_version
+            package.check = lambda: self._check_cancel(None)
+            self.strings_loaded = True
+        else:
+            reader.load()
+            package.metadata_ready = self._metadata_ready = None
+            package.check = lambda: self._check_cancel(None)
+            if "shared_string_budget" in result.partial:
+                raise AuditError("shared_string_budget")
+            self.strings_loaded = True
+            self.reader = reader
+            self._emit_progress("authorize", 2, 2, self.path.name)
+            if not self.adaptive:
+                self._emit_progress("scan", 0, max(1, len(reader.sheets)), self.path.name)
+                self.snapshot = build_python_snapshot(
+                    package,
+                    reader,
+                    source_digest=self.source_digest,
+                    session_id=self._session_id,
+                    reason=self.backend_reason,
+                    cancel_event=cancel_event,
+                    progress_cb=lambda done, tot, sname: self._emit_progress("scan", done, tot, sname),
+                )
+                self.snapshot_revision = self.snapshot.revision
+
         self._check_cancel(cancel_event)
+        self.verify_digest(cancel_event)
         self.style_map = _parse_style_descriptors(reader, self.resources)
 
+        self.overview = self._summarize(reader, st, sha_prefix, cancel_event)
+        self.resources.ensure_xray_capacity(len(self.overview.sheets))
+        self.verify_source_unchanged()
+
+    def _summarize(self, reader, st, sha_prefix, cancel_event):
         from src.v2.inventory import build_workbook_inventory
+        package, result = reader.package, reader.result
 
         self._check_cancel(cancel_event)
         inv = build_workbook_inventory(reader, result=result)
@@ -369,6 +497,8 @@ class WorkbookSession:
         for idx, sh in enumerate(reader.sheets):
             acc = reader.accessible(sh)
             reason = "" if acc else _restriction_reason(reader.workbook_protected, sh, lang=self.lang)
+            if sh.part in getattr(reader, "pending_parts", ()):
+                reason = "validation_pending"
             decl_rows, decl_cols = 0, 0
             if sh.dimension and acc:
                 bounds = rectangle(sh.dimension)
@@ -443,7 +573,7 @@ class WorkbookSession:
         total_pivots = len(inv.pivots)
         total_charts = sum(1 for o in inv.objects if o.category == "chart") or reader.counts.get("charts", 0)
 
-        self.overview = WorkbookOverview(
+        return WorkbookOverview(
             source_path=self.path,
             file_name=self.path.name,
             file_size_bytes=st.st_size,
@@ -458,29 +588,100 @@ class WorkbookSession:
             total_pivots=total_pivots,
             total_charts=total_charts,
             total_named_ranges=len(named_ranges),
-            has_external_connections=bool(reader.counts.get("external_refs") or reader.counts.get("external_workbooks")),
+            has_external_connections=bool(reader.counts.get("connection_parts") or reader.counts.get("external_refs") or reader.counts.get("external_workbooks")),
             has_vba=bool(reader.counts.get("vba")),
             has_power_query=bool(reader.counts.get("power_query")),
             has_data_model=bool(reader.counts.get("data_model")),
             named_ranges=named_ranges,
             inventory_counts=dict(inv.status_counts),
-            stage="opened",
+            stage="partial" if getattr(reader, "pending_parts", None) else "opened",
+            coverage_note=("Doğrulama bekleniyor" if self.lang == "tr" else "Validation pending")
+                          if getattr(reader, "pending_parts", None) else "",
             source_mtime_ns=st.st_mtime_ns,
             source_size_snapshot=st.st_size,
         )
 
-        self._last_stat_check_ts = time.monotonic()
+    def initial_sheet(self):
+        from .admission import choose_first
+        candidates = [(s.name, s.xml_size_bytes) for s in self.overview.sheets if s.accessible]
+        name = choose_first(candidates, self.priority_sheet)
+        return self.get_sheet(name) if name else None
 
-    def _ensure_interactive_reader(self) -> WorkbookReader:
+    def complete_validation(self, cancel_event=None, yield_event=None, requested=None):
+        """Build a private revision under the background lease, then swap both lanes."""
+        from copy import copy, deepcopy
+        from src.extractor import Strings
+        with self.borrow_reader("background") as current:
+            if not getattr(current, "pending_parts", None):
+                return self.overview
+            self.verify_source_unchanged()
+            reader = copy(current)
+            reader.sheets = deepcopy(current.sheets)
+            reader.table_cache = dict(current.table_cache)
+            reader.sheet_rules = dict(getattr(current, "sheet_rules", {}))
+            reader.defined = []
+            reader.counts = current.counts.copy()
+            reader.result = copy(current.result)
+            reader.result.partial = current.result.partial - {"pending_validation"}
+            reader._visible_indices = copy(current._visible_indices)
+            reader.strings = Strings(self.limits, reader.policy.scratch, self._stack, reader.result)
+            package = reader.package
+            previous = package.check
+            def checkpoint():
+                self._check_cancel(cancel_event)
+                while yield_event is not None and yield_event.is_set():
+                    self._check_cancel(cancel_event)
+                    time.sleep(0.01)
+            package.check = checkpoint
+            try:
+                reader._authorize(resume=True, requested=requested)
+                if "shared_string_budget" in reader.result.partial:
+                    raise AuditError("shared_string_budget")
+                updated = self._summarize(reader, self._source_id, self.overview.sha256_prefix, cancel_event)
+            finally:
+                package.check = previous
+                package.string_scope = None
+            # Lock order on revision publication: background, analysis, page.
+            with self._analysis_lock, self._interactive_lock:
+                self._check_cancel(cancel_event)
+                self.verify_source_unchanged()
+                for old in self.overview.sheets:
+                    if old.part not in current.pending_parts:
+                        updated.sheets[old.index] = old
+                for ir in (self._interactive_reader, self._analysis_reader):
+                    if ir is None:
+                        continue
+                    ir.sheets, ir.strings = reader.sheets, reader.strings
+                    ir.defined, ir.table_cache = reader.defined, reader.table_cache
+                    ir.counts = reader.counts
+                self.reader = reader
+                self.overview = updated
+                self.coverage_revision += 1
+                return updated
+
+    def _ensure_interactive_reader(self, analysis=False) -> WorkbookReader:
         """Return an independent read-only WorkbookReader sharing immutable metadata when safe."""
         if self.reader is None:
             raise AuditError("unsupported_workbook", 2)
-        if self._interactive_reader is not None:
-            return self._interactive_reader
+        existing = self._analysis_reader if analysis else self._interactive_reader
+        if existing is not None:
+            return existing
         stack = ExitStack()
         try:
             stream = stack.enter_context(self.path.open("rb"))
+            if not os.path.samestat(self._source_id, os.fstat(stream.fileno())):
+                raise AuditError("source_changed", 2)
             pkg = stack.enter_context(Package(stream, self.limits))
+            # The two foreground lanes share the former foreground budget.
+            def check_budget():
+                self._check_cancel(None)
+                peer = self._interactive_reader if analysis else self._analysis_reader
+                if peer:
+                    if pkg.read_bytes + peer.package.read_bytes > self.limits.read_bytes:
+                        raise AuditError("read_limit")
+                    if pkg.nodes + peer.package.nodes > self.limits.xml_nodes:
+                        raise AuditError("xml_limit")
+            pkg.check = check_budget
             policy = Policy(
                 mode="architecture",
                 report_policy="internal",
@@ -503,8 +704,10 @@ class WorkbookSession:
                 ir.strings = self.reader.strings
             else:
                 ir.load()
-            self._interactive_stack = stack
-            self._interactive_reader = ir
+            if analysis:
+                self._analysis_stack, self._analysis_reader = stack, ir
+            else:
+                self._interactive_stack, self._interactive_reader = stack, ir
             return ir
         except Exception:
             stack.close()
@@ -524,10 +727,10 @@ class WorkbookSession:
                         raise AuditError("cancelled", 130)
                     yield self.reader
             else:
-                with self._interactive_lock:
-                    if self._closing or self.closed:
-                        raise AuditError("cancelled", 130)
-                    yield self._ensure_interactive_reader()
+                analysis = lane == "analysis"
+                with self._analysis_lock if analysis else self._interactive_lock:
+                    self._check_cancel(None)
+                    yield self._ensure_interactive_reader(analysis)
         finally:
             should_dispose = False
             with self._ref_lock:
@@ -537,21 +740,45 @@ class WorkbookSession:
             if should_dispose:
                 self._dispose_async()
 
+    def verify_digest(self, cancel_event=None):
+        with self.path.open("rb") as stream:
+            if (not os.path.samestat(self._source_id, os.fstat(stream.fileno()))
+                    or digest(stream, self.limits.archive_bytes, lambda: self._check_cancel(cancel_event)) != self.source_digest):
+                self._source_invalid = True
+                if self.snapshot is not None:
+                    self.snapshot.invalidate()
+                raise AuditError("source_changed", 2)
+
+    def remember_relations(self, key, report):
+        """Session lifetime, charged to the existing aggregate snapshot budget."""
+        if key not in self.relation_reports:
+            size = 4096 + 4 * (len(repr(key)) + len(repr(report)))
+            self.resources.adjust_usage("snapshot", size)
+            self._relation_bytes += size
+        self.relation_reports[key] = report
+
     def verify_source_unchanged(self, force: bool = False) -> None:
         if self.overview is None:
             return
         now = time.monotonic()
-        if not force and (now - self._last_stat_check_ts) < 0.25:
-            return
+        if self._source_invalid:
+            raise AuditError("source_changed", 2)
         try:
             st = self.path.stat()
         except OSError as exc:
+            self._source_invalid = True
+            if self.snapshot is not None:
+                self.snapshot.invalidate()
             self.resources.clear_workbook_caches()
             raise AuditError("source_changed", 2) from exc
         if (
-            st.st_mtime_ns != self.overview.source_mtime_ns
+            not os.path.samestat(self._source_id, st)
+            or st.st_mtime_ns != self.overview.source_mtime_ns
             or st.st_size != self.overview.source_size_snapshot
         ):
+            self._source_invalid = True
+            if self.snapshot is not None:
+                self.snapshot.invalidate()
             self.resources.clear_workbook_caches()
             raise AuditError("source_changed", 2)
         self._last_stat_check_ts = now
@@ -654,8 +881,9 @@ class WorkbookSession:
         page_index: int,
         include_formulas: bool,
         region: RegionInfo | None,
+        page_size: int = DEFAULT_PAGE_SIZE,
     ) -> SheetPage | None:
-        key = (sheet_name, page_index, include_formulas, region.region_id if region else "")
+        key = (self.session_gen, id(self), sheet_name, page_index, page_size, include_formulas, repr(region))
         return self.resources.page_cache.get(key)
 
     def put_cached_page(
@@ -665,9 +893,65 @@ class WorkbookSession:
         include_formulas: bool,
         region: RegionInfo | None,
         page: SheetPage,
+        page_size: int = DEFAULT_PAGE_SIZE,
     ) -> None:
-        key = (sheet_name, page_index, include_formulas, region.region_id if region else "")
+        key = (self.session_gen, id(self), sheet_name, page_index, page_size, include_formulas, repr(region))
         self.resources.page_cache.put(key, page, estimate_page_bytes(page))
+
+    def _snapshot_cell_to_cell_info(
+        self,
+        sc: SnapshotCell,
+        shared_anchors: dict[str, str],
+        *,
+        include_formulas: bool = True,
+        no_cache_prefix: bool = False,
+    ) -> CellInfo:
+        has_formula = sc.formula is not None
+        has_cache = sc.has_cached_value if has_formula else True
+        if has_formula:
+            raw_f = str(sc.formula or "")
+            if sc.formula_kind == "shared" and sc.shared_index:
+                if raw_f:
+                    shared_anchors[sc.shared_index] = raw_f
+                elif sc.anchor:
+                    raw_f = f"{sc.anchor}  [shared #{sc.shared_index}]"
+                elif sc.shared_index in shared_anchors:
+                    raw_f = f"{shared_anchors[sc.shared_index]}  [shared #{sc.shared_index}]"
+                else:
+                    raw_f = f"[shared formula #{sc.shared_index}]"
+            formula_txt = self.resources.intern_text(
+                raw_f if (raw_f.startswith("=") or raw_f.startswith("[")) else ("=" + raw_f)
+            )
+            if has_cache and sc.value is not None:
+                disp = format_cell_display(sc.kind, sc.value, sc.raw_numeric)
+            elif has_cache and sc.kind == "text":
+                disp = str(sc.value or "")
+            elif no_cache_prefix:
+                disp = f"[no cache] {formula_txt}"
+            else:
+                disp = formula_txt if include_formulas else ""
+            kind = "error" if sc.kind == "error" else "formula"
+        else:
+            formula_txt = None
+            disp = format_cell_display(sc.kind, sc.value, sc.raw_numeric)
+            kind = sc.kind
+
+        v_state = classify_value_state(sc.kind, sc.value, sc.raw_numeric, formula_txt, has_cache)
+        s_desc = self.style_map.get(sc.style_id) if sc.style_id is not None else None
+        return CellInfo(
+            row=sc.row,
+            col=sc.col,
+            coord=cell_coord(sc.row, sc.col),
+            display=disp,
+            value=sc.value,
+            raw_value=sc.raw_numeric,
+            formula=formula_txt,
+            has_cached_value=has_cache,
+            kind=kind,
+            value_state=v_state,
+            style_id=sc.style_id,
+            number_format=s_desc.format_code if s_desc else "",
+        )
 
     def read_sheet_page(
         self,
@@ -679,7 +963,7 @@ class WorkbookSession:
         region: RegionInfo | None = None,
         cancel_event: threading.Event | None = None,
     ) -> SheetPage:
-        """Read a bounded worksheet page using the page cache first, then shared open WorkbookReader."""
+        """Read a bounded worksheet page using page cache first, then shared WorkbookSnapshot, else WorkbookReader."""
         if not sheet.accessible:
             raise AuditError("sheet_metadata", 2)
         if self.overview is None or self.reader is None:
@@ -687,7 +971,7 @@ class WorkbookSession:
 
         self.verify_source_unchanged()
         page_idx = max(0, page_index)
-        cached = self.get_cached_page(sheet.name, page_idx, include_formulas, region)
+        cached = self.get_cached_page(sheet.name, page_idx, include_formulas, region, page_size)
         if cached is not None:
             return cached
 
@@ -702,63 +986,110 @@ class WorkbookSession:
             min_col = 1
             max_col_bound = None
 
-        # Use fast calamine value path when formulas are unchecked and sheet has no hidden rows/cols
-        if (
-            not include_formulas
-            and importlib.util.find_spec("python_calamine") is not None
-            and not self.overview.workbook_protected
-            and not sheet.protected
-            and not sheet.hidden_rows
-            and not sheet.hidden_columns
-            and sheet.xml_size_bytes <= CALAMINE_SAFE_XML_LIMIT
-        ):
-            try:
-                from .reader import _read_page_calamine
+        sheet_snap = self.snapshot.get_sheet(sheet.name) if self.snapshot is not None else None
+        if sheet_snap is not None and sheet_snap.accessible:
+            raw_rows: dict[int, dict[int, CellInfo]] = {}
+            max_col = min_col
+            shared_anchors: dict[str, str] = {}
+            # Native pages carry their own shared anchor, even after a random seek.
+            if start_row > 1 and sheet_snap.native_rows is None:
+                for _, row_cells in sheet_snap.iter_rows(1, start_row - 1):
+                    self._check_cancel(cancel_event)
+                    for sc in row_cells:
+                        if sc.formula is not None and sc.formula_kind == "shared" and sc.shared_index and sc.formula:
+                            shared_anchors[sc.shared_index] = sc.formula
 
-                page = _read_page_calamine(
-                    self.path,
-                    sheet,
-                    page_idx,
-                    page_size,
-                    start_row,
-                    end_row,
-                    min_col,
-                    max_col_bound,
-                    region,
-                    cancel_event,
-                )
-                self.put_cached_page(sheet.name, page_idx, include_formulas, region, page)
-                return page
-            except Exception:
-                pass
+            for row_num, row_cells in sheet_snap.iter_rows(start_row, end_row):
+                self._check_cancel(cancel_event)
+                row_map: dict[int, CellInfo] = {}
+                for sc in row_cells:
+                    if sc.col < min_col:
+                        continue
+                    if max_col_bound is not None and sc.col > max_col_bound:
+                        continue
+                    if sc.col > max_col:
+                        max_col = sc.col
+                    row_map[sc.col] = self._snapshot_cell_to_cell_info(
+                        sc, shared_anchors, include_formulas=include_formulas, no_cache_prefix=True
+                    )
+                if row_map:
+                    raw_rows[row_num] = row_map
 
+            from .reader import _build_sheet_page_from_rows
+
+            last_phys_row = sheet_snap.max_row
+            reached_eof = end_row >= last_phys_row
+            total_exact = (
+                (region.last_row - region.first_row + 1)
+                if region is not None
+                else max(last_phys_row, sheet.observed_rows)
+            )
+            page = _build_sheet_page_from_rows(
+                sheet=sheet,
+                raw_rows=raw_rows,
+                page_index=page_idx,
+                page_size=page_size,
+                start_row=start_row,
+                end_row=end_row,
+                min_col=min_col,
+                max_col=max_col,
+                total_rows_estimate=total_exact,
+                total_rows_exact=total_exact,
+                reader_used=f"{self.backend_name}_snapshot",
+                formulas_loaded=True,
+                region=region,
+            )
+            self.verify_source_unchanged()
+            if not (cancel_event and cancel_event.is_set()):
+                self.put_cached_page(sheet.name, page_idx, include_formulas, region, page, page_size)
+            return page
+
+        from src.security import FORMULA_PREFIX
+        def retain_row(attrs):
+            if hidden(attrs):
+                return False
+            if start_row > 1 and "r" in attrs and (integer(attrs["r"], 1, MAX_ROW) or MAX_ROW) < start_row:
+                return FORMULA_PREFIX
+            return True
+
+        # Keep previews on the validated handle, including values-only pages.
         with self.borrow_reader("interactive") as reader:
             target_sh = reader.sheets[sheet.index]
             if not reader.accessible(target_sh) or not target_sh.part:
                 raise AuditError("sheet_metadata", 2)
 
             hidden_cols = {c for lo, hi in target_sh.hidden_columns for c in range(lo, hi + 1)}
-            raw_rows: dict[int, dict[int, CellInfo]] = {}
+            raw_rows = {}
             max_col = min_col
             last_row_seen = 0
             reached_eof = True
             tags_by_ns: dict[str, tuple[str, str, str, str]] = {}
-            shared_anchors: dict[str, str] = {}
+            shared_anchors = {}
 
             for path_nodes, elem in reader.spreadsheet(
                 target_sh.part,
                 "worksheet",
                 retain=("sheetData/row",),
-                conditional={"sheetData/row": lambda attrs: not hidden(attrs)},
+                conditional={"sheetData/row": retain_row},
             ):
-                if cancel_event and cancel_event.is_set():
-                    reached_eof = False
-                    break
+                self._check_cancel(cancel_event)
                 row_num = integer(elem.get("r"), 1, MAX_ROW) if "r" in elem.attrib else last_row_seen + 1
                 if row_num is None or not last_row_seen < row_num <= MAX_ROW:
                     raise AuditError("row_order", 2)
                 last_row_seen = row_num
                 if row_num < start_row:
+                    ns = path_nodes[-1][1:].split("}", 1)[0]
+                    col = 0
+                    for child in elem.iterfind(q(ns, "c")):
+                        loc = coord(child.get("r")) if "r" in child.attrib else (row_num, col + 1)
+                        if not loc or loc[0] != row_num or not col < loc[1] <= MAX_COL:
+                            raise AuditError("cell_order", 2)
+                        col = loc[1]
+                        if col in hidden_cols or not len(child):
+                            continue
+                        f = child.find(q(ns, "f"))
+                        if f is not None and f.get("t") == "shared" and f.get("si") and f.text:
+                            shared_anchors[f.get("si")] = f.text
                     continue
                 if row_num > end_row:
                     reached_eof = False
@@ -862,8 +1193,9 @@ class WorkbookSession:
             formulas_loaded=True,
             region=region,
         )
+        self.verify_source_unchanged()
         if not (cancel_event and cancel_event.is_set()):
-            self.put_cached_page(sheet.name, page_idx, include_formulas, region, page)
+            self.put_cached_page(sheet.name, page_idx, include_formulas, region, page, page_size)
         return page
 
     def iter_observations(
@@ -886,6 +1218,60 @@ class WorkbookSession:
         r_hi = min(row_end or MAX_ROW, region.last_row) if region else (row_end or MAX_ROW)
         c_lo = region.first_col if region else 1
         c_hi = region.last_col if region else MAX_COL
+
+        sheet_snap = self.snapshot.get_sheet(sheet_name) if self.snapshot is not None else None
+        if sheet_snap is not None and sheet_snap.accessible:
+            shared_anchors: dict[str, str] = {}
+            batch: list[CellObservation] = []
+            for row_num, row_cells in sheet_snap.iter_rows(r_lo, r_hi):
+                self._check_cancel(cancel_event)
+                for sc in row_cells:
+                    if sc.col < c_lo or sc.col > c_hi:
+                        continue
+                    has_formula = sc.formula is not None
+                    if sc.kind == "blank" and not has_formula:
+                        continue
+                    ci = self._snapshot_cell_to_cell_info(
+                        sc, shared_anchors, include_formulas=True, no_cache_prefix=False
+                    )
+                    has_cache = ci.has_cached_value
+                    disp = format_cell_display(sc.kind, sc.value, sc.raw_numeric) if (not has_formula or has_cache) else ""
+                    reg_ids = tuple(
+                        r.region_id
+                        for r in sh.regions
+                        if r.first_row <= row_num <= r.last_row and r.first_col <= sc.col <= r.last_col
+                    )
+                    batch.append(
+                        CellObservation(
+                            workbook_sha=self.overview.sha256_prefix,
+                            sheet_alias=sh.alias,
+                            sheet_name=sh.name,
+                            row=row_num,
+                            col=sc.col,
+                            coord=ci.coord,
+                            raw_value=sc.raw_numeric if sc.raw_numeric is not None else (str(sc.value) if sc.value is not None else None),
+                            display_value=disp,
+                            data_type="error" if sc.kind == "error" else ("formula" if has_formula else sc.kind),
+                            value_state=ci.value_state,
+                            formula_text=ci.formula,
+                            cached_state="not_formula" if not has_formula else ("cached" if has_cache else "missing_cache"),
+                            style_id=ci.style_id,
+                            number_format=ci.number_format,
+                            region_ids=reg_ids,
+                            object_ids=(),
+                            provenance=f"{self.overview.file_name}!{sh.name}!{ci.coord}",
+                            coverage_status=sh.coverage,
+                            evidence_class="observed",
+                            observed_value=sc.value,
+                            cached_value=sc.value if (has_formula and has_cache) else None,
+                        )
+                    )
+                    if len(batch) >= batch_size:
+                        yield batch
+                        batch = []
+            if batch:
+                yield batch
+            return
 
         with self.borrow_reader("interactive") as reader:
             target_sh = reader.sheets[sh.index]
@@ -1009,14 +1395,20 @@ class WorkbookSession:
         """Collect a bounded, immutable RegionDataset snapshot through the shared observation lane."""
         if not sheet.accessible or self.overview is None:
             raise AuditError("sheet_metadata", 2)
-        self.verify_source_unchanged()
-
         reg_id = region.region_id if region else "__sheet__"
-        cache_key = ("region_ds", sheet.name, reg_id, header_row, int(row_budget), bool(include_formulas))
-        cached = self.resources.observation_cache.get(cache_key)
-        if isinstance(cached, RegionDataset):
-            return cached
+        cache_key = ("region_ds_v2", self.source_digest, self.session_gen, id(self), sheet.part,
+                     sheet.index, sheet.name, repr(region), header_row, int(row_budget), bool(include_formulas))
+        def check():
+            self._check_cancel(cancel_event)
+            self.verify_source_unchanged()
 
+        return self._flights.run(
+            cache_key, lambda: self.resources.observation_cache.get(cache_key),
+            lambda: self._materialize_region(sheet, region, header_row, row_budget,
+                                             include_formulas, cancel_event, cache_key, reg_id), check)
+
+    def _materialize_region(self, sheet, region, header_row, row_budget,
+                            include_formulas, cancel_event, cache_key, reg_id):
         min_row = region.first_row if region else 1
         max_row = region.last_row if region else MAX_ROW
         min_col = region.first_col if region else 1
@@ -1029,114 +1421,166 @@ class WorkbookSession:
         scope_truncated = False
         state_counts: dict[str, int] = {}
 
-        with self.borrow_reader("interactive") as reader:
-            target_sh = reader.sheets[sheet.index]
-            if not reader.accessible(target_sh) or not target_sh.part:
-                raise AuditError("sheet_metadata", 2)
-            hidden_cols = {c for lo, hi in target_sh.hidden_columns for c in range(lo, hi + 1)}
-            last_row_seen = 0
-            tags_by_ns: dict[str, tuple[str, str, str, str]] = {}
+        sheet_snap = self.snapshot.get_sheet(sheet.name) if self.snapshot is not None else None
+        if sheet_snap is not None and sheet_snap.accessible:
             shared_anchors: dict[str, str] = {}
+            cells_held = widest_row = 0
+            cell_budget_bytes = self.resources.available_bytes()
+            def plain(row, col, kind, value, raw, style_id):
+                desc = self.style_map.get(style_id) if style_id is not None else None
+                return CellInfo(row=row, col=col, coord=cell_coord(row, col), value=value, raw_value=raw,
+                                kind=kind, display=format_cell_display(kind, value, raw), formula=None,
+                                has_cached_value=True, value_state=classify_value_state(kind, value, raw, None, True),
+                                style_id=style_id, number_format=desc.format_code if desc else "")
 
-            for path_nodes, elem in reader.spreadsheet(
-                target_sh.part,
-                "worksheet",
-                retain=("sheetData/row",),
-                conditional={"sheetData/row": lambda attrs: not hidden(attrs)},
-            ):
+            source = (sheet_snap.native_rows(sheet_snap.sheet_alias, min_row, max_row,
+                                             columns=(min_col, max_col_bound), plain=plain)
+                      if sheet_snap.native_rows else sheet_snap.iter_rows(min_row, max_row))
+            for row_num, row_cells in source:
                 if cancel_event and cancel_event.is_set():
                     raise AuditError("cancelled", 130)
-                row_num = integer(elem.get("r"), 1, MAX_ROW) if "r" in elem.attrib else last_row_seen + 1
-                if row_num is None or not last_row_seen < row_num <= MAX_ROW:
-                    raise AuditError("row_order", 2)
-                last_row_seen = row_num
-                if row_num < min_row:
-                    continue
-                if row_num > max_row:
-                    break
-                if hidden(elem.attrib):
-                    continue
                 if len(row_order) >= row_budget:
                     scope_truncated = True
                     break
-
-                ns = path_nodes[-1][1:].split("}", 1)[0]
-                tags = tags_by_ns.get(ns)
-                if tags is None:
-                    tags = (q(ns, "c"), q(ns, "f"), q(ns, "v"), q(ns, "is"))
-                    tags_by_ns[ns] = tags
-                c_tag, f_tag, v_tag, is_tag = tags
-
                 row_map: dict[int, CellInfo] = {}
-                prev_col = 0
-                for child in elem:
-                    if child.tag != c_tag:
+                for sc in row_cells:
+                    if sc.col < min_col or sc.col > max_col_bound:
                         continue
-                    loc = coord(child.get("r")) if "r" in child.attrib else (row_num, prev_col + 1)
-                    if not loc or loc[0] != row_num or not prev_col < loc[1] <= MAX_COL:
-                        raise AuditError("cell_order", 2)
-                    prev_col = loc[1]
-                    if prev_col in hidden_cols or prev_col < min_col or prev_col > max_col_bound:
+                    if sc.col - min_col + 1 > MAX_PREVIEW_COLS:
+                        scope_truncated = True
                         continue
-                    if prev_col - min_col + 1 > MAX_PREVIEW_COLS:
-                        continue
-
-                    style_id = integer(child.get("s"))
-                    c_obj = reader.cell(ns, child, row_num, prev_col, f_tag, v_tag, is_tag)
-                    has_formula = c_obj.formula is not None
-                    has_cache = bool(c_obj.cached) if has_formula else True
-                    if c_obj.kind == "blank" and not has_formula:
-                        continue
-
-                    if has_formula:
-                        raw_f = str(c_obj.formula or "")
-                        if c_obj.formula_kind == "shared" and c_obj.shared_index:
-                            if raw_f:
-                                shared_anchors[c_obj.shared_index] = raw_f
-                            elif c_obj.shared_index in shared_anchors:
-                                raw_f = f"{shared_anchors[c_obj.shared_index]}  [shared #{c_obj.shared_index}]"
-                            else:
-                                raw_f = f"[shared formula #{c_obj.shared_index}]"
-                        formula_txt = self.resources.intern_text(
-                            raw_f if (raw_f.startswith("=") or raw_f.startswith("[")) else ("=" + raw_f)
-                        )
-                        if has_cache and c_obj.value is not None:
-                            disp = format_cell_display(c_obj.kind, c_obj.value, c_obj.raw_numeric)
-                        elif has_cache and c_obj.kind == "text":
-                            disp = str(c_obj.value or "")
-                        else:
-                            disp = (formula_txt if include_formulas else "")
-                        kind = "error" if c_obj.kind == "error" else "formula"
-                    else:
-                        formula_txt = None
-                        disp = format_cell_display(c_obj.kind, c_obj.value, c_obj.raw_numeric)
-                        kind = c_obj.kind
-
-                    v_state = classify_value_state(c_obj.kind, c_obj.value, c_obj.raw_numeric, formula_txt, has_cache)
-                    state_counts[v_state] = state_counts.get(v_state, 0) + 1
-                    s_desc = self.style_map.get(style_id) if style_id is not None else None
-                    row_map[prev_col] = CellInfo(
-                        row=row_num,
-                        col=prev_col,
-                        coord=cell_coord(row_num, prev_col),
-                        display=disp,
-                        value=c_obj.value,
-                        raw_value=c_obj.raw_numeric,
-                        formula=formula_txt,
-                        has_cached_value=has_cache,
-                        kind=kind,
-                        value_state=v_state,
-                        style_id=style_id,
-                        number_format=s_desc.format_code if s_desc else "",
+                    ci = sc if isinstance(sc, CellInfo) else self._snapshot_cell_to_cell_info(
+                        sc, shared_anchors, include_formulas=include_formulas, no_cache_prefix=False
                     )
-                    if prev_col > obs_max_col:
-                        obs_max_col = prev_col
-                    if prev_col < obs_min_col:
-                        obs_min_col = prev_col
-
+                    state_counts[ci.value_state] = state_counts.get(ci.value_state, 0) + 1
+                    row_map[sc.col] = ci
+                    if sc.col > obs_max_col:
+                        obs_max_col = sc.col
+                    if sc.col < obs_min_col:
+                        obs_min_col = sc.col
                 if row_map:
                     rows_by_num[row_num] = row_map
                     row_order.append(row_num)
+                    cells_held += len(row_map)
+                    widest_row = max(widest_row, len(row_map))
+                    if (cells_held - widest_row) * 320 > cell_budget_bytes:
+                        raise AuditError("cell_budget")
+        else:
+            with self.borrow_reader("analysis") as reader:
+                target_sh = reader.sheets[sheet.index]
+                if not reader.accessible(target_sh) or not target_sh.part:
+                    raise AuditError("sheet_metadata", 2)
+                hidden_cols = {c for lo, hi in target_sh.hidden_columns for c in range(lo, hi + 1)}
+                last_row_seen = 0
+                tags_by_ns: dict[str, tuple[str, str, str, str]] = {}
+                shared_anchors = {}
+                cells_held = widest_row = 0
+                cell_budget_bytes = self.resources.available_bytes()
+
+                for path_nodes, elem in reader.spreadsheet(
+                    target_sh.part,
+                    "worksheet",
+                    retain=("sheetData/row",),
+                    conditional={"sheetData/row": lambda attrs: not hidden(attrs)},
+                ):
+                    if cancel_event and cancel_event.is_set():
+                        raise AuditError("cancelled", 130)
+                    row_num = integer(elem.get("r"), 1, MAX_ROW) if "r" in elem.attrib else last_row_seen + 1
+                    if row_num is None or not last_row_seen < row_num <= MAX_ROW:
+                        raise AuditError("row_order", 2)
+                    last_row_seen = row_num
+                    if row_num < min_row:
+                        continue
+                    if row_num > max_row:
+                        break
+                    if hidden(elem.attrib):
+                        continue
+                    if len(row_order) >= row_budget:
+                        scope_truncated = True
+                        break
+
+                    ns = path_nodes[-1][1:].split("}", 1)[0]
+                    tags = tags_by_ns.get(ns)
+                    if tags is None:
+                        tags = (q(ns, "c"), q(ns, "f"), q(ns, "v"), q(ns, "is"))
+                        tags_by_ns[ns] = tags
+                    c_tag, f_tag, v_tag, is_tag = tags
+
+                    row_map = {}
+                    prev_col = 0
+                    for child in elem:
+                        if child.tag != c_tag:
+                            continue
+                        loc = coord(child.get("r")) if "r" in child.attrib else (row_num, prev_col + 1)
+                        if not loc or loc[0] != row_num or not prev_col < loc[1] <= MAX_COL:
+                            raise AuditError("cell_order", 2)
+                        prev_col = loc[1]
+                        if prev_col in hidden_cols or prev_col < min_col or prev_col > max_col_bound:
+                            continue
+                        if prev_col - min_col + 1 > MAX_PREVIEW_COLS:
+                            scope_truncated = True
+                            continue
+
+                        style_id = integer(child.get("s"))
+                        c_obj = reader.cell(ns, child, row_num, prev_col, f_tag, v_tag, is_tag)
+                        has_formula = c_obj.formula is not None
+                        has_cache = bool(c_obj.cached) if has_formula else True
+                        if c_obj.kind == "blank" and not has_formula:
+                            continue
+
+                        if has_formula:
+                            raw_f = str(c_obj.formula or "")
+                            if c_obj.formula_kind == "shared" and c_obj.shared_index:
+                                if raw_f:
+                                    shared_anchors[c_obj.shared_index] = raw_f
+                                elif c_obj.shared_index in shared_anchors:
+                                    raw_f = f"{shared_anchors[c_obj.shared_index]}  [shared #{c_obj.shared_index}]"
+                                else:
+                                    raw_f = f"[shared formula #{c_obj.shared_index}]"
+                            formula_txt = self.resources.intern_text(
+                                raw_f if (raw_f.startswith("=") or raw_f.startswith("[")) else ("=" + raw_f)
+                            )
+                            if has_cache and c_obj.value is not None:
+                                disp = format_cell_display(c_obj.kind, c_obj.value, c_obj.raw_numeric)
+                            elif has_cache and c_obj.kind == "text":
+                                disp = str(c_obj.value or "")
+                            else:
+                                disp = (formula_txt if include_formulas else "")
+                            kind = "error" if c_obj.kind == "error" else "formula"
+                        else:
+                            formula_txt = None
+                            disp = format_cell_display(c_obj.kind, c_obj.value, c_obj.raw_numeric)
+                            kind = c_obj.kind
+
+                        v_state = classify_value_state(c_obj.kind, c_obj.value, c_obj.raw_numeric, formula_txt, has_cache)
+                        state_counts[v_state] = state_counts.get(v_state, 0) + 1
+                        s_desc = self.style_map.get(style_id) if style_id is not None else None
+                        row_map[prev_col] = CellInfo(
+                            row=row_num,
+                            col=prev_col,
+                            coord=cell_coord(row_num, prev_col),
+                            display=disp,
+                            value=c_obj.value,
+                            raw_value=c_obj.raw_numeric,
+                            formula=formula_txt,
+                            has_cached_value=has_cache,
+                            kind=kind,
+                            value_state=v_state,
+                            style_id=style_id,
+                            number_format=s_desc.format_code if s_desc else "",
+                        )
+                        if prev_col > obs_max_col:
+                            obs_max_col = prev_col
+                        if prev_col < obs_min_col:
+                            obs_min_col = prev_col
+
+                    if row_map:
+                        rows_by_num[row_num] = row_map
+                        row_order.append(row_num)
+                        cells_held += len(row_map)
+                        widest_row = max(widest_row, len(row_map))
+                        if (cells_held - widest_row) * 320 > cell_budget_bytes:
+                            raise AuditError("cell_budget")
 
         if obs_min_col > obs_max_col:
             obs_min_col = min_col
@@ -1166,10 +1610,14 @@ class WorkbookSession:
             else:
                 base = f"col_{col_letter(c_idx)}"
             cnt = used_hdrs.get(base, 0) + 1
+            while (base if cnt == 1 else f"{base}_{cnt}") in headers_out:
+                cnt += 1
             used_hdrs[base] = cnt
             headers_out.append(base if cnt == 1 else f"{base}_{cnt}")
 
         data_row_nums = [r for r in row_order if r != eff_hdr]
+        if len(data_row_nums) * len(col_indices) * 320 > cell_budget_bytes:
+            raise AuditError("cell_budget")
         rows_out: list[tuple[CellInfo, ...]] = []
         for r_num in data_row_nums:
             rm = rows_by_num[r_num]
@@ -1194,7 +1642,7 @@ class WorkbookSession:
 
         cov_status = (
             "leading_region"
-            if (scope_truncated or sheet.coverage in ("leading_region", "partial", "metadata"))
+            if scope_truncated
             else "exact"
         )
         ds = RegionDataset(
@@ -1218,7 +1666,9 @@ class WorkbookSession:
             scope_truncated=scope_truncated,
             value_state_counts=state_counts,
         )
-        est_bytes = 4096 + len(rows_out) * max(1, len(col_indices)) * 128
+        self.verify_source_unchanged()
+        self._check_cancel(cancel_event)
+        est_bytes = 4096 + len(rows_out) * max(1, len(col_indices)) * 384
         if est_bytes <= 24 * 1024 * 1024:
             self.resources.observation_cache.put(cache_key, ds, est_bytes)
         return ds
@@ -1228,6 +1678,10 @@ class WorkbookSession:
             if self._disposed:
                 return
             self._disposed = True
+        with self._analysis_lock:
+            if self._analysis_stack is not None:
+                self._analysis_stack.close()
+                self._analysis_stack = self._analysis_reader = None
         with self._interactive_lock:
             if self._interactive_stack is not None:
                 try:
@@ -1237,7 +1691,15 @@ class WorkbookSession:
                 self._interactive_stack = None
             self._interactive_reader = None
         with self._bg_lock:
+            self._working_cache = None
+            self._plan_cache = None
+            self.relation_reports.clear()
+            self.resources.adjust_usage("snapshot", -self._relation_bytes)
+            self._relation_bytes = 0
             self.scan_outputs.clear()
+            if self.snapshot is not None:
+                self.snapshot.close()
+                self.snapshot = None
             self.resources.clear_workbook_caches()
             try:
                 self._stack.close()

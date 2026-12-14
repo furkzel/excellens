@@ -18,6 +18,7 @@ from PySide6.QtGui import (
     QPolygonF,
 )
 from PySide6.QtWidgets import (
+    QGraphicsItem,
     QGraphicsPathItem,
     QGraphicsPolygonItem,
     QGraphicsRectItem,
@@ -337,6 +338,8 @@ class _RelTableCard(QGraphicsRectItem):
         self.setBrush(QBrush(QColor(pal["surface"])))
         self.setPen(QPen(QColor(pal["border_strong"]), 1.5))
         self.setFlag(QGraphicsRectItem.GraphicsItemFlag.ItemIsSelectable, True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setCacheMode(QGraphicsItem.CacheMode.DeviceCoordinateCache)
 
         hdr_bar = QGraphicsRectItem(0, 0, w, 28, self)
         hdr_bar.setBrush(QBrush(QColor(pal["node_calc_bg"])))
@@ -384,6 +387,7 @@ class RelationalDiagramView(ZoomableGraphView):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         self._scene = QGraphicsScene()
+        self._scene.setItemIndexMethod(QGraphicsScene.ItemIndexMethod.BspTreeIndex)
         super().__init__(self._scene, parent)
         self._theme = "light"
         self._report: RelationalDiscoveryReport | None = None
@@ -432,6 +436,10 @@ class RelationalDiagramView(ZoomableGraphView):
 
         pair_counts: dict[tuple[str, str], int] = {}
         active_rels = [r for r in report.inclusions if r.confirmation_status != "dismissed"]
+        # Keep all candidates in the table. Draw one ranked link per pair.
+        active_rels.sort(key=lambda r: (r.confirmation_status == "confirmed",
+                                        r.left_col.casefold() == r.right_col.casefold(),
+                                        r.inclusion_ratio, r.matched_distinct), reverse=True)
         pair_set = {(r.left_table, r.right_table) for r in active_rels}
         for rel in active_rels:
             b_l = centers.get(rel.left_table)
@@ -440,6 +448,8 @@ class RelationalDiagramView(ZoomableGraphView):
                 continue
             key = tuple(sorted((rel.left_table, rel.right_table)))
             occ = pair_counts.get(key, 0)
+            if occ:
+                continue
             pair_counts[key] = occ + 1
             y_stagger = (22.0 if occ % 2 == 1 else -22.0) if (rel.right_table, rel.left_table) in pair_set or occ > 0 else 0.0
 
@@ -476,12 +486,7 @@ class RelationalDiagramView(ZoomableGraphView):
             self._scene.addItem(arrow)
 
             lbl_txt = f"{rel.left_col} → {rel.right_col} ({rel.cardinality.replace('_', ':')})"
-            lbl = self._scene.addText(lbl_txt)
-            lbl.setDefaultTextColor(color)
-            lf = QFont()
-            lf.setPointSize(7)
-            lbl.setFont(lf)
-            lbl.setPos(cx - 55, (cy1 + cy2) / 2.0 - 12)
+            e_item.setToolTip(lbl_txt)
             self._svg_edges.append((sx, sy, tx, ty, lbl_txt, confirmed))
 
         self._scene.setSceneRect(self._scene.itemsBoundingRect().adjusted(-24, -24, 24, 24))

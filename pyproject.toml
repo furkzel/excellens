@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "excellens"
-version = "3.3.0"
-description = "Offline, read-only ExcelLens 3.3.0 universal spreadsheet reverse-engineering, statistical profiling, relational discovery, and analytical extraction desktop application (PySide6 Essentials) & CLI."
+version = "4.0.0"
+description = "Offline, read-only ExcelLens 4.0.0 universal spreadsheet reverse-engineering, statistical profiling, relational discovery, and analytical extraction desktop application (PySide6 Essentials) & CLI."
 readme = "README.md"
 license = { file = "LICENSE" }
 classifiers = [
@@ -14,7 +14,7 @@ classifiers = [
     "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.13",
 ]
-requires-python = ">=3.12"
+requires-python = "==3.13.*"
 dependencies = [
     "defusedxml==0.7.1",
 ]
@@ -68,3 +68,6 @@ py-modules = ["main", "check_environment"]
 
 [tool.setuptools.packages.find]
 include = ["src*"]
+
+[tool.setuptools.package-data]
+src = ["assets/*.svg", "assets/*.ico", "assets/*.png", "assets/ui/*.svg"]

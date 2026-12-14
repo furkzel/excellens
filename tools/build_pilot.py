@@ -17,7 +17,7 @@ from tools.wheel_manifest import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_BASENAME = "ExcelLens-v3.3.0-Windows.zip"
+DEFAULT_BASENAME = "ExcelLens-legacy-test-Windows.zip"
 V1 = "ExcelLens-V1.0.0-Workplace-Pilot.zip"
 V2 = "ExcelLens-V2.0.0-Workplace-Pilot.zip"
 V1_STABLE = "ExcelLens-1.0.0-Stable-Windows.zip"
@@ -29,6 +29,7 @@ V3_2_1_STABLE = "ExcelLens-v3.2.1-Windows.zip"
 V1_SHA256 = "ef0d8d9275188109b096c92609923c1a8319df03fbccd2ffcc74ad2e7cf1ab60"
 V1_STABLE_SHA256 = "37203be00d783339a72b1b3dcb76534f5cff57bfc3941272cca05925f377f4cb"
 PRESERVED_ARCHIVES = {
+    "ExcelLens-v3.3.0-Windows.zip": None,
     V1: V1_SHA256,
     V2: None,
     V1_STABLE: V1_STABLE_SHA256,
@@ -42,6 +43,31 @@ EXPLORER_WHEEL_GROUPS = frozenset({"core", "optional", "explorer"})
 MANIFEST = "MANIFEST.sha256"
 
 RUNTIME_ROOT_FILES = (
+    "BRAND.md",
+    "src/assets/excellens.svg",
+    "src/assets/excellens-mono.svg",
+    "src/assets/ui/check-accent-dark.svg",
+    "src/assets/ui/check-accent-light.svg",
+    "src/assets/ui/check-dark.svg",
+    "src/assets/ui/check-light.svg",
+    "src/assets/ui/chevron-down-dark.svg",
+    "src/assets/ui/chevron-down-disabled-dark.svg",
+    "src/assets/ui/chevron-down-disabled-light.svg",
+    "src/assets/ui/chevron-down-light.svg",
+    "src/assets/ui/chevron-right-dark.svg",
+    "src/assets/ui/chevron-right-light.svg",
+    "src/assets/ui/chevron-up-dark.svg",
+    "src/assets/ui/chevron-up-light.svg",
+    "src/assets/ui/switch-off-dark.svg",
+    "src/assets/ui/switch-off-light.svg",
+    "src/assets/ui/switch-on-dark.svg",
+    "src/assets/ui/switch-on-light.svg",
+    "src/assets/excellens.ico",
+    "src/assets/excellens-32.png",
+    "src/assets/excellens-256.png",
+    "LGPL-3.0.txt",
+    "CALAMINE_NOTICES.txt",
+    "GPL-3.0.txt",
     "main.py",
     "check_environment.py",
     "ExcelLens.cmd",
@@ -61,9 +87,9 @@ RUNTIME_ROOT_FILES = (
     "requirements-v2.txt",
     "requirements-arrow.txt",
     "requirements-experimental.txt",
-    "docs/INSTALL.md",
-    "docs/DEPENDENCIES.md",
-    "docs/RELEASE_NOTES_v3.3.0.md",
+    
+    
+    
     "wheelhouse/manifest.json",
     "wheelhouse/SHA256SUMS.txt",
 )

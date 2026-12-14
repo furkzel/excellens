@@ -1,6 +1,8 @@
 """Interactive Dependency Workspace: Workbook Map, Formula Lineage, External Links, Dependency Matrix."""
 from __future__ import annotations
 
+from .extract_dialog import suggested_path
+
 from collections import defaultdict
 import math
 from pathlib import Path
@@ -11,6 +13,7 @@ from PySide6.QtGui import (
     QBrush,
     QColor,
     QFont,
+    QFontMetrics,
     QImage,
     QPainter,
     QPainterPath,
@@ -39,8 +42,6 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSplitter,
     QTableView,
-    QTableWidget,
-    QTableWidgetItem,
     QTabWidget,
     QToolButton,
     QVBoxLayout,
@@ -78,16 +79,19 @@ def _parse_coord(coord_str: str) -> tuple[int, int] | None:
 
 
 class ZoomableGraphView(QGraphicsView):
-    """Smooth zoomable and pannable QGraphicsView for native Qt dependency graphs."""
+    """Smooth zoomable and pannable QGraphicsView with viewport caching & spatial BSP culling."""
 
     def __init__(self, scene: QGraphicsScene, parent: QWidget | None = None) -> None:
         super().__init__(scene, parent)
+        scene.setItemIndexMethod(QGraphicsScene.ItemIndexMethod.BspTreeIndex)
         self.setRenderHint(QPainter.RenderHint.Antialiasing)
         self.setRenderHint(QPainter.RenderHint.TextAntialiasing)
         self.setDragMode(QGraphicsView.DragMode.ScrollHandDrag)
         self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
         self.setResizeAnchor(QGraphicsView.ViewportAnchor.AnchorViewCenter)
         self.setViewportUpdateMode(QGraphicsView.ViewportUpdateMode.SmartViewportUpdate)
+        self.setOptimizationFlag(QGraphicsView.OptimizationFlag.DontAdjustForAntialiasing, True)
+        self.setCacheMode(QGraphicsView.CacheModeFlag.CacheBackground)
         self._zoom_factor = 1.0
 
     def wheelEvent(self, event: QWheelEvent) -> None:
@@ -124,7 +128,7 @@ class ZoomableGraphView(QGraphicsView):
 
 
 class _InteractiveNodeItem(QGraphicsRectItem):
-    """Clickable rounded node card in QGraphicsScene."""
+    """Clickable rounded node card in QGraphicsScene with LOD simplification."""
 
     def __init__(self, rect: QRectF, node_key: str, on_click, parent: QGraphicsItem | None = None) -> None:
         super().__init__(rect, parent)
@@ -132,11 +136,16 @@ class _InteractiveNodeItem(QGraphicsRectItem):
         self._on_click = on_click
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAcceptedMouseButtons(Qt.MouseButton.LeftButton)
+        self.setCacheMode(QGraphicsItem.CacheMode.DeviceCoordinateCache)
 
     def paint(self, painter: QPainter, option, widget=None) -> None:
         painter.setPen(self.pen())
         painter.setBrush(self.brush())
-        painter.drawRoundedRect(self.rect(), 8, 8)
+        lod = option.levelOfDetailFromTransform(painter.worldTransform()) if option is not None else 1.0
+        if lod < 0.35:
+            painter.drawRect(self.rect())
+        else:
+            painter.drawRoundedRect(self.rect(), 8, 8)
 
     def mousePressEvent(self, event) -> None:
         if event.button() == Qt.MouseButton.LeftButton and self._on_click:
@@ -211,6 +220,142 @@ def _draw_arrowhead(
     poly.setPen(QPen(Qt.PenStyle.NoPen))
     poly.setZValue(z_value)
     scene.addItem(poly)
+
+
+class _DependencyMapTableModel(QAbstractTableModel):
+    """Virtualized table model for Workbook Map directed dependency edges."""
+
+    def __init__(self, lang: str = "en", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._lang = lang
+        self._edges: tuple[DependencyEdge, ...] = ()
+
+    def set_lang(self, lang: str) -> None:
+        self._lang = lang
+        self.headerDataChanged.emit(Qt.Orientation.Horizontal, 0, 5)
+        if self._edges:
+            self.dataChanged.emit(self.index(0, 0), self.index(len(self._edges) - 1, 5))
+
+    def set_edges(self, edges: list[DependencyEdge] | tuple[DependencyEdge, ...]) -> None:
+        self.beginResetModel()
+        self._edges = tuple(edges)
+        self.endResetModel()
+
+    def clear(self) -> None:
+        if not self._edges:
+            return
+        self.beginResetModel()
+        self._edges = ()
+        self.endResetModel()
+
+    def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
+        return 0 if parent.isValid() else len(self._edges)
+
+    def columnCount(self, parent: QModelIndex = QModelIndex()) -> int:
+        return 0 if parent.isValid() else 6
+
+    def headerData(self, section: int, orientation: Qt.Orientation, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
+        if role != Qt.ItemDataRole.DisplayRole:
+            return None
+        if orientation == Qt.Orientation.Vertical:
+            return str(section + 1)
+        keys = ("dep_source", "dep_target", "dep_kind", "dep_count", "dep_status", "dep_samples")
+        return tr(self._lang, keys[section]) if 0 <= section < len(keys) else ""
+
+    def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
+        if not index.isValid() or role != Qt.ItemDataRole.DisplayRole:
+            return None
+        r, c = index.row(), index.column()
+        if not (0 <= r < len(self._edges)):
+            return None
+        e = self._edges[r]
+        if c == 0:
+            return e.source_sheet
+        if c == 1:
+            return e.target_sheet
+        if c == 2:
+            return localize_edge_kind(self._lang, e.edge_kind)
+        if c == 3:
+            return fmt_int(self._lang, e.ref_count)
+        if c == 4:
+            st_txt = localize_coverage(self._lang, e.resolution_status) if e.resolution_status in ("exact", "partial", "restricted") else (
+                "Çözüldü" if (self._lang == "tr" and e.resolution_status == "resolved") else e.resolution_status
+            )
+            return st_txt.replace("_", " ")
+        if c == 5:
+            return " | ".join(e.sample_refs[:3])
+        return None
+
+
+class _ExternalLinksTableModel(QAbstractTableModel):
+    """Virtualized table model for static external workbook/query links."""
+
+    def __init__(self, lang: str = "en", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._lang = lang
+        self._links: tuple[ExternalLinkItem, ...] = ()
+
+    def set_lang(self, lang: str) -> None:
+        self._lang = lang
+        self.headerDataChanged.emit(Qt.Orientation.Horizontal, 0, 6)
+
+    def set_links(self, links: list[ExternalLinkItem] | tuple[ExternalLinkItem, ...]) -> None:
+        self.beginResetModel()
+        self._links = tuple(links)
+        self.endResetModel()
+
+    def clear(self) -> None:
+        if not self._links:
+            return
+        self.beginResetModel()
+        self._links = ()
+        self.endResetModel()
+
+    def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
+        return 0 if parent.isValid() else len(self._links)
+
+    def columnCount(self, parent: QModelIndex = QModelIndex()) -> int:
+        return 0 if parent.isValid() else 7
+
+    def headerData(self, section: int, orientation: Qt.Orientation, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
+        if role != Qt.ItemDataRole.DisplayRole:
+            return None
+        if orientation == Qt.Orientation.Vertical:
+            return str(section + 1)
+        lang = self._lang
+        headers = (
+            "External Identity" if lang != "tr" else "Dış Kimlik",
+            "Type" if lang != "tr" else "Tür",
+            "Referring Sheet" if lang != "tr" else "Referans Veren Sayfa",
+            tr(lang, "dep_count"),
+            tr(lang, "dep_status"),
+            "Masked Target" if lang != "tr" else "Maskelenmiş Hedef",
+            tr(lang, "dep_samples"),
+        )
+        return headers[section] if 0 <= section < len(headers) else ""
+
+    def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
+        if not index.isValid() or role != Qt.ItemDataRole.DisplayRole:
+            return None
+        r, c = index.row(), index.column()
+        if not (0 <= r < len(self._links)):
+            return None
+        item = self._links[r]
+        if c == 0:
+            return item.workbook_identity
+        if c == 1:
+            return item.link_type
+        if c == 2:
+            return item.referring_sheet
+        if c == 3:
+            return f"{item.ref_count:,}"
+        if c == 4:
+            return item.resolution_status.replace("_", " ")
+        if c == 5:
+            return item.masked_target
+        if c == 6:
+            return ", ".join(item.sample_coords) or item.detail
+        return None
 
 
 class DependencyMatrixModel(QAbstractTableModel):
@@ -456,6 +601,10 @@ class DependenciesView(QWidget):
 
         # Kept as hidden/compat attributes; controlled via More menu & Drawer
         self._edge_limit = 100
+        self.map_focus = QComboBox()
+        self.map_focus.setMinimumWidth(145)
+        self.map_focus.setMaximumWidth(190)
+        self.map_focus.currentIndexChanged.connect(self._render_workbook_map)
         self.map_hide_iso_chk = QCheckBox()
         self.map_hide_iso_chk.toggled.connect(self._render_workbook_map)
 
@@ -507,6 +656,7 @@ class DependenciesView(QWidget):
         for lim in (100, 250, 0):
             self.map_more_menu.addAction(self._limit_actions[lim])
 
+        tb.addWidget(self.map_focus)
         tb.addWidget(self.map_search)
         tb.addWidget(self.map_filter)
         tb.addWidget(self.map_layout_combo)
@@ -593,14 +743,19 @@ class DependenciesView(QWidget):
         d_lay.addWidget(self.map_open_sheet_btn)
         bot_lay.addWidget(self.map_detail_card)
 
-        self.map_table = QTableWidget(0, 6)
+        self._map_table_model = _DependencyMapTableModel(self._lang, self)
+        self.map_table = QTableView()
+        self.map_table.setModel(self._map_table_model)
         self.map_table.setAlternatingRowColors(True)
-        self.map_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.map_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.map_table.setEditTriggers(QTableView.EditTrigger.NoEditTriggers)
+        self.map_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
+        self.map_table.setSelectionMode(QTableView.SelectionMode.SingleSelection)
+        self.map_table.setVerticalScrollMode(QTableView.ScrollMode.ScrollPerPixel)
+        self.map_table.verticalHeader().setDefaultSectionSize(26)
         self.map_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         self.map_table.horizontalHeader().setStretchLastSection(True)
-        self.map_table.itemClicked.connect(self._on_map_table_clicked)
-        self.map_table.itemDoubleClicked.connect(self._on_map_table_double_clicked)
+        self.map_table.clicked.connect(self._on_map_table_clicked)
+        self.map_table.doubleClicked.connect(self._on_map_table_double_clicked)
         bot_lay.addWidget(self.map_table, 1)
 
         splitter.addWidget(bottom)
@@ -718,13 +873,18 @@ class DependenciesView(QWidget):
         self.ext_view.setMinimumHeight(210)
         splitter.addWidget(self.ext_view)
 
-        self.ext_table = QTableWidget(0, 7)
+        self._ext_table_model = _ExternalLinksTableModel(self._lang, self)
+        self.ext_table = QTableView()
+        self.ext_table.setModel(self._ext_table_model)
         self.ext_table.setAlternatingRowColors(True)
-        self.ext_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.ext_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.ext_table.setEditTriggers(QTableView.EditTrigger.NoEditTriggers)
+        self.ext_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
+        self.ext_table.setSelectionMode(QTableView.SelectionMode.SingleSelection)
+        self.ext_table.setVerticalScrollMode(QTableView.ScrollMode.ScrollPerPixel)
+        self.ext_table.verticalHeader().setDefaultSectionSize(26)
         self.ext_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         self.ext_table.horizontalHeader().setStretchLastSection(True)
-        self.ext_table.itemDoubleClicked.connect(self._on_ext_table_double_clicked)
+        self.ext_table.doubleClicked.connect(self._on_ext_table_double_clicked)
         splitter.addWidget(self.ext_table)
         splitter.setSizes([240, 260])
         lay.addWidget(splitter, 1)
@@ -838,14 +998,7 @@ class DependenciesView(QWidget):
         self.map_open_sheet_btn.setText(tr(lang, "dep_open_sheet"))
         self.map_inspect_btn.setText(tr(lang, "dep_inspect_further"))
 
-        self.map_table.setHorizontalHeaderLabels([
-            tr(lang, "dep_source"),
-            tr(lang, "dep_target"),
-            tr(lang, "dep_kind"),
-            tr(lang, "dep_count"),
-            tr(lang, "dep_status"),
-            tr(lang, "dep_samples"),
-        ])
+        self._map_table_model.set_lang(lang)
 
         self.legend_lbl.setText(
             "Legend:  ● Parameter/Input   ● Raw Data   ● Calculation   ● Summary/Dashboard   ● Pivot   ● External   ● Restricted   — Solid: Static internal   -- Dashed: External / Unresolved"
@@ -864,15 +1017,7 @@ class DependenciesView(QWidget):
             self.lin_impact_lbl.setText(tr(lang, "dep_impact_disclaimer"))
 
         self.ext_banner_lbl.setText(tr(lang, "dep_ext_banner"))
-        self.ext_table.setHorizontalHeaderLabels([
-            "External Identity" if lang != "tr" else "Dış Kimlik",
-            "Type" if lang != "tr" else "Tür",
-            "Referring Sheet" if lang != "tr" else "Referans Veren Sayfa",
-            tr(lang, "dep_count"),
-            tr(lang, "dep_status"),
-            "Masked Target" if lang != "tr" else "Maskelenmiş Hedef",
-            tr(lang, "dep_samples"),
-        ])
+        self._ext_table_model.set_lang(lang)
 
         self.mat_hint_lbl.setText(tr(lang, "dep_matrix_hint"))
         self.mat_search.setPlaceholderText(tr(lang, "sheets_filter"))
@@ -900,13 +1045,27 @@ class DependenciesView(QWidget):
         self._selected_map_edge = None
         self._current_lineage = None
         self._selected_lineage_node = None
+        self.map_focus.clear()
+        self.map_detail_lbl.clear()
+        self.map_count_lbl.clear()
+        self.map_view.resetTransform()
+        self.map_search.clear()
+        self.subtabs.setCurrentIndex(0)
+        self.lin_detail_lbl.clear()
+        self.lin_impact_lbl.clear()
+        self.lin_focus_node_btn.hide()
+        self.lin_jump_btn.hide()
+        self.path_result_lbl.clear()
+        self.tech_summary_lbl.clear()
+        self._last_map_nodes = []
+        self._last_map_edges_svg = []
         self._lineage_formula_keys.clear()
         self.map_scene.clear()
-        self.map_table.setRowCount(0)
+        self._map_table_model.clear()
         self.lin_scene.clear()
         self.lin_combo.clear()
         self.ext_scene.clear()
-        self.ext_table.setRowCount(0)
+        self._ext_table_model.clear()
         self.matrix_model.set_data_source(None, [])
         for _, v_lbl in self.metric_labels.values():
             v_lbl.setText("—")
@@ -921,6 +1080,19 @@ class DependenciesView(QWidget):
         self.path_result_lbl.setText("")
 
         acc_names = [s.name for s in overview.sheets if s.accessible]
+        previous = self.map_focus.currentData() if self.map_focus.count() else None
+        gm = intelligence.graph_metrics
+        primary = gm.most_referenced_sheet[0] if gm and gm.most_referenced_sheet else ""
+        self.map_focus.blockSignals(True)
+        self.map_focus.clear()
+        self.map_focus.addItem("Tüm ağ" if self._lang == "tr" else "Whole network", "")
+        for name in acc_names:
+            self.map_focus.addItem(name, name)
+        default = primary or next((e.source_sheet for e in intelligence.edges if e.source_sheet in acc_names), "")
+        if not default and acc_names:
+            default = max((s for s in overview.sheets if s.accessible), key=lambda sh: sh.formula_cells).name
+        self.map_focus.setCurrentIndex(max(0, self.map_focus.findData(default if previous is None else previous)))
+        self.map_focus.blockSignals(False)
         for cb in (self.path_from_combo, self.path_to_combo):
             cb.blockSignals(True)
             cb.clear()
@@ -1002,7 +1174,7 @@ class DependenciesView(QWidget):
         rect = self.map_scene.itemsBoundingRect()
         if rect.isEmpty():
             return
-        dest, _ = QFileDialog.getSaveFileName(self, tr(self._lang, "export_png"), "workbook_map.png", "PNG (*.png)")
+        dest, _ = QFileDialog.getSaveFileName(self, tr(self._lang, "export_png"), suggested_path("workbook_map.png"), "PNG (*.png)")
         if not dest:
             return
         img = QImage(1400, 860, QImage.Format.Format_ARGB32)
@@ -1017,7 +1189,7 @@ class DependenciesView(QWidget):
     def _export_map_svg(self) -> None:
         if not self._last_map_nodes:
             return
-        dest, _ = QFileDialog.getSaveFileName(self, tr(self._lang, "export_svg"), "workbook_map.svg", "SVG (*.svg)")
+        dest, _ = QFileDialog.getSaveFileName(self, tr(self._lang, "export_svg"), suggested_path("workbook_map.svg"), "SVG (*.svg)")
         if not dest:
             return
         svg = render_graph_to_svg(
@@ -1113,11 +1285,18 @@ class DependenciesView(QWidget):
                 continue
             all_matching.append(e)
 
+        total = len(all_matching)
+        focus = self.map_focus.currentData() if not (term or self._highlighted_path_nodes) else None
+        if focus:
+            all_matching = [e for e in all_matching if focus in (e.source_sheet, e.target_sheet)]
+            all_matching.sort(key=lambda e: -e.ref_count)
         shown_edges = all_matching if limit == 0 else all_matching[:limit]
         self._filtered_map_edges = shown_edges
         self.map_count_lbl.setText(
-            tr(self._lang, "dep_edge_count_status", shown=len(shown_edges), total=len(all_matching))
+            tr(self._lang, "dep_edge_count_status", shown=len(shown_edges), total=total)
         )
+        if focus:
+            self.map_count_lbl.setToolTip(("Odak" if self._lang == "tr" else "Focus") + f" · {focus}")
         self._populate_map_table(shown_edges)
 
         # Build visible node set (optionally hiding isolated sheets)
@@ -1133,7 +1312,7 @@ class DependenciesView(QWidget):
             if term and term not in sh.name.casefold() and term not in label.casefold():
                 continue
             key = sh.name if sh.accessible else sh.alias
-            if hide_iso and key not in connected_in_shown:
+            if (hide_iso or focus) and key != focus and key not in connected_in_shown:
                 continue
             if key not in seen_nodes:
                 seen_nodes.add(key)
@@ -1160,7 +1339,14 @@ class DependenciesView(QWidget):
         h_gap, v_gap = 264.0, 84.0
         positions: dict[str, tuple[float, float]] = {}
 
-        if layout_mode == "grid" or (max_layer == 0 and len(shown_edges) == 0):
+        if focus and layout_mode != "grid":
+            positions[focus] = (0.0, 0.0)
+            upstream = {e.source_sheet for e in shown_edges if e.target_sheet == focus}
+            for side in (-1, 1):
+                peers = [nm for nm in node_names if nm != focus and (nm in upstream) == (side < 0)]
+                for ix, nm in enumerate(peers):
+                    positions[nm] = (side * h_gap, (ix - (len(peers) - 1) / 2) * v_gap)
+        elif layout_mode == "grid" or (max_layer == 0 and len(shown_edges) == 0):
             cols = max(2, min(5, math.ceil(math.sqrt(len(node_names)))))
             for idx, nm in enumerate(node_names):
                 r, c = divmod(idx, cols)
@@ -1375,9 +1561,10 @@ class DependenciesView(QWidget):
             rect_item.setZValue(3.0)
             self.map_scene.addItem(rect_item)
 
-            short_t = title if len(title) <= 23 else title[:21] + "…"
-            t_item = QGraphicsTextItem(short_t)
             tf = QFont("Segoe UI", 9, QFont.Weight.Bold)
+            short_t = QFontMetrics(tf).elidedText(title, Qt.TextElideMode.ElideMiddle, int(node_w - 26))
+            t_item = QGraphicsTextItem(short_t)
+            t_item.setToolTip(title)
             t_item.setFont(tf)
             t_item.setDefaultTextColor(QColor(pal["ink"]))
             t_item.setPos(cx - node_w / 2 + 10, cy - node_h / 2 + 7)
@@ -1396,19 +1583,14 @@ class DependenciesView(QWidget):
             self.map_scene.addItem(s_item)
 
         self.map_scene.setSceneRect(self.map_scene.itemsBoundingRect().adjusted(-36, -36, 36, 36))
+        if focus:
+            self.map_view.centerOn(0.0, 0.0)
 
     def _populate_map_table(self, edges: list[DependencyEdge]) -> None:
-        self.map_table.setRowCount(len(edges))
-        for r, e in enumerate(edges):
-            self.map_table.setItem(r, 0, QTableWidgetItem(e.source_sheet))
-            self.map_table.setItem(r, 1, QTableWidgetItem(e.target_sheet))
-            self.map_table.setItem(r, 2, QTableWidgetItem(localize_edge_kind(self._lang, e.edge_kind)))
-            self.map_table.setItem(r, 3, QTableWidgetItem(fmt_int(self._lang, e.ref_count)))
-            st_txt = localize_coverage(self._lang, e.resolution_status) if e.resolution_status in ("exact", "partial", "restricted") else (
-                "Çözüldü" if (self._lang == "tr" and e.resolution_status == "resolved") else e.resolution_status
-            )
-            self.map_table.setItem(r, 4, QTableWidgetItem(st_txt))
-            self.map_table.setItem(r, 5, QTableWidgetItem(" | ".join(e.sample_refs[:3])))
+        self._map_table_model.set_edges(edges)
+        for col in range(5):
+            hdr = self._map_table_model.headerData(col, Qt.Orientation.Horizontal)
+            self.map_table.setColumnWidth(col, max(88, self.map_table.fontMetrics().horizontalAdvance(str(hdr or "")) + 32))
 
     def _on_map_node_clicked(self, node_key: str) -> None:
         self._selected_map_node = None if self._selected_map_node == node_key else node_key
@@ -1423,11 +1605,12 @@ class DependenciesView(QWidget):
             self._update_map_selection_strip()
             self._render_workbook_map()
 
-    def _on_map_table_clicked(self, item: QTableWidgetItem) -> None:
-        self._on_map_edge_clicked(item.row())
+    def _on_map_table_clicked(self, index: QModelIndex) -> None:
+        if index.isValid():
+            self._on_map_edge_clicked(index.row())
 
-    def _on_map_table_double_clicked(self, item: QTableWidgetItem) -> None:
-        r = item.row()
+    def _on_map_table_double_clicked(self, index: QModelIndex) -> None:
+        r = index.row() if index.isValid() else -1
         if 0 <= r < len(self._filtered_map_edges):
             e = self._filtered_map_edges[r]
             if self._overview:
@@ -1710,15 +1893,7 @@ class DependenciesView(QWidget):
         self.ext_scene.setBackgroundBrush(QBrush(QColor(pal["surface"])))
 
         links = self._intel.external_links if self._intel else []
-        self.ext_table.setRowCount(len(links))
-        for r, item in enumerate(links):
-            self.ext_table.setItem(r, 0, QTableWidgetItem(item.workbook_identity))
-            self.ext_table.setItem(r, 1, QTableWidgetItem(item.link_type))
-            self.ext_table.setItem(r, 2, QTableWidgetItem(item.referring_sheet))
-            self.ext_table.setItem(r, 3, QTableWidgetItem(f"{item.ref_count:,}"))
-            self.ext_table.setItem(r, 4, QTableWidgetItem(item.resolution_status))
-            self.ext_table.setItem(r, 5, QTableWidgetItem(item.masked_target))
-            self.ext_table.setItem(r, 6, QTableWidgetItem(", ".join(item.sample_coords) or item.detail))
+        self._ext_table_model.set_links(links)
 
         if not links or self._overview is None:
             txt = self.ext_scene.addText(tr(self._lang, "dep_ext_empty"))
@@ -1783,7 +1958,7 @@ class DependenciesView(QWidget):
             t1.setPos(nx - node_w / 2 + 8, ny - node_h / 2 + 5)
             self.ext_scene.addItem(t1)
 
-            t2 = QGraphicsTextItem(f"{it.link_type} · {it.resolution_status}"[:30])
+            t2 = QGraphicsTextItem(f"{it.link_type} · {it.resolution_status}".replace("_", " ")[:30])
             sf = QFont()
             sf.setPointSize(7)
             t2.setFont(sf)
@@ -1793,10 +1968,10 @@ class DependenciesView(QWidget):
 
         self.ext_scene.setSceneRect(self.ext_scene.itemsBoundingRect().adjusted(-30, -30, 30, 30))
 
-    def _on_ext_table_double_clicked(self, item: QTableWidgetItem) -> None:
-        if self._intel is None or self._overview is None:
+    def _on_ext_table_double_clicked(self, index: QModelIndex) -> None:
+        if self._intel is None or self._overview is None or not index.isValid():
             return
-        r = item.row()
+        r = index.row()
         if 0 <= r < len(self._intel.external_links):
             link = self._intel.external_links[r]
             if any(s.name == link.referring_sheet and s.accessible for s in self._overview.sheets):

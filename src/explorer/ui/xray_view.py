@@ -1,6 +1,8 @@
 """Redesigned Workbook X-Ray spatial anatomy workspace and architectural minimap."""
 from __future__ import annotations
 
+from .extract_dialog import suggested_path
+
 import math
 from pathlib import Path
 
@@ -480,9 +482,20 @@ class XRayCanvasWidget(QWidget):
                 )
                 painter.fillRect(uninsp_r, QBrush(QColor(pal["xray_uninspected"]), Qt.BrushStyle.BDiagPattern))
 
+        # Viewport coordinate window for spatial culling
+        vis_c_min = max(1, int((pr.left() - tx.origin_x) / max(1e-6, tx.sx)) + 1)
+        vis_c_max = min(tx.max_col, int((pr.right() - tx.origin_x) / max(1e-6, tx.sx)) + 2)
+        vis_r_min = max(1, int((pr.top() - tx.origin_y) / max(1e-6, tx.sy)) + 1)
+        vis_r_max = min(tx.max_row, int((pr.bottom() - tx.origin_y) / max(1e-6, tx.sy)) + 2)
+
+        def _in_view(r1: int, c1: int, r2: int, c2: int) -> bool:
+            return not (r2 < vis_r_min or r1 > vis_r_max or c2 < vis_c_min or c1 > vis_c_max)
+
         # Soft region role fills & header accents in architecture / regions modes
         if (self._layer in ("architecture", "regions") or self._minimap) and self._show_regions:
             for reg in self._map.regions:
+                if not _in_view(reg.first_row, reg.first_col, reg.last_row, reg.last_col):
+                    continue
                 rx, ry, rw, rh = tx.rect_to_px(reg.first_row, reg.first_col, reg.last_row, reg.last_col)
                 rcol = QColor(region_role_color(pal, reg))
                 fill_c = QColor(rcol)
@@ -494,12 +507,6 @@ class XRayCanvasWidget(QWidget):
                     hdr_c = QColor(pal["teal"])
                     hdr_c.setAlpha(70)
                     painter.fillRect(QRectF(hx, hy, hw, hh), hdr_c)
-
-        # Sparse tiles with viewport culling
-        vis_c_min = max(1, int((pr.left() - tx.origin_x) / max(1e-6, tx.sx)) + 1)
-        vis_c_max = min(tx.max_col, int((pr.right() - tx.origin_x) / max(1e-6, tx.sx)) + 2)
-        vis_r_min = max(1, int((pr.top() - tx.origin_y) / max(1e-6, tx.sy)) + 1)
-        vis_r_max = min(tx.max_row, int((pr.bottom() - tx.origin_y) / max(1e-6, tx.sy)) + 2)
 
         color_cache: dict[str, QColor] = {}
         painter.setPen(Qt.PenStyle.NoPen)
@@ -540,6 +547,8 @@ class XRayCanvasWidget(QWidget):
             lbl_font = QFont("Segoe UI", 8, QFont.Weight.DemiBold)
             fm_lbl = QFontMetricsF(lbl_font)
             for reg in self._map.regions:
+                if not _in_view(reg.first_row, reg.first_col, reg.last_row, reg.last_col):
+                    continue
                 rx, ry, rw, rh = tx.rect_to_px(reg.first_row, reg.first_col, reg.last_row, reg.last_col)
                 rcol = QColor(region_role_color(pal, reg))
                 is_sel = reg.region_id == self._selected_region_id
@@ -553,7 +562,7 @@ class XRayCanvasWidget(QWidget):
                 painter.drawRect(QRectF(rx, ry, rw, rh))
 
                 if not self._minimap and self._show_labels and rw >= 54.0 and rh >= 20.0:
-                    lbl = f"{reg.name} [{reg.cell_range}]"
+                    lbl = f"≈ {reg.cell_range}" if reg.source == "detected_block" else f"{reg.name} [{reg.cell_range}]"
                     if fm_lbl.horizontalAdvance(lbl) > rw - 10.0:
                         lbl = reg.name
                     tw_txt = min(rw - 8.0, fm_lbl.horizontalAdvance(lbl) + 12.0)
@@ -580,6 +589,8 @@ class XRayCanvasWidget(QWidget):
                 painter.setPen(QPen(pv_c, 1.8))
                 painter.setBrush(pv_fill)
                 for _, r1, c1, r2, c2 in self._map.pivot_bounds:
+                    if not _in_view(r1, c1, r2, c2):
+                        continue
                     rx, ry, rw, rh = tx.rect_to_px(r1, c1, r2, c2)
                     painter.drawRect(QRectF(rx, ry, rw, rh))
 
@@ -590,6 +601,8 @@ class XRayCanvasWidget(QWidget):
                 painter.setPen(QPen(ob_c, 1.5))
                 painter.setBrush(ob_fill)
                 for _, _, r1, c1, r2, c2 in self._map.object_bounds:
+                    if not _in_view(r1, c1, r2, c2):
+                        continue
                     rx, ry, rw, rh = tx.rect_to_px(r1, c1, r2, c2)
                     painter.drawRect(QRectF(rx, ry, rw, rh))
 
@@ -599,9 +612,15 @@ class XRayCanvasWidget(QWidget):
             m_fill.setAlpha(60)
             painter.setPen(QPen(m_c, 1.2))
             painter.setBrush(m_fill)
-            for r1, c1, r2, c2 in self._map.merges[:500]:
+            drawn_merges = 0
+            for r1, c1, r2, c2 in self._map.merges:
+                if not _in_view(r1, c1, r2, c2):
+                    continue
                 rx, ry, rw, rh = tx.rect_to_px(r1, c1, r2, c2)
                 painter.drawRect(QRectF(rx, ry, rw, rh))
+                drawn_merges += 1
+                if drawn_merges >= 1500:
+                    break
 
         if eff_layer == "named_ranges":
             n_c = QColor(pal["teal"])
@@ -610,6 +629,8 @@ class XRayCanvasWidget(QWidget):
             painter.setPen(QPen(n_c, 1.5))
             painter.setBrush(n_fill)
             for _, r1, c1, r2, c2 in self._map.named_bounds:
+                if not _in_view(r1, c1, r2, c2):
+                    continue
                 rx, ry, rw, rh = tx.rect_to_px(r1, c1, r2, c2)
                 painter.drawRect(QRectF(rx, ry, rw, rh))
 
@@ -1012,6 +1033,11 @@ class XRayView(QWidget):
         self.retranslate(self._lang)
 
     def set_xray_map(self, xray_map: XRaySheetMap | None) -> None:
+        if xray_map is not None and self.canvas._map is xray_map:
+            self._populate_regions_list()
+            self.canvas.release_buffers()
+            self.canvas.update()
+            return
         self._last_loc = None
         self._last_reg = None
         self.open_btn.setEnabled(False)
@@ -1040,7 +1066,8 @@ class XRayView(QWidget):
             return
         for reg in xmap.regions:
             kind_txt = localize_region_kind(self._lang, reg.region_kind)
-            item = QListWidgetItem(f"{reg.name} [{reg.cell_range}]\n{kind_txt}")
+            title = f"≈ {reg.cell_range}" if reg.source == "detected_block" else f"{reg.name} [{reg.cell_range}]"
+            item = QListWidgetItem(f"{title}\n{kind_txt}")
             item.setData(Qt.ItemDataRole.UserRole, reg)
             item.setToolTip(f"{reg.name} [{reg.cell_range}] — {kind_txt}")
             self.regions_list.addItem(item)
@@ -1116,7 +1143,7 @@ class XRayView(QWidget):
         dest, _ = QFileDialog.getSaveFileName(
             self,
             tr(self._lang, "export_png_full" if full_sheet else "export_png"),
-            f"{self.canvas._map.sheet_name}_xray_{suffix}.png",
+            suggested_path(f"{self.canvas._map.sheet_name}_xray_{suffix}.png"),
             "PNG (*.png)",
         )
         if dest:
@@ -1128,7 +1155,7 @@ class XRayView(QWidget):
         dest, _ = QFileDialog.getSaveFileName(
             self,
             tr(self._lang, "export_svg"),
-            f"{self.canvas._map.sheet_name}_xray.svg",
+            suggested_path(f"{self.canvas._map.sheet_name}_xray.svg"),
             "SVG (*.svg)",
         )
         if dest:

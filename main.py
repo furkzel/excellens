@@ -688,6 +688,9 @@ def main(argv=None):
             if args.check:
                 raise AuditError("arguments", 2)
             from src.explorer.app import launch as launch_explorer
+            if not any(a == "--lang" or a.startswith("--lang=") for a in argv):
+                from PySide6.QtCore import QLocale
+                args.lang = "tr" if QLocale.system().language() == QLocale.Language.Turkish else "en"
             return launch_explorer(initial_path=args.source, lang=args.lang)
         if args.check:
             if args.source is not None:

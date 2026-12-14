@@ -2,16 +2,18 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 import threading
 from typing import Any
 import uuid
 
+from src.security import AuditError
+
 from .interpretation import project_region
 from .models import CellInfo, RegionInfo, SheetSummary
-from .relational import analyze_join_pair
+from .relational import _norm_key_token, analyze_join_pair
 from .session import RegionDataset, WorkbookSession, cell_coord, col_letter, format_cell_display
 from .working_view import (
     ColumnFilterSpec,
@@ -124,6 +126,8 @@ class TransformExecutionResult:
     page_index: int
     page_size: int
     total_pages: int
+    column_ids: tuple[str, ...] = ()
+    header_row: int | None = None
 
 
 def _mk_val_cell(row: int, col: int, disp: str, val: Any, kind: str, v_state: str, orig: CellInfo | None = None) -> CellInfo:
@@ -133,7 +137,10 @@ def _mk_val_cell(row: int, col: int, disp: str, val: Any, kind: str, v_state: st
         coord=orig.coord if orig else cell_coord(row, col),
         display=disp,
         value=val,
-        raw_value=orig.raw_value if orig else None,
+        raw_value=(
+            orig.raw_value if orig and v_state == "conversion_failed"
+            else str(val) if val is not None else None
+        ),
         formula=orig.formula if orig else None,
         has_cached_value=orig.has_cached_value if orig else True,
         kind=kind,
@@ -155,7 +162,7 @@ def _cast_cell(cell: CellInfo, target_type: str) -> tuple[CellInfo, bool]:
                 iv = int(cell.value)
             else:
                 d = Decimal(raw.replace(",", ""))
-                if d != d.to_integral_value():
+                if not d.is_finite() or d.adjusted() > 308 or d != d.to_integral_value():
                     raise ValueError("non-integer")
                 iv = int(d)
             vs = "numeric_zero" if iv == 0 else "value"
@@ -165,6 +172,8 @@ def _cast_cell(cell: CellInfo, target_type: str) -> tuple[CellInfo, bool]:
     if target_type == "decimal":
         try:
             d = Decimal(raw.replace(",", "").rstrip("%"))
+            if not d.is_finite() or abs(d.adjusted()) > 324:
+                raise ValueError("Invalid decimal")
             vs = "numeric_zero" if d == 0 else "value"
             return _mk_val_cell(cell.row, cell.col, format_cell_display("number", d, str(d)), d, "number", vs, cell), False
         except (InvalidOperation, ValueError):
@@ -190,13 +199,19 @@ def _cast_cell(cell: CellInfo, target_type: str) -> tuple[CellInfo, bool]:
     return cell, False
 
 
+def _group_token(cell: CellInfo) -> str:
+    if cell.kind == "text":
+        return f"text:{cell.value_state}:{cell.value if cell.value is not None else cell.display}"
+    return _norm_key_token(cell) or f"{cell.value_state}:{cell.display}"
+
+
 def _sort_key_multi(row: list[CellInfo], col_specs: list[tuple[int, bool]]) -> tuple[Any, ...]:
     # Build deterministic sortable tuple for multi-column sorting (missing always last)
     keys: list[Any] = []
     for ci, asc in col_specs:
         c = row[ci]
         if c.value_state in ("empty", "empty_string", "placeholder_text", "missing_formula_cache"):
-            keys.append((3, 0, c.row))
+            keys.append((3, 0, 0))
             continue
         nv = _cell_numeric_val(c)
         if nv is not None:
@@ -207,7 +222,6 @@ def _sort_key_multi(row: list[CellInfo], col_specs: list[tuple[int, bool]]) -> t
             keys.append((0, 1, txt))
         else:
             keys.append((0, 1, tuple(-ord(ch) for ch in txt) + (1,)))
-    keys.append(row[0].row if row else 0)
     return tuple(keys)
 
 
@@ -223,7 +237,58 @@ def execute_transform_plan(
     materialize_all: bool = False,
     cancel_event: threading.Event | None = None,
 ) -> TransformExecutionResult:
+    """One committed result per session. Pagination never changes the query."""
+    session.verify_source_unchanged()
+    session._check_cancel(cancel_event)
+    key = (sheet.index, repr(plan), full_scope, row_budget, repr(session.interpretation_overrides),
+           repr(session.semantic_role_overrides), repr(session.manual_regions))
+    cached = session._plan_cache
+    if cached and cached[0] == key:
+        result = cached[1]
+    else:
+        result = _materialize(session, sheet, plan, full_scope=full_scope,
+                              row_budget=row_budget, cancel_event=cancel_event)
+        session._check_cancel(cancel_event)
+        session.verify_source_unchanged()
+        estimate = sum(32 + len(row) * 256 for row in result.rows)
+        if estimate <= session.resources.config.ram_budget_mb * (1 << 18):
+            session._plan_cache = (key, result)
+    if materialize_all:
+        return replace(result, page_size=page_size)
+    pages = max(1, (result.result_row_count + page_size - 1) // page_size)
+    index = min(max(page_index, 0), pages - 1)
+    page = slice(index * page_size, (index + 1) * page_size)
+    return replace(result, rows=result.rows[page], source_row_numbers=result.source_row_numbers[page],
+                   page_size=page_size, page_index=index, total_pages=pages)
+
+
+def plan_dataset(session, sheet, plan, full_scope, cancel_event):
+    """Keep the committed plan and physical row identities when profiling the result."""
+    result = execute_transform_plan(session, sheet, plan, full_scope=full_scope,
+                                    materialize_all=True, cancel_event=cancel_event)
+    reg = plan.region
+    return RegionDataset(
+        workbook_sha=session.overview.sha256_prefix, file_name=session.path.name,
+        sheet_name=sheet.name, region_id=reg.region_id if reg else "__sheet__",
+        region_name=result.region_name, cell_range=reg.cell_range if reg else sheet.declared_dimension or "",
+        headers=result.headers, col_indices=tuple(range(1, len(result.headers)+1)),
+        row_numbers=result.source_row_numbers, rows=result.rows, header_row=result.header_row,
+        detected_kind="transformed", projection_mode=result.projection_mode, interpretation_status="transformed",
+        inspected_rows=result.result_row_count, total_rows_estimate=result.result_row_count,
+        coverage_status=result.coverage_status, scope_truncated=result.scope_truncated,
+        value_state_counts=dict(Counter(c.value_state for row in result.rows for c in row)),
+    )
+
+
+def _materialize(session, sheet, plan, *, row_budget, full_scope, cancel_event):
     """Execute an ordered non-destructive TransformPlan over a projected RegionDataset."""
+    def checkpoint() -> None:
+        if cancel_event and cancel_event.is_set():
+            raise AuditError("cancelled", 130)
+
+    checkpoint()
+    if plan.sheet_name != sheet.name:
+        raise ValueError("Transformation belongs to a different sheet.")
     eff_budget = MAX_FULL_TRANSFORM_ROWS if full_scope else row_budget
     hdr_step = next((s for s in plan.steps if s.enabled and s.op == "select_header"), None)
     eff_hdr = hdr_step.params.get("header_row") if hdr_step else plan.header_row_override
@@ -239,10 +304,12 @@ def execute_transform_plan(
     )
 
     headers = list(ds.headers)
+    # Coordinates remain stable when a visible field is moved or renamed.
+    column_ids = [f"{sheet.alias}/{ds.region_id}/{ds.projection_mode}/{ci}" for ci in ds.col_indices]
     rows: list[list[CellInfo]] = [list(r) for r in ds.rows]
     src_rows: list[int | None] = list(ds.row_numbers)
     orig_count = len(rows)
-    scope_truncated = ds.scope_truncated
+    scope_truncated = ds.scope_truncated or ds.coverage_status != "exact"
     excluded_filters = 0
     dups_removed = 0
     conv_failures = 0
@@ -252,8 +319,7 @@ def execute_transform_plan(
 
     if not plan.use_original_view:
         for step in plan.steps:
-            if cancel_event and cancel_event.is_set():
-                break
+            checkpoint()
             if not step.enabled or step.op == "select_header":
                 continue
 
@@ -274,6 +340,7 @@ def execute_transform_plan(
                 new_rows: list[list[CellInfo]] = []
                 new_src: list[int | None] = []
                 for r_i, row in enumerate(rows):
+                    checkpoint()
                     if matches_column_filter(row[ci], fspec):
                         new_rows.append(row)
                         new_src.append(src_rows[r_i])
@@ -299,6 +366,7 @@ def execute_transform_plan(
                 if keep:
                     idxs = [headers.index(c) for c in keep]
                     headers = [headers[i] for i in idxs]
+                    column_ids = [column_ids[i] for i in idxs]
                     rows = [[r[i] for i in idxs] for r in rows]
                     affected_cols.extend(keep)
                     summaries.append(f"Select {len(keep)} column(s)")
@@ -327,6 +395,7 @@ def execute_transform_plan(
                 if col_name in headers:
                     ci = headers.index(col_name)
                     for row in rows:
+                        checkpoint()
                         new_c, failed = _cast_cell(row[ci], tgt)
                         row[ci] = new_c
                         if failed:
@@ -340,6 +409,7 @@ def execute_transform_plan(
                 collapse = bool(step.params.get("collapse", True))
                 idxs = [headers.index(c) for c in cols_req if c in headers]
                 for row in rows:
+                    checkpoint()
                     for ci in idxs:
                         c = row[ci]
                         if c.kind == "text" and c.display:
@@ -356,6 +426,7 @@ def execute_transform_plan(
                 repl = str(step.params.get("replacement", ""))
                 idxs = [headers.index(c) for c in cols_req if c in headers]
                 for row in rows:
+                    checkpoint()
                     for ci in idxs:
                         c = row[ci]
                         if c.display.strip().casefold() in placeholders:
@@ -371,7 +442,8 @@ def execute_transform_plan(
                 new_rows = []
                 new_src = []
                 for r_i, row in enumerate(rows):
-                    key = tuple(row[ci].display for ci in idxs)
+                    checkpoint()
+                    key = tuple(_group_token(row[ci]) for ci in idxs)
                     if key in seen_keys:
                         dups_removed += 1
                     else:
@@ -388,17 +460,20 @@ def execute_transform_plan(
                 if not aggs:
                     aggs = [(headers[0], "count", "row_count")]
                 g_idxs = [headers.index(c) for c in grp_cols]
+                column_ids = [column_ids[i] for i in g_idxs] + [f"{step.step_id}/agg/{j}" for j in range(len(aggs))]
                 groups: dict[tuple[str, ...], list[list[CellInfo]]] = defaultdict(list)
                 for row in rows:
-                    gk = tuple(row[gi].display for gi in g_idxs)
+                    checkpoint()
+                    gk = tuple(_group_token(row[gi]) for gi in g_idxs)
                     groups[gk].append(row)
 
                 new_headers = list(grp_cols) + [alias or f"{fn}_{col}" for col, fn, alias in aggs]
                 new_rows = []
                 new_src = []
                 for r_out_idx, (gk, g_rows) in enumerate(groups.items(), start=1):
+                    checkpoint()
                     out_cells = [
-                        _mk_val_cell(r_out_idx, j + 1, gk[j], gk[j], "text", "value" if gk[j] else "empty")
+                        g_rows[0][g_idxs[j]]
                         for j in range(len(grp_cols))
                     ]
                     for a_idx, (col_n, fn, _) in enumerate(aggs):
@@ -440,70 +515,91 @@ def execute_transform_plan(
                 r_col = str(step.params.get("right_col", ""))
                 how = str(step.params.get("how", "left"))
                 r_sh = session.get_sheet(r_sheet_name)
-                if r_sh and r_sh.accessible and l_col in headers:
-                    r_reg = next((rg for rg in r_sh.regions if rg.region_id == r_reg_id), None) if r_reg_id else None
-                    right_ds = project_region(
-                        session, r_sh, region=r_reg, projection_mode="typed_table",
-                        row_budget=eff_budget, cancel_event=cancel_event,
+                if how not in ("left", "inner"):
+                    raise ValueError("Choose a left or inner join.")
+                if not r_sh or not r_sh.accessible or l_col not in headers:
+                    raise ValueError("Unavailable join input or key.")
+                r_reg = next((rg for rg in r_sh.regions if rg.region_id == r_reg_id), None) if r_reg_id else None
+                if r_reg_id and not r_reg:
+                    raise ValueError("Join region is no longer available.")
+                right_ds = project_region(
+                    session, r_sh, region=r_reg, projection_mode="typed_table",
+                    row_budget=eff_budget, cancel_event=cancel_event,
+                )
+                if right_ds.scope_truncated or right_ds.coverage_status != "exact":
+                    scope_truncated = True
+                    join_warnings.append(f"Right input {r_sh.name}: inspected {len(right_ds.rows):,} data rows (bounded).")
+                if r_col not in right_ds.headers:
+                    raise ValueError("Right join key is unavailable.")
+                l_ci = headers.index(l_col)
+                r_ci = right_ds.headers.index(r_col)
+                # Pre-flight multiplicity check
+                left_ds_proxy = RegionDataset(
+                    workbook_sha=ds.workbook_sha, file_name=ds.file_name, sheet_name=ds.sheet_name,
+                    region_id=ds.region_id, region_name=ds.region_name, cell_range=ds.cell_range,
+                    headers=tuple(headers), col_indices=tuple(range(1, len(headers) + 1)),
+                    row_numbers=tuple(range(1, len(rows) + 1)), rows=tuple(tuple(r) for r in rows),
+                    header_row=ds.header_row, detected_kind=ds.detected_kind,
+                    projection_mode=ds.projection_mode, interpretation_status=ds.interpretation_status,
+                    inspected_rows=len(rows), total_rows_estimate=len(rows),
+                    coverage_status=ds.coverage_status, scope_truncated=scope_truncated,
+                )
+                j_stats = analyze_join_pair(left_ds_proxy, l_ci, right_ds, r_ci)
+                if j_stats["large_join_warning"] or j_stats["cardinality"] == "many_to_many":
+                    join_warnings.append(
+                        f"Join {l_col}={r_col} ({j_stats['cardinality']}, est. {j_stats['estimated_join_rows']:,} rows, {j_stats['multiplication_factor']}x)"
                     )
-                    if r_col in right_ds.headers:
-                        l_ci = headers.index(l_col)
-                        r_ci = right_ds.headers.index(r_col)
-                        # Pre-flight multiplicity check
-                        left_ds_proxy = RegionDataset(
-                            workbook_sha=ds.workbook_sha, file_name=ds.file_name, sheet_name=ds.sheet_name,
-                            region_id=ds.region_id, region_name=ds.region_name, cell_range=ds.cell_range,
-                            headers=tuple(headers), col_indices=tuple(range(1, len(headers) + 1)),
-                            row_numbers=tuple(range(1, len(rows) + 1)), rows=tuple(tuple(r) for r in rows),
-                            header_row=ds.header_row, detected_kind=ds.detected_kind,
-                            projection_mode=ds.projection_mode, interpretation_status=ds.interpretation_status,
-                            inspected_rows=len(rows), total_rows_estimate=len(rows),
-                            coverage_status=ds.coverage_status, scope_truncated=scope_truncated,
-                        )
-                        j_stats = analyze_join_pair(left_ds_proxy, l_ci, right_ds, r_ci)
-                        if j_stats["large_join_warning"] or j_stats["cardinality"] == "many_to_many":
-                            join_warnings.append(
-                                f"Join {l_col}={r_col} ({j_stats['cardinality']}, est. {j_stats['estimated_join_rows']:,} rows, {j_stats['multiplication_factor']}x)"
-                            )
-                        r_index: dict[str, list[tuple[CellInfo, ...]]] = defaultdict(list)
-                        for rr in right_ds.rows:
-                            rk = rr[r_ci].display.strip()
-                            if rk:
-                                r_index[rk].append(rr)
-                        r_extra_cols = [i for i in range(len(right_ds.headers)) if i != r_ci]
-                        used_h = set(headers)
-                        r_names: list[str] = []
-                        for i in r_extra_cols:
-                            nm = right_ds.headers[i]
-                            if nm in used_h:
-                                nm = f"{r_sh.name}_{nm}"
-                            used_h.add(nm)
-                            r_names.append(nm)
-                        new_headers = list(headers) + r_names
-                        new_rows = []
-                        new_src = []
-                        for r_i, l_row in enumerate(rows):
-                            lk = l_row[l_ci].display.strip()
-                            matches = r_index.get(lk, [])
-                            if not matches:
-                                if how == "left":
-                                    pad = [_mk_val_cell(r_i + 1, len(headers) + k + 1, "", None, "empty", "empty") for k in range(len(r_extra_cols))]
-                                    new_rows.append(list(l_row) + pad)
-                                    new_src.append(src_rows[r_i])
-                            else:
-                                for mr in matches:
-                                    if len(new_rows) >= MAX_JOIN_OUTPUT_ROWS:
-                                        scope_truncated = True
-                                        join_warnings.append(f"Join output capped at {MAX_JOIN_OUTPUT_ROWS:,} rows.")
-                                        break
-                                    new_rows.append(list(l_row) + [mr[i] for i in r_extra_cols])
-                                    new_src.append(src_rows[r_i])
-                            if len(new_rows) >= MAX_JOIN_OUTPUT_ROWS:
-                                break
-                        headers = new_headers
-                        rows, src_rows = new_rows, new_src
-                        affected_cols.extend([l_col] + r_names)
-                        summaries.append(f"Join {r_sh.name} ({how}, {j_stats['cardinality']})")
+                r_index: dict[str, list[tuple[CellInfo, ...]]] = defaultdict(list)
+                for rr in right_ds.rows:
+                    checkpoint()
+                    rk = _norm_key_token(rr[r_ci])
+                    if rk is not None:
+                        r_index[rk].append(rr)
+                r_extra_cols = [i for i in range(len(right_ds.headers)) if i != r_ci]
+                used_h = set(headers)
+                r_names: list[str] = []
+                for i in r_extra_cols:
+                    nm = right_ds.headers[i]
+                    if nm in used_h:
+                        nm = f"{r_sh.name}_{nm}"
+                    used_h.add(nm)
+                    r_names.append(nm)
+                new_headers = list(headers) + r_names
+                column_ids.extend(
+                    f"{step.step_id}/{r_sh.alias}/{right_ds.region_id}/{right_ds.col_indices[i]}"
+                    for i in r_extra_cols
+                )
+                new_rows = []
+                new_src = []
+                for r_i, l_row in enumerate(rows):
+                    checkpoint()
+                    lk = _norm_key_token(l_row[l_ci])
+                    matches = r_index.get(lk, ()) if lk is not None else ()
+                    if not matches and how == "inner":
+                        continue
+                    for mr in matches or (None,):
+                        if len(new_rows) == MAX_JOIN_OUTPUT_ROWS:
+                            scope_truncated = True
+                            join_warnings.append(f"Join output capped at {MAX_JOIN_OUTPUT_ROWS:,} rows.")
+                            break
+                        extra = [mr[i] for i in r_extra_cols] if mr is not None else [
+                            _mk_val_cell(r_i + 1, len(headers) + k + 1, "", None, "empty", "empty")
+                            for k in range(len(r_extra_cols))
+                        ]
+                        new_rows.append(list(l_row) + extra)
+                        new_src.append(src_rows[r_i])
+                    else:
+                        continue
+                    break
+                headers = new_headers
+                rows, src_rows = new_rows, new_src
+                affected_cols.extend([l_col] + r_names)
+                summaries.append(
+                    f"Join {r_sh.name} ({how}, {j_stats['cardinality']}) "
+                    f"unmatched rows L/R {j_stats['unmatched_rows']}/{j_stats['right_unmatched_rows']}, "
+                    f"distinct non-null keys {j_stats['unmatched_distinct']}/{j_stats['right_unmatched_distinct']}; "
+                    f"{len(right_ds.rows)} right rows ({right_ds.coverage_status}), {len(rows)} output rows"
+                )
 
             elif step.op == "unpivot":
                 id_cols = [c for c in (step.params.get("id_cols") or []) if c in headers]
@@ -514,9 +610,11 @@ def execute_transform_plan(
                     id_idxs = [headers.index(c) for c in id_cols]
                     val_idxs = [headers.index(c) for c in val_cols]
                     new_headers = list(id_cols) + [var_name, val_name]
+                    column_ids = [column_ids[i] for i in id_idxs] + [f"{step.step_id}/attribute", f"{step.step_id}/value"]
                     new_rows = []
                     new_src = []
                     for r_i, row in enumerate(rows):
+                        checkpoint()
                         id_part = [row[ii] for ii in id_idxs]
                         for vi in val_idxs:
                             vc = row[vi]
@@ -534,10 +632,14 @@ def execute_transform_plan(
                 agg = str(step.params.get("agg", "sum"))
                 if idx_col in headers and piv_col in headers and val_col in headers:
                     ii, pi, vi = headers.index(idx_col), headers.index(piv_col), headers.index(val_col)
-                    piv_vals = sorted({r[pi].display for r in rows if r[pi].display})[:40]
+                    piv_vals = sorted({r[pi].display for r in rows if r[pi].display})
+                    if len(piv_vals) > 40:
+                        scope_truncated = True
+                        piv_vals = piv_vals[:40]
                     grid: dict[str, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
                     cnt_grid: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
                     for row in rows:
+                        checkpoint()
                         ik = row[ii].display
                         pk = row[pi].display
                         if not pk or pk not in piv_vals:
@@ -547,6 +649,7 @@ def execute_transform_plan(
                         if nv is not None:
                             grid[ik][pk].append(nv)
                     new_headers = [idx_col] + piv_vals
+                    column_ids = [column_ids[ii]] + [f"{step.step_id}/pivot/{v}" for v in piv_vals]
                     new_rows = []
                     new_src = []
                     for r_out_i, ik in enumerate(sorted(cnt_grid.keys()), start=1):
@@ -568,25 +671,19 @@ def execute_transform_plan(
                     rows, src_rows = new_rows, new_src
                     summaries.append(f"Pivot {idx_col} x {piv_col} ({len(piv_vals)} cols)")
 
+    checkpoint()
     total_res = len(rows)
-    if materialize_all:
-        page_rows = tuple(tuple(r) for r in rows)
-        page_src = tuple(src_rows)
-        p_idx = 0
-        total_pages = 1
-    else:
-        total_pages = max(1, (total_res + page_size - 1) // page_size)
-        p_idx = max(0, min(page_index, total_pages - 1))
-        start = p_idx * page_size
-        end = start + page_size
-        page_rows = tuple(tuple(r) for r in rows[start:end])
-        page_src = tuple(src_rows[start:end])
+    page_rows = tuple(tuple(r) for r in rows)
+    page_src = tuple(src_rows)
+    p_idx, page_size, total_pages = 0, 500, 1
 
     return TransformExecutionResult(
         sheet_name=sheet.name,
         region_name=ds.region_name,
         projection_mode=ds.projection_mode,
         headers=tuple(headers),
+        column_ids=tuple(column_ids),
+        header_row=ds.header_row,
         rows=page_rows,
         source_row_numbers=page_src,
         original_row_count=orig_count,

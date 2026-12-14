@@ -46,6 +46,7 @@ class SearchDialog(QDialog):
         self.scope_combo.addItem(tr(lang, "search_scope_wb"), "workbook")
         self.scope_combo.addItem(tr(lang, "search_scope_sheet"), "sheet")
 
+        self.scope_combo.addItem("Tüm etkin sayfa · ilk 400" if lang == "tr" else "Entire active sheet · first 400", "full_sheet")
         self.cat_combo = QComboBox()
         self.cat_combo.addItem("All", None)
         for cat in ("cell_value", "formula", "function", "reference", "worksheet", "region", "named_range", "object", "finding"):
@@ -77,7 +78,6 @@ class SearchDialog(QDialog):
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setHorizontalHeaderLabels(["Category", "Sheet", "Location", "Match", "Context"])
-        self.table.itemDoubleClicked.connect(self._on_activate)
         self.table.itemActivated.connect(self._on_activate)
         lay.addWidget(self.table, 1)
 
@@ -95,6 +95,7 @@ class SearchDialog(QDialog):
         self.status_lbl.setText("Searching..." if self._lang != "tr" else "Aranıyor...")
         scope = self.scope_combo.currentData() or "workbook"
         cats = self.cat_combo.currentData()
+        self._requested_scope = scope
         self.search_requested.emit(q, scope, cats)
 
     def _cancel(self) -> None:
@@ -122,7 +123,11 @@ class SearchDialog(QDialog):
         self.table.resizeColumnToContents(0)
         self.table.resizeColumnToContents(1)
         self.table.resizeColumnToContents(2)
-        self.status_lbl.setText(f"{len(self._hits)} result(s)" if self._lang != "tr" else f"{len(self._hits)} sonuç")
+        scope = "400" if len(self._hits) >= 400 else ("EOF" if self._requested_scope == "full_sheet" else "≤ 300,000")
+        self.status_lbl.setText(
+            f"{len(self._hits)} sonuç · tarama sınırı {scope}" if self._lang == "tr"
+            else f"{len(self._hits)} results · scan limit {scope}"
+        )
 
     def _on_activate(self, item: QTableWidgetItem) -> None:
         r = item.row()

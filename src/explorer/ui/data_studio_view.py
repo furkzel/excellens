@@ -1,6 +1,8 @@
 """Workspace 5: Data Studio — Profile, Relations, Transform, Export, and optional Read-Only SQL Explorer."""
 from __future__ import annotations
 
+from .extract_dialog import suggested_path
+
 from pathlib import Path
 from typing import Any
 
@@ -29,8 +31,6 @@ from PySide6.QtWidgets import (
     QSplitter,
     QStackedWidget,
     QTableView,
-    QTableWidget,
-    QTableWidgetItem,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -41,7 +41,15 @@ from ..export_modes import ExportResult
 from ..i18n import fmt_float, fmt_int, localize_cell_kind, localize_coverage, localize_region_kind, tr
 from ..interpretation import PROJECTION_MODES, available_projections_for_region, default_projection_for_region
 from ..models import CellInfo, RegionInfo, SheetSummary, WorkbookIntelligence, WorkbookOverview
-from ..relational import InclusionDependencyInfo, RelationalDiscoveryReport
+from ..presentation import present
+from ..relational import (
+    CandidateKeyInfo,
+    FunctionalDependencyInfo,
+    InclusionDependencyInfo,
+    RelationalDiscoveryReport,
+    dataset_identity,
+    relation_identity,
+)
 from ..session import RegionDataset
 from ..statistics import ColumnStatProfile, MultivariateReport, RegionProfileReport
 from ..transforms import TransformExecutionResult, TransformHistory, TransformPlan, TransformStep
@@ -65,6 +73,284 @@ _SEMANTIC_ROLES = (
     "parameter",
     "other_unknown",
 )
+
+
+class _ProfileColumnsModel(QAbstractTableModel):
+    """Virtualized table model for Data Studio column profiles."""
+
+    def __init__(self, lang: str = "en", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._lang = lang
+        self._theme = "light"
+        self._cols: tuple[ColumnStatProfile, ...] = ()
+
+    def set_lang(self, lang: str) -> None:
+        self._lang = lang
+        self.headerDataChanged.emit(Qt.Orientation.Horizontal, 0, 7)
+        if self._cols:
+            self.dataChanged.emit(self.index(0, 0), self.index(len(self._cols) - 1, 7))
+
+    def set_theme(self, theme: str) -> None:
+        self._theme = theme
+        if self._cols:
+            self.dataChanged.emit(self.index(0, 0), self.index(len(self._cols) - 1, 7))
+
+    def set_columns(self, cols: tuple[ColumnStatProfile, ...] | list[ColumnStatProfile]) -> None:
+        self.beginResetModel()
+        self._cols = tuple(cols)
+        self.endResetModel()
+
+    def clear(self) -> None:
+        if not self._cols:
+            return
+        self.beginResetModel()
+        self._cols = ()
+        self.endResetModel()
+
+    def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
+        return 0 if parent.isValid() else len(self._cols)
+
+    def columnCount(self, parent: QModelIndex = QModelIndex()) -> int:
+        return 0 if parent.isValid() else 8
+
+    def headerData(self, section: int, orientation: Qt.Orientation, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
+        if role != Qt.ItemDataRole.DisplayRole:
+            return None
+        if orientation == Qt.Orientation.Vertical:
+            return str(section + 1)
+        headers = (
+            ("Column", "Type", "Role", "Valid", "Missing", "Distinct", "Min", "Max")
+            if self._lang != "tr"
+            else ("Sütun", "Tür", "Rol", "Geçerli", "Eksik", "Tekil", "Min", "Maks")
+        )
+        return headers[section] if 0 <= section < len(headers) else ""
+
+    def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
+        if not index.isValid():
+            return None
+        r, c = index.row(), index.column()
+        if not (0 <= r < len(self._cols)):
+            return None
+        cp = self._cols[r]
+        lang = self._lang
+        if role == Qt.ItemDataRole.DisplayRole:
+            if c == 0:
+                return cp.header
+            if c == 1:
+                txt = " · ".join(f"{localize_cell_kind(lang, k)} {fmt_int(lang, v)}" for k, v in cp.type_distribution)
+                if cp.numeric:
+                    txt += f" (n={fmt_int(lang, cp.numeric.n)})"
+                return txt
+            if c == 2:
+                role_txt = tr(lang, f"srole_{cp.semantic_role}")
+                if cp.duplicate_count:
+                    role_txt += f" · {cp.duplicate_count:,} " + ("tekrar" if lang == "tr" else "duplicates")
+                if cp.semantic_role_source == "user_override":
+                    role_txt += " *"
+                return role_txt
+            if c == 3:
+                return fmt_int(lang, cp.valid_count)
+            if c == 4:
+                return fmt_int(lang, cp.missing_count)
+            if c == 5:
+                return fmt_int(lang, cp.distinct_count)
+            if c == 6:
+                return cp.min_display or "—"
+            if c == 7:
+                return cp.max_display or "—"
+        if role == Qt.ItemDataRole.ToolTipRole and c == 1 and cp.is_mixed_type:
+            return "Örnekler için çift tıklayın" if lang == "tr" else "Double-click for examples"
+        if role == Qt.ItemDataRole.BackgroundRole and c == 1 and cp.is_mixed_type:
+            return QColor(PALETTES.get(self._theme, PALETTES["light"])["warn_bg"])
+        return None
+
+
+class _RelationsTableModel(QAbstractTableModel):
+    """Virtualized table model for discovered inclusion/join candidates."""
+
+    def __init__(self, lang: str = "en", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._lang = lang
+        self._rows: tuple[InclusionDependencyInfo, ...] = ()
+
+    def set_lang(self, lang: str) -> None:
+        self._lang = lang
+        self.headerDataChanged.emit(Qt.Orientation.Horizontal, 0, 5)
+
+    def set_rows(self, rows: tuple[InclusionDependencyInfo, ...] | list[InclusionDependencyInfo]) -> None:
+        self.beginResetModel()
+        self._rows = tuple(rows)
+        self.endResetModel()
+
+    def clear(self) -> None:
+        if not self._rows:
+            return
+        self.beginResetModel()
+        self._rows = ()
+        self.endResetModel()
+
+    def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
+        return 0 if parent.isValid() else len(self._rows)
+
+    def columnCount(self, parent: QModelIndex = QModelIndex()) -> int:
+        return 0 if parent.isValid() else 6
+
+    def headerData(self, section: int, orientation: Qt.Orientation, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
+        if role != Qt.ItemDataRole.DisplayRole:
+            return None
+        if orientation == Qt.Orientation.Vertical:
+            return str(section + 1)
+        headers = (
+            ("Left", "Right", "Card.", "Left → Right", "Unmatched rows / keys (L · R)", "Status")
+            if self._lang != "tr"
+            else ("Sol", "Sağ", "Kard.", "Sol → Sağ", "Eşleşmeyen satır / anahtar (L · R)", "Durum")
+        )
+        return headers[section] if 0 <= section < len(headers) else ""
+
+    def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
+        if not index.isValid() or role != Qt.ItemDataRole.DisplayRole:
+            return None
+        r, c = index.row(), index.column()
+        if not (0 <= r < len(self._rows)):
+            return None
+        rel = self._rows[r]
+        if c == 0:
+            return f"{rel.left_table}.{rel.left_col}"
+        if c == 1:
+            return f"{rel.right_table}.{rel.right_col}"
+        if c == 2:
+            return rel.cardinality.replace("_", " ")
+        if c == 3:
+            return f"{rel.inclusion_ratio:.0%}"
+        if c == 4:
+            return f"{rel.unmatched_rows} / {rel.unmatched_distinct}  ·  {rel.right_unmatched_rows} / {rel.right_unmatched_distinct}"
+        if c == 5:
+            return rel.confirmation_status
+        return None
+
+
+class _CandidateKeysModel(QAbstractTableModel):
+    """Virtualized table model for candidate keys."""
+
+    def __init__(self, lang: str = "en", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._lang = lang
+        self._rows: tuple[CandidateKeyInfo, ...] = ()
+
+    def set_lang(self, lang: str) -> None:
+        self._lang = lang
+        self.headerDataChanged.emit(Qt.Orientation.Horizontal, 0, 4)
+
+    def set_rows(self, rows: tuple[CandidateKeyInfo, ...] | list[CandidateKeyInfo]) -> None:
+        self.beginResetModel()
+        self._rows = tuple(rows)
+        self.endResetModel()
+
+    def clear(self) -> None:
+        if not self._rows:
+            return
+        self.beginResetModel()
+        self._rows = ()
+        self.endResetModel()
+
+    def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
+        return 0 if parent.isValid() else len(self._rows)
+
+    def columnCount(self, parent: QModelIndex = QModelIndex()) -> int:
+        return 0 if parent.isValid() else 5
+
+    def headerData(self, section: int, orientation: Qt.Orientation, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
+        if role != Qt.ItemDataRole.DisplayRole:
+            return None
+        if orientation == Qt.Orientation.Vertical:
+            return str(section + 1)
+        headers = (
+            ("Table", "Columns", "Uniq.", "Nulls", "Status")
+            if self._lang != "tr"
+            else ("Tablo", "Sütunlar", "Tekillik", "Boşlar", "Durum")
+        )
+        return headers[section] if 0 <= section < len(headers) else ""
+
+    def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
+        if not index.isValid() or role != Qt.ItemDataRole.DisplayRole:
+            return None
+        r, c = index.row(), index.column()
+        if not (0 <= r < len(self._rows)):
+            return None
+        k = self._rows[r]
+        if c == 0:
+            return k.table_id
+        if c == 1:
+            return ", ".join(k.columns)
+        if c == 2:
+            return f"{k.uniqueness_ratio:.1%}"
+        if c == 3:
+            return str(k.null_conflicts)
+        if c == 4:
+            return k.verification_status
+        return None
+
+
+class _FunctionalDepsModel(QAbstractTableModel):
+    """Virtualized table model for functional dependencies."""
+
+    def __init__(self, lang: str = "en", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._lang = lang
+        self._rows: tuple[FunctionalDependencyInfo, ...] = ()
+
+    def set_lang(self, lang: str) -> None:
+        self._lang = lang
+        self.headerDataChanged.emit(Qt.Orientation.Horizontal, 0, 4)
+
+    def set_rows(self, rows: tuple[FunctionalDependencyInfo, ...] | list[FunctionalDependencyInfo]) -> None:
+        self.beginResetModel()
+        self._rows = tuple(rows)
+        self.endResetModel()
+
+    def clear(self) -> None:
+        if not self._rows:
+            return
+        self.beginResetModel()
+        self._rows = ()
+        self.endResetModel()
+
+    def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
+        return 0 if parent.isValid() else len(self._rows)
+
+    def columnCount(self, parent: QModelIndex = QModelIndex()) -> int:
+        return 0 if parent.isValid() else 5
+
+    def headerData(self, section: int, orientation: Qt.Orientation, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
+        if role != Qt.ItemDataRole.DisplayRole:
+            return None
+        if orientation == Qt.Orientation.Vertical:
+            return str(section + 1)
+        headers = (
+            ("Table", "Determinant → Dependent", "Violations", "Status", "Examples")
+            if self._lang != "tr"
+            else ("Tablo", "Belirleyici → Bağımlı", "İhlaller", "Durum", "Örnekler")
+        )
+        return headers[section] if 0 <= section < len(headers) else ""
+
+    def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
+        if not index.isValid() or role != Qt.ItemDataRole.DisplayRole:
+            return None
+        r, c = index.row(), index.column()
+        if not (0 <= r < len(self._rows)):
+            return None
+        fd = self._rows[r]
+        if c == 0:
+            return fd.table_id
+        if c == 1:
+            return f"{', '.join(fd.determinant_cols)} → {fd.dependent_col}"
+        if c == 2:
+            return f"{fd.violation_groups} grp / {fd.violation_rows} row"
+        if c == 3:
+            return fd.status
+        if c == 4:
+            return "; ".join(fd.sample_violations)
+        return None
 
 
 class _TransformTableModel(QAbstractTableModel):
@@ -113,7 +399,7 @@ class _TransformTableModel(QAbstractTableModel):
         cell: CellInfo = self._res.rows[r][c]
         pal = PALETTES.get(self._theme, PALETTES["light"])
         if role == Qt.ItemDataRole.DisplayRole:
-            return cell.display
+            return present(cell)
         if role == Qt.ItemDataRole.ForegroundRole:
             if cell.value_state == "conversion_failed" or cell.kind == "error":
                 return QColor(pal["err_fg"])
@@ -149,7 +435,14 @@ class DataStudioView(QWidget):
         self._relations: RelationalDiscoveryReport | None = None
         self._tf_history: TransformHistory | None = None
         self._tf_result: TransformExecutionResult | None = None
+        self._slot = self._profile_key = self._report_key = None
+        self._sheet_choices = {}
+        self._projections = {}
+        self._plans = {}
+        self._relation_status = {}
+        self._initial_relations = self._initial_profile = None
         self._tf_page_index = 0
+        self._eligible_datasets: tuple[dict[str, Any], ...] = ()
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(10, 8, 10, 8)
@@ -166,6 +459,8 @@ class DataStudioView(QWidget):
         self.title_lbl = QLabel()
         self.title_lbl.setObjectName("SectionTitle")
         self.context_lbl = QLabel("—")
+        self.context_lbl.setTextFormat(Qt.TextFormat.PlainText)
+        self.context_lbl.setWordWrap(True)
         self.context_lbl.setObjectName("Muted")
         left.addWidget(self.title_lbl)
         left.addWidget(self.context_lbl)
@@ -190,6 +485,12 @@ class DataStudioView(QWidget):
         self._build_relations_tab()
         self._build_transform_tab()
         self._build_export_tab()
+        self.prof_proj_combo.currentIndexChanged.connect(self._selection_changed)
+        self.exp_scope_combo.currentIndexChanged.connect(self.prof_region_combo.setCurrentIndex)
+        self.prof_col_table.doubleClicked.connect(lambda idx: self._show_exceptions(idx.row(), idx.column()))
+        self.prof_col_table.setToolTip("Double-click a mixed column to locate source examples.")
+        self.chart_stack.hide()
+        self.tf_table.doubleClicked.connect(self._go_to_transform_source)
 
         self.retranslate(lang)
 
@@ -234,14 +535,19 @@ class DataStudioView(QWidget):
 
         split = QSplitter(Qt.Orientation.Horizontal)
 
-        # Left column summary table
-        self.prof_col_table = QTableWidget(0, 8)
+        # Left virtualized column summary table
+        self._prof_col_model = _ProfileColumnsModel(self._lang, self)
+        self.prof_col_table = QTableView()
+        self.prof_col_table.setModel(self._prof_col_model)
         self.prof_col_table.setAlternatingRowColors(True)
-        self.prof_col_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.prof_col_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.prof_col_table.setEditTriggers(QTableView.EditTrigger.NoEditTriggers)
+        self.prof_col_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
+        self.prof_col_table.setSelectionMode(QTableView.SelectionMode.SingleSelection)
+        self.prof_col_table.setVerticalScrollMode(QTableView.ScrollMode.ScrollPerPixel)
+        self.prof_col_table.verticalHeader().setDefaultSectionSize(26)
         self.prof_col_table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.prof_col_table.customContextMenuRequested.connect(self._on_prof_col_context_menu)
-        self.prof_col_table.currentCellChanged.connect(lambda r, *_: self._on_prof_col_selected(r))
+        self.prof_col_table.selectionModel().currentRowChanged.connect(lambda cur, _prev: self._on_prof_col_selected(cur.row()))
         split.addWidget(self.prof_col_table)
 
         # Right adaptive chart + expandable technical details
@@ -304,7 +610,16 @@ class DataStudioView(QWidget):
         bar = QHBoxLayout()
         self.rel_discover_btn = QPushButton()
         self.rel_discover_btn.setObjectName("PrimaryBtn")
+        self.rel_mode = QComboBox()
+        self.rel_mode.addItems(["Active + partners", "Workbook", "Exact pair"])
+        self.rel_partner = QComboBox()
+        self.rel_partner.hide()
+        self.rel_mode.currentIndexChanged.connect(lambda i: self.rel_partner.setVisible(i == 2))
+        self.rel_mode.currentIndexChanged.connect(self.restore_relations)
+        self.rel_partner.currentIndexChanged.connect(self.restore_relations)
         self.rel_discover_btn.clicked.connect(lambda: self.relations_requested.emit(None))
+        bar.addWidget(self.rel_mode)
+        bar.addWidget(self.rel_partner)
         self.rel_png_btn = QPushButton()
         self.rel_png_btn.setEnabled(False)
         self.rel_png_btn.clicked.connect(self._export_erd_png)
@@ -325,15 +640,19 @@ class DataStudioView(QWidget):
         split.addWidget(self.erd_view)
 
         insp = QTabWidget()
-        # Sub-insp 0: Relationships / Inclusions
+        # Sub-insp 0: Relationships / Inclusions (virtualized)
         rel_tab = QWidget()
         rt_lay = QVBoxLayout(rel_tab)
-        self.rel_table = QTableWidget(0, 6)
+        self._rel_table_model = _RelationsTableModel(self._lang, self)
+        self.rel_table = QTableView()
+        self.rel_table.setModel(self._rel_table_model)
         self.rel_table.setAlternatingRowColors(True)
-        self.rel_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.rel_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
-        self.rel_table.setHorizontalHeaderLabels(["Left", "Right", "Card.", "Overlap", "Unmatched", "Status"])
-        self.rel_table.currentCellChanged.connect(lambda r, *_: self._on_rel_row_selected(r))
+        self.rel_table.setEditTriggers(QTableView.EditTrigger.NoEditTriggers)
+        self.rel_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
+        self.rel_table.setSelectionMode(QTableView.SelectionMode.SingleSelection)
+        self.rel_table.setVerticalScrollMode(QTableView.ScrollMode.ScrollPerPixel)
+        self.rel_table.verticalHeader().setDefaultSectionSize(26)
+        self.rel_table.selectionModel().currentRowChanged.connect(lambda cur, _prev: self._on_rel_row_selected(cur.row()))
         rt_lay.addWidget(self.rel_table, 1)
         self.rel_evidence_lbl = QLabel("—")
         self.rel_evidence_lbl.setWordWrap(True)
@@ -350,18 +669,26 @@ class DataStudioView(QWidget):
         rt_lay.addLayout(r_btns)
         insp.addTab(rel_tab, "Inclusions && Joins")
 
-        # Sub-insp 1: Candidate Keys
-        self.keys_table = QTableWidget(0, 5)
+        # Sub-insp 1: Candidate Keys (virtualized)
+        self._keys_table_model = _CandidateKeysModel(self._lang, self)
+        self.keys_table = QTableView()
+        self.keys_table.setModel(self._keys_table_model)
         self.keys_table.setAlternatingRowColors(True)
-        self.keys_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.keys_table.setHorizontalHeaderLabels(["Table", "Columns", "Uniq.", "Nulls", "Status"])
+        self.keys_table.setEditTriggers(QTableView.EditTrigger.NoEditTriggers)
+        self.keys_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
+        self.keys_table.setVerticalScrollMode(QTableView.ScrollMode.ScrollPerPixel)
+        self.keys_table.verticalHeader().setDefaultSectionSize(26)
         insp.addTab(self.keys_table, "Candidate Keys")
 
-        # Sub-insp 2: Functional Deps
-        self.fd_table = QTableWidget(0, 5)
+        # Sub-insp 2: Functional Deps (virtualized)
+        self._fd_table_model = _FunctionalDepsModel(self._lang, self)
+        self.fd_table = QTableView()
+        self.fd_table.setModel(self._fd_table_model)
         self.fd_table.setAlternatingRowColors(True)
-        self.fd_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.fd_table.setHorizontalHeaderLabels(["Table", "Determinant → Dependent", "Violations", "Status", "Examples"])
+        self.fd_table.setEditTriggers(QTableView.EditTrigger.NoEditTriggers)
+        self.fd_table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
+        self.fd_table.setVerticalScrollMode(QTableView.ScrollMode.ScrollPerPixel)
+        self.fd_table.verticalHeader().setDefaultSectionSize(26)
         insp.addTab(self.fd_table, "Functional Deps")
 
         split.addWidget(insp)
@@ -403,6 +730,7 @@ class DataStudioView(QWidget):
 
         ops = QHBoxLayout()
         ops.setSpacing(5)
+        self.operation = QComboBox()
         for label, op in (
             ("+ Filter", "filter"),
             ("+ Sort", "sort"),
@@ -416,10 +744,16 @@ class DataStudioView(QWidget):
             ("+ Unpivot", "unpivot"),
             ("+ Pivot", "pivot"),
         ):
-            b = QPushButton(label)
-            b.clicked.connect(lambda _=False, o=op: self._add_transform_step_dialog(o))
-            ops.addWidget(b)
-        ops.addStretch(1)
+            self.operation.addItem(label.lstrip("+ "), op)
+        self.column = QComboBox()
+        self.argument = QComboBox()
+        self.option = QComboBox()
+        self.input_text = QLineEdit()
+        self.apply_step = QPushButton()
+        for field in (self.operation, self.column, self.argument, self.option, self.input_text, self.apply_step):
+            ops.addWidget(field)
+        self.operation.currentIndexChanged.connect(self._update_editor)
+        self.apply_step.clicked.connect(self._commit_editor)
         lay.addLayout(ops)
 
         split = QSplitter(Qt.Orientation.Horizontal)
@@ -431,9 +765,9 @@ class DataStudioView(QWidget):
         self.tf_steps_list = QListWidget()
         l_lay.addWidget(self.tf_steps_list, 1)
         s_btns = QHBoxLayout()
-        rm_btn = QPushButton("Remove Step")
+        self.tf_remove_btn = rm_btn = QPushButton()
         rm_btn.clicked.connect(self._tf_remove_selected_step)
-        run_btn = QPushButton("Apply Preview")
+        self.tf_preview_btn = run_btn = QPushButton()
         run_btn.setObjectName("PrimaryBtn")
         run_btn.clicked.connect(lambda: self._run_transform(0))
         s_btns.addWidget(rm_btn)
@@ -498,8 +832,10 @@ class DataStudioView(QWidget):
         self.exp_scope_combo = QComboBox()
 
         self.exp_full_chk = QCheckBox("Execute full accessible scope (beyond 25k preview)")
-        self.exp_full_chk.setChecked(True)
-        self.exp_partial_chk = QCheckBox("Explicitly accept partial/bounded result if workbook exceeds resource limits")
+        self.exp_full_chk.setChecked(self.tf_full_chk.isChecked())
+        self.exp_full_chk.toggled.connect(self.tf_full_chk.setChecked)
+        self.tf_full_chk.toggled.connect(self.exp_full_chk.setChecked)
+        self.exp_partial_chk = QCheckBox("Allow partial output at resource limits")
         self.exp_src_row_chk = QCheckBox("Include _source_row provenance column")
         self.exp_src_row_chk.setChecked(True)
         self.exp_escape_csv_chk = QCheckBox("Escape CSV formula prefixes (=, +, -, @)")
@@ -548,6 +884,7 @@ class DataStudioView(QWidget):
         self.scatter_chart.set_theme(theme)
         self.erd_view.set_theme(theme)
         self.tf_model.set_theme(theme)
+        self._prof_col_model.set_theme(theme)
 
     def retranslate(self, lang: str) -> None:
         self._lang = lang
@@ -563,27 +900,32 @@ class DataStudioView(QWidget):
         self.prof_run_btn.setText(tr(lang, "ds_run_profile"))
         self.prof_mv_btn.setText(tr(lang, "ds_run_multivar"))
         self.prof_tech_btn.setText(tr(lang, "ds_tech_details"))
-        self.prof_col_table.setHorizontalHeaderLabels([
-            "Column" if lang != "tr" else "Sütun",
-            "Type" if lang != "tr" else "Tür",
-            "Role" if lang != "tr" else "Rol",
-            "Valid" if lang != "tr" else "Geçerli",
-            "Missing" if lang != "tr" else "Eksik",
-            "Distinct" if lang != "tr" else "Tekil",
-            "Min",
-            "Max",
-        ])
+        self._prof_col_model.set_lang(lang)
+        self._rel_table_model.set_lang(lang)
+        self._keys_table_model.set_lang(lang)
+        self._fd_table_model.set_lang(lang)
 
         for i in range(self.prof_proj_combo.count()):
             m = self.prof_proj_combo.itemData(i)
             self.prof_proj_combo.setItemText(i, tr(lang, f"proj_{m}"))
 
         self.rel_discover_btn.setText(tr(lang, "ds_discover_rel"))
+        for i, title in enumerate(("Etkin + adaylar", "Kitap", "Kesin çift") if lang == "tr"
+                                  else ("Active + partners", "Workbook", "Exact pair")):
+            self.rel_mode.setItemText(i, title)
         self.rel_png_btn.setText(tr(lang, "ds_export_erd_png"))
         self.rel_svg_btn.setText(tr(lang, "ds_export_erd_svg"))
         self.rel_confirm_btn.setText(tr(lang, "ds_rel_confirm"))
         self.rel_dismiss_btn.setText(tr(lang, "ds_rel_dismiss"))
 
+        self.apply_step.setText("Ekle ve önizle" if lang == "tr" else "Add and preview")
+        self.tf_remove_btn.setText("Adımı kaldır" if lang == "tr" else "Remove step")
+        self.tf_preview_btn.setText("Önizlemeyi uygula" if lang == "tr" else "Apply preview")
+        names = ("Filtrele", "Sırala", "Sütunlar", "Ad değiştir", "Tür değiştir", "Temizle", "Tekilleştir",
+                 "Grupla", "Birleştir", "Özeti aç", "Özetle") if lang == "tr" else (
+                 "Filter", "Sort", "Columns", "Rename", "Cast type", "Clean", "Deduplicate", "Group", "Join", "Unpivot", "Pivot")
+        for i, name in enumerate(names):
+            self.operation.setItemText(i, name)
         self.tf_undo_btn.setText(tr(lang, "ds_tf_undo"))
         self.tf_redo_btn.setText(tr(lang, "ds_tf_redo"))
         self.tf_reset_btn.setText(tr(lang, "ds_tf_reset"))
@@ -597,8 +939,29 @@ class DataStudioView(QWidget):
         self.exp_run_btn.setText(tr(lang, "ds_exp_run"))
 
     def clear(self) -> None:
+        self._slot = self._profile_key = self._report_key = None
+        self._plans.clear()
+        self._sheet_choices.clear()
+        self._projections.clear()
+        self._relation_status.clear()
+        self._eligible_datasets = ()
+        self._initial_relations = self._initial_profile = None
         self._overview = None
         self._sheet = None
+        self.prof_states_lbl.clear()
+        self.prof_mv_btn.setEnabled(False)
+        self.chart_stack.hide()
+        self.prof_scatter_combo.clear()
+        self.tf_page_lbl.clear()
+        self.tf_telemetry_lbl.clear()
+        self.rel_cov_lbl.clear()
+        self.rel_evidence_lbl.clear()
+        self.rel_cov_lbl.setToolTip("")
+        self.rel_png_btn.setEnabled(False)
+        self.rel_svg_btn.setEnabled(False)
+        self.prof_region_combo.blockSignals(True)
+        self.prof_region_combo.clear()
+        self.prof_region_combo.blockSignals(False)
         self._intel = None
         self._dataset = None
         self._profile = None
@@ -606,18 +969,36 @@ class DataStudioView(QWidget):
         self._relations = None
         self._tf_history = None
         self._tf_result = None
+        self.tf_orig_chk.setChecked(False)
+        self.tf_full_chk.setChecked(False)
         self.context_lbl.setText("—")
         self.extract_btn.setEnabled(False)
         self.sql_btn.setEnabled(False)
-        self.prof_col_table.setRowCount(0)
+        self._prof_col_model.clear()
         self.prof_tech_box.clear()
         self.erd_view.render_report(None)
-        self.rel_table.setRowCount(0)
-        self.keys_table.setRowCount(0)
-        self.fd_table.setRowCount(0)
+        self._rel_table_model.clear()
+        self._keys_table_model.clear()
+        self._fd_table_model.clear()
         self.tf_steps_list.clear()
         self.tf_model.set_result(None)
         self.exp_status_lbl.setText("")
+
+    def apply_initial_preparation(
+        self,
+        profile_pair: tuple[RegionDataset, RegionProfileReport] | None,
+        relations_report: RelationalDiscoveryReport | None,
+        eligible_datasets: tuple[dict[str, Any], ...] = (),
+    ) -> None:
+        """Install pre-computed initial profile, schemas, and relations without resetting workbook readiness."""
+        self._eligible_datasets = tuple(eligible_datasets or ())
+        if isinstance(profile_pair, tuple) and len(profile_pair) == 2:
+            self._initial_profile = (self._profile_key, profile_pair)
+            self.set_profile_result(*profile_pair)
+        if relations_report is not None:
+            self.rel_mode.setCurrentIndex(1)
+            self._initial_relations = (self._workbook_key(), relations_report)
+            self.restore_relations()
 
     def set_context(
         self,
@@ -625,63 +1006,339 @@ class DataStudioView(QWidget):
         sheet: SheetSummary | None,
         intelligence: WorkbookIntelligence | None = None,
     ) -> None:
-        sheet_changed = (self._sheet is None and sheet is not None) or (
-            self._sheet is not None and sheet is not None and self._sheet.name != sheet.name
-        )
-        self._overview = overview
-        self._sheet = sheet
+        if overview is None:
+            self.clear()
+            return
+        changed = self._sheet is None or sheet is None or self._sheet.name != sheet.name
+        self._overview, self._sheet = overview, sheet
         if intelligence is not None:
             self._intel = intelligence
-        has_wb = bool(overview and overview.visible_sheets > 0)
-        self.extract_btn.setEnabled(has_wb)
-        self.sql_btn.setEnabled(has_wb)
-
+        if changed:
+            self._save_plan()
+            self._slot = self._tf_history = None
+        self.refresh_partners(overview, sheet)
+        self.subtabs.setEnabled(bool(sheet and sheet.accessible))
+        self.extract_btn.setEnabled(overview.visible_sheets > 0)
+        self.sql_btn.setEnabled(overview.visible_sheets > 0)
         if sheet is None or not sheet.accessible:
+            self._save_plan()
+            self._slot = self._tf_history = None
+            self._clear_profile()
+            self._clear_relations()
             self.context_lbl.setText(tr(self._lang, "ws_select_prompt"))
             return
 
-        cov = localize_coverage(self._lang, sheet.coverage)
-        self.context_lbl.setText(f"{sheet.name} ({cov}) · {fmt_int(self._lang, sheet.observed_rows)}r × {sheet.observed_cols}c")
-
-        if sheet_changed or self.prof_region_combo.count() == 0:
+        options = tuple(repr(r) for r in sheet.regions)
+        if changed or options != getattr(self, "_options", None):
+            self._options = options
             self._populate_region_combos(sheet)
-            self._tf_history = TransformHistory(
-                TransformPlan(
-                    sheet_name=sheet.name,
-                    region=self.prof_region_combo.currentData(),
-                    projection_mode=self.prof_proj_combo.currentData() or "typed_table",
+        else:
+            self._restore_profile()
+            self.restore_relations()
+        self._update_context()
+
+    def refresh_partners(self, overview, sheet):
+        current = self.rel_partner.currentData()
+        self.rel_partner.blockSignals(True)
+        self.rel_partner.clear()
+        for other in overview.sheets if overview else ():
+            if other.accessible and (sheet is None or other.index != sheet.index):
+                self.rel_partner.addItem(other.name, other.index)
+        self.rel_partner.setCurrentIndex(max(0, self.rel_partner.findData(current)))
+        self.rel_partner.blockSignals(False)
+
+    def _session(self):
+        return getattr(getattr(self.window(), "controller", None), "session", None)
+
+    def relation_request(self, target_regions=None):
+        mode = self.rel_mode.currentIndex()
+        committed = self.committed_plan()
+        source = self._sheet
+        if isinstance(target_regions, list):
+            targets = target_regions
+        elif mode == 1:
+            targets = None
+        elif source and source.accessible:
+            targets = [(source, self.prof_region_combo.currentData())]
+            partners = [sh for sh in self._overview.sheets if sh.accessible and sh.index != source.index]
+            if mode == 2:
+                partners = [sh for sh in partners if sh.index == self.rel_partner.currentData()]
+                if not partners:
+                    return None
+            else:
+                partners.sort(
+                    key=lambda partner: (
+                        not (
+                            (partner.declared_cols or 0) >= 2
+                            and (partner.declared_rows or 0) >= 2
+                        ),
+                        -(partner.xml_size_bytes or 0),
+                        partner.index,
+                    )
                 )
-            )
+            for sh in partners[:3]:
+                targets.append((sh, next((r for r in sh.regions if r.source == "excel_table"), None)))
+        else:
+            targets = []
+        return targets, committed if targets != [] else None, mode == 2
+
+    def _workbook_key(self):
+        session = self._session()
+        if session:
+            return relation_identity(session, self._overview, None, None, False)
+
+    def relation_status(self, value):
+        owner = self.window().controller.relation_owner
+        self._relation_status[owner] = value
+        if owner == self._request_key():
+            self.rel_cov_lbl.setText(value)
+
+    def _request_key(self):
+        session = self._session()
+        if not session or not self._sheet or not self._sheet.accessible:
+            return None
+        spec = self.relation_request()
+        return relation_identity(session, self._overview, *spec) if spec else None
+
+    def restore_relations(self):
+        session = self._session()
+        key = self._request_key()
+        if not session or not key or session.closed or session._source_invalid:
+            self._clear_relations()
+            return
+        try:
+            session.verify_source_unchanged()
+        except Exception as exc:
+            from ..diagnostics import classify_runtime_error
+            self._clear_relations()
+            self._clear_profile()
+            self.window().controller.error_occurred.emit(classify_runtime_error(exc, self._lang))
+            return
+        report = session.relation_reports.get(key)
+        status = self._relation_status.get(key)
+        if report is not None:
+            self._relation_status.pop(key, None)
+            status = None
+        elif self.rel_mode.currentIndex() == 1 and self._initial_relations:
+            original, initial = self._initial_relations
+            committed = self.committed_plan()
+            if (original == self._workbook_key() and committed and not committed[0].steps
+                    and not committed[1] and not committed[0].use_original_view):
+                key, report = original, initial
+        if report is not self._relations or key != self._report_key:
+            self._clear_relations()
+            self._report_key = key
+            if report is not None:
+                self.set_relations_result(report)
+        if status:
+            self.rel_cov_lbl.setText(status)
+
+    def _clear_relations(self):
+        self._report_key = None
+        self._relations = None
+        self.rel_cov_lbl.setText("Hazır" if self._lang == "tr" else "Not started")
+        self.rel_evidence_lbl.clear()
+        self.rel_cov_lbl.setToolTip("")
+        self.rel_png_btn.setEnabled(False)
+        self.rel_svg_btn.setEnabled(False)
+        self.erd_view.render_report(None)
+        self._rel_table_model.clear()
+        self._keys_table_model.clear()
+        self._fd_table_model.clear()
+
+    def _update_context(self) -> None:
+        if not self._sheet or not self._sheet.accessible:
+            return
+        n = len(self._tf_history.current.steps) if self._tf_history else 0
+        reg = self.prof_region_combo.currentData()
+        scope = reg.cell_range if reg else self.prof_region_combo.currentText()
+        detail = (f"{self._sheet.observed_rows:,} taranan satır · {n} adım" if self._lang == "tr"
+                  else f"{self._sheet.observed_rows:,} observed rows · {n} steps")
+        self.context_lbl.setText(f"{self._sheet.name}  /  {scope}  ·  {self.prof_proj_combo.currentText()}  ·  "
+                                 f"{localize_coverage(self._lang, self._sheet.coverage)}  ·  {detail}")
+
+    def _save_plan(self):
+        if self._slot and self._tf_history:
+            self._plans[self._slot] = (self._tf_history, self.tf_orig_chk.isChecked(),
+                                       self.tf_full_chk.isChecked(), self.rel_mode.currentIndex(),
+                                       self.rel_partner.currentData())
+
+    def _selection_changed(self):
+        if not self._sheet or not self._sheet.accessible:
+            return
+        region = self.prof_region_combo.currentData()
+        mode = self.prof_proj_combo.currentData() or "typed_table"
+        slot = (self._sheet.name, repr(region), mode)
+        region_id = region.region_id if region else None
+        self._sheet_choices[self._sheet.name] = region_id
+        self._projections[self._sheet.name, region_id] = mode
+        if slot != self._slot:
+            self._save_plan()
+            self._slot = slot
+            self._tf_history = None
+            saved = self._plans.get(slot)
+            history, original, full, scope, partner = saved or (
+                TransformHistory(TransformPlan(sheet_name=self._sheet.name, region=region, projection_mode=mode)),
+                False, False, self.rel_mode.currentIndex(), self.rel_partner.currentData())
+            self.tf_orig_chk.setChecked(original)
+            self.tf_full_chk.setChecked(full)
+            self._tf_history = history
+            for combo, index in ((self.rel_mode, scope),
+                                 (self.rel_partner, max(0, self.rel_partner.findData(partner)))):
+                combo.blockSignals(True)
+                combo.setCurrentIndex(index)
+                combo.blockSignals(False)
+            self.rel_partner.setVisible(scope == 2)
             self._refresh_transform_steps()
+            self._update_editor()
+        self._restore_profile()
+        self.restore_relations()
+
+    def _show_exceptions(self, r: int, column: int) -> None:
+        if not self._profile or not self._dataset or r < 0 or r >= len(self._profile.columns):
+            return
+        cp = self._profile.columns[r]
+        cells = (row[r] for row in self._dataset.rows if r < len(row))
+        examples = {}
+        for cell in cells:
+            if cell.kind not in (cp.dominant_type, "empty") or cell.value_state == "conversion_failed":
+                examples[f"{cell.coord}  ·  {cell.display[:50]}"] = (cell.row, cell.col)
+                if len(examples) >= 200:
+                    break
+        if examples:
+            selected, ok = QInputDialog.getItem(self, cp.header, "Kaynak örnekleri" if self._lang == "tr"
+                                              else "Source examples (up to 200)", list(examples), 0, False)
+            if ok:
+                self.window()._navigate_to_cell(self._sheet.name, *examples[selected])
+
+    def _go_to_transform_source(self, index: QModelIndex) -> None:
+        if self._tf_result and index.isValid():
+            row = self._tf_result.source_row_numbers[index.row()]
+            if row:
+                self.window()._navigate_to_cell(self._sheet.name, row, 1)
 
     def _populate_region_combos(self, sheet: SheetSummary) -> None:
         self.prof_region_combo.blockSignals(True)
         self.prof_region_combo.clear()
+        self.exp_scope_combo.blockSignals(True)
         self.exp_scope_combo.clear()
         for reg in sheet.regions:
-            lbl = f"{reg.name} [{reg.cell_range}]"
+            lbl = (f"≈ {reg.cell_range}" if reg.source == "detected_block" else f"{reg.name} [{reg.cell_range}]")
             self.prof_region_combo.addItem(lbl, reg)
             self.exp_scope_combo.addItem(lbl, reg)
         self.prof_region_combo.addItem(tr(self._lang, "ws_region_all"), None)
         self.exp_scope_combo.addItem(tr(self._lang, "ws_region_all"), None)
+        choice = self._sheet_choices.get(sheet.name)
+        if sheet.name in self._sheet_choices:
+            for i in range(self.prof_region_combo.count()):
+                item = self.prof_region_combo.itemData(i)
+                if (item.region_id if item else None) == choice:
+                    self.prof_region_combo.setCurrentIndex(i)
+                    break
+        self.exp_scope_combo.blockSignals(False)
         self.prof_region_combo.blockSignals(False)
         self._on_prof_region_changed()
 
     def _on_prof_region_changed(self) -> None:
         reg: RegionInfo | None = self.prof_region_combo.currentData()
         if reg is not None:
-            self.prof_kind_pill.setText(localize_region_kind(self._lang, reg.region_kind))
+            label = localize_region_kind(self._lang, reg.region_kind)
+            self.prof_kind_pill.setText(("≈ " if reg.source == "detected_block" else "") + label)
             dflt = default_projection_for_region(reg)
         else:
             self.prof_kind_pill.setText("Worksheet")
-            dflt = "typed_table" if (self._sheet and self._sheet.observed_cols >= 2) else "canonical_coordinates"
+            dflt = "typed_table"
+        if dflt == "canonical_coordinates" and reg and reg.headers:
+            dflt = "typed_table"
+        self.exp_scope_combo.setCurrentIndex(self.prof_region_combo.currentIndex())
+        dflt = self._projections.get((self._sheet.name, reg.region_id if reg else None), dflt)
         idx = self.prof_proj_combo.findData(dflt)
         if idx >= 0:
+            self.prof_proj_combo.blockSignals(True)
             self.prof_proj_combo.setCurrentIndex(idx)
+            self.prof_proj_combo.blockSignals(False)
+        self._selection_changed()
 
     # ------------------------------------------------------------------
     # Profile & Multivariate handlers
     # ------------------------------------------------------------------
+    def committed_plan(self):
+        if self._tf_history is None:
+            return None
+        plan = self._tf_history.current.clone()
+        plan.region = self.prof_region_combo.currentData()
+        plan.projection_mode = self.prof_proj_combo.currentData() or "typed_table"
+        plan.use_original_view = self.tf_orig_chk.isChecked()
+        return plan, self.tf_full_chk.isChecked()
+
+    def _clear_profile(self):
+        self._profile_key = None
+        self.tf_prev_btn.setEnabled(False)
+        self.tf_next_btn.setEnabled(False)
+        self._dataset = self._profile = self._multivar = self._tf_result = None
+        self._prof_col_model.clear()
+        self.prof_mv_btn.setEnabled(False)
+        self.prof_states_lbl.clear()
+        self.prof_tech_box.clear()
+        self.chart_stack.hide()
+        self.prof_scatter_combo.clear()
+        self.tf_model.set_result(None)
+        self.tf_page_lbl.clear()
+        self.tf_telemetry_lbl.clear()
+        self.exp_status_lbl.clear()
+
+    def _restore_profile(self):
+        sess = self._session()
+        if not sess or not self._sheet or not self._sheet.accessible or sess._source_invalid:
+            self._clear_profile()
+            return
+        key = (id(sess), sess.snapshot_revision,
+               dataset_identity(sess, self._sheet, self.prof_region_combo.currentData()),
+               repr(self.committed_plan()))
+        if self._profile_key == key:
+            return
+        self._clear_profile()
+        self._profile_key = key
+        cache = sess.resources.observation_cache
+        pair = cache.get(("profile", key))
+        if pair is None and self._initial_profile and self._initial_profile[0] == key:
+            pair = self._initial_profile[1]
+        if pair:
+            self.set_profile_result(*pair)
+            mv = cache.get(("multivariate", key))
+            if mv:
+                self.set_multivariate_result(mv)
+        preview = cache.get(("preview", key))
+        if preview:
+            self.set_transform_result(preview)
+        self._update_editor()
+
+    def receive_analysis(self, kind, owner, result):
+        sess = self._session()
+        if not sess or not owner or owner[0] != id(sess) or sess._source_invalid:
+            return
+        cache = sess.resources.observation_cache
+        if kind == "profile":
+            ds, report = result
+            size = 8192 + len(ds.rows) * max(1, len(ds.headers)) * 384 + len(report.columns) * 8192
+            if self._initial_profile and self._initial_profile[0] == owner:
+                self._initial_profile = None
+            cache.put(("multivariate", owner), None, 64)
+        elif kind == "preview":
+            size = 8192 + len(result.headers) * len(result.rows) * 384
+        else:
+            size = (8192 + 160 * len(result.numeric_cols) ** 2 + 48 * len(result.missingness_cols) ** 2
+                    + 160 * sum(map(len, result.scatter_pairs.values()))
+                    + 384 * len(result.categorical_associations))
+        cache.put((kind, owner), result, size)
+        if owner == self._profile_key:
+            if kind == "profile":
+                self.set_profile_result(*result)
+            elif kind == "preview":
+                self.set_transform_result(result)
+            else:
+                self.set_multivariate_result(result)
+
     def _request_profile(self) -> None:
         if self._sheet is None or not self._sheet.accessible:
             return
@@ -694,37 +1351,31 @@ class DataStudioView(QWidget):
             self.multivariate_requested.emit(self._dataset, self._profile)
 
     def set_profile_result(self, dataset: RegionDataset, report: RegionProfileReport) -> None:
+        if not self._sheet or dataset.sheet_name != self._sheet.name:
+            return
         self._dataset = dataset
+        self.chart_stack.show()
+        self.prof_chart_mode.setCurrentIndex(0)
         self._profile = report
         self._multivar = None
         self.prof_mv_btn.setEnabled(report.col_count >= 2)
         lang = self._lang
         self.prof_states_lbl.setText(
-            f"{report.region_name} · {tr(lang, f'proj_{report.projection_mode}')} · "
+            f"{report.sheet_name} · {report.cell_range} · {tr(lang, f'proj_{report.projection_mode}')} · "
             f"{fmt_int(lang, report.row_count)}r × {report.col_count}c · {localize_coverage(lang, report.coverage_status)}"
         )
 
-        self.prof_col_table.setRowCount(len(report.columns))
-        for r, cp in enumerate(report.columns):
-            dtype_txt = "Mixed" if cp.is_mixed_type else localize_cell_kind(lang, cp.dominant_type)
-            role_txt = tr(lang, f"srole_{cp.semantic_role}")
-            if cp.semantic_role_source == "user_override":
-                role_txt += " *"
-            self.prof_col_table.setItem(r, 0, QTableWidgetItem(cp.header))
-            self.prof_col_table.setItem(r, 1, QTableWidgetItem(dtype_txt))
-            self.prof_col_table.setItem(r, 2, QTableWidgetItem(role_txt))
-            self.prof_col_table.setItem(r, 3, QTableWidgetItem(fmt_int(lang, cp.valid_count)))
-            self.prof_col_table.setItem(r, 4, QTableWidgetItem(fmt_int(lang, cp.missing_count)))
-            self.prof_col_table.setItem(r, 5, QTableWidgetItem(fmt_int(lang, cp.distinct_count)))
-            self.prof_col_table.setItem(r, 6, QTableWidgetItem(cp.min_display or "—"))
-            self.prof_col_table.setItem(r, 7, QTableWidgetItem(cp.max_display or "—"))
+        self._prof_col_model.set_columns(report.columns)
         self.prof_col_table.resizeColumnsToContents()
+        for i in range(self._prof_col_model.columnCount()):
+            self.prof_col_table.setColumnWidth(i, min(380, self.prof_col_table.columnWidth(i) + 20))
+        self._update_editor()
         if report.columns:
             self.prof_col_table.selectRow(0)
             self._on_prof_col_selected(0)
 
     def _on_prof_col_context_menu(self, pos: Any) -> None:
-        row = self.prof_col_table.rowAt(pos.y())
+        row = self.prof_col_table.indexAt(pos).row()
         if row < 0 or self._profile is None or row >= len(self._profile.columns):
             return
         cp = self._profile.columns[row]
@@ -755,7 +1406,7 @@ class DataStudioView(QWidget):
             self.bar_chart.set_items(f"{cp.header} — Observed Temporal Distribution", items)
             self.chart_stack.setCurrentWidget(self.bar_chart)
         elif cp.categorical is not None and cp.categorical.top_categories:
-            items = [(k or "(Blank)", c, f"{share:.0%}") for k, c, share in cp.categorical.top_categories]
+            items = [(k or "(Blank)", c, f"{c:,} · {share:.2%}" if share >= 0.0001 else f"{c:,} · <0.01%") for k, c, share in cp.categorical.top_categories]
             self.bar_chart.set_items(f"{cp.header} — Top Categories", items)
             self.chart_stack.setCurrentWidget(self.bar_chart)
         elif cp.text is not None and cp.text.lexical_patterns:
@@ -810,6 +1461,8 @@ class DataStudioView(QWidget):
         self.prof_tech_box.setPlainText("\n".join(lines))
 
     def set_multivariate_result(self, mv: MultivariateReport) -> None:
+        if self._profile is None:
+            return
         self._multivar = mv
         self.prof_scatter_combo.blockSignals(True)
         self.prof_scatter_combo.clear()
@@ -825,7 +1478,7 @@ class DataStudioView(QWidget):
         mode = self.prof_chart_mode.currentData()
         self.prof_scatter_combo.setVisible(mode == "scatter")
         if mode == "col":
-            r = self.prof_col_table.currentRow()
+            r = self.prof_col_table.currentIndex().row()
             if self._profile and 0 <= r < len(self._profile.columns):
                 self._render_col_chart(self._profile.columns[r])
             return
@@ -844,37 +1497,25 @@ class DataStudioView(QWidget):
     # ------------------------------------------------------------------
     def set_relations_result(self, report: RelationalDiscoveryReport) -> None:
         self._relations = report
-        self.rel_cov_lbl.setText(f"{report.coverage_note} ({report.budget_note})")
+        self.rel_evidence_lbl.clear()
+        note = ("Çift başına tek bağlantı · tüm adaylar tabloda" if self._lang == "tr"
+                else "One link per table pair · all candidates listed")
+        self.rel_cov_lbl.setWordWrap(True)
+        outcome = (f"{len(report.inclusions)} links" if report.inclusions else
+                   ("Eşleşme bulunamadı" if self._lang == "tr" else "No matches in inspected scope"))
+        self.rel_cov_lbl.setText(f"{outcome} · {report.coverage_note} ({report.budget_note})")
+        self.rel_cov_lbl.setToolTip(note + "\n" + "\n".join(f"{t.table_id}: {t.row_count}" for t in report.tables))
         self.rel_png_btn.setEnabled(bool(report.tables))
         self.rel_svg_btn.setEnabled(bool(report.tables))
         self.erd_view.render_report(report)
 
-        self.rel_table.setRowCount(len(report.inclusions))
-        for r_i, rel in enumerate(report.inclusions):
-            self.rel_table.setItem(r_i, 0, QTableWidgetItem(f"{rel.left_table}.{rel.left_col}"))
-            self.rel_table.setItem(r_i, 1, QTableWidgetItem(f"{rel.right_table}.{rel.right_col}"))
-            self.rel_table.setItem(r_i, 2, QTableWidgetItem(rel.cardinality))
-            self.rel_table.setItem(r_i, 3, QTableWidgetItem(f"{rel.inclusion_ratio:.0%}"))
-            self.rel_table.setItem(r_i, 4, QTableWidgetItem(fmt_int(self._lang, rel.unmatched_rows)))
-            self.rel_table.setItem(r_i, 5, QTableWidgetItem(rel.confirmation_status))
+        self._rel_table_model.set_rows(report.inclusions)
         self.rel_table.resizeColumnsToContents()
 
-        self.keys_table.setRowCount(len(report.keys))
-        for k_i, k in enumerate(report.keys):
-            self.keys_table.setItem(k_i, 0, QTableWidgetItem(k.table_id))
-            self.keys_table.setItem(k_i, 1, QTableWidgetItem(", ".join(k.columns)))
-            self.keys_table.setItem(k_i, 2, QTableWidgetItem(f"{k.uniqueness_ratio:.1%}"))
-            self.keys_table.setItem(k_i, 3, QTableWidgetItem(str(k.null_conflicts)))
-            self.keys_table.setItem(k_i, 4, QTableWidgetItem(k.verification_status))
+        self._keys_table_model.set_rows(report.keys)
         self.keys_table.resizeColumnsToContents()
 
-        self.fd_table.setRowCount(len(report.functional_deps))
-        for f_i, fd in enumerate(report.functional_deps):
-            self.fd_table.setItem(f_i, 0, QTableWidgetItem(fd.table_id))
-            self.fd_table.setItem(f_i, 1, QTableWidgetItem(f"{', '.join(fd.determinant_cols)} → {fd.dependent_col}"))
-            self.fd_table.setItem(f_i, 2, QTableWidgetItem(f"{fd.violation_groups} grp / {fd.violation_rows} row"))
-            self.fd_table.setItem(f_i, 3, QTableWidgetItem(fd.status))
-            self.fd_table.setItem(f_i, 4, QTableWidgetItem("; ".join(fd.sample_violations)))
+        self._fd_table_model.set_rows(report.functional_deps)
         self.fd_table.resizeColumnsToContents()
 
     def _on_erd_table_selected(self, table_id: str) -> None:
@@ -894,7 +1535,7 @@ class DataStudioView(QWidget):
         self.rel_evidence_lbl.setText(f"{rel.evidence} · Multiplication: {rel.multiplication_factor}x{warn}")
 
     def _set_rel_status(self, new_status: str) -> None:
-        row = self.rel_table.currentRow()
+        row = self.rel_table.currentIndex().row()
         if self._relations is None or not (0 <= row < len(self._relations.inclusions)):
             return
         old = self._relations.inclusions[row]
@@ -920,15 +1561,19 @@ class DataStudioView(QWidget):
             coverage_note=self._relations.coverage_note,
             budget_note=self._relations.budget_note,
         )
+        if self._initial_relations and self._report_key == self._initial_relations[0]:
+            self._initial_relations = (self._report_key, self._relations)
+        elif self._session() and self._report_key:
+            self._session().relation_reports[self._report_key] = self._relations
         self.set_relations_result(self._relations)
 
     def _export_erd_png(self) -> None:
-        p, _ = QFileDialog.getSaveFileName(self, tr(self._lang, "ds_export_erd_png"), "excellens_erd.png", "PNG (*.png)")
+        p, _ = QFileDialog.getSaveFileName(self, tr(self._lang, "ds_export_erd_png"), suggested_path("excellens_erd.png"), "PNG (*.png)")
         if p:
             self.erd_view.export_png(Path(p))
 
     def _export_erd_svg(self) -> None:
-        p, _ = QFileDialog.getSaveFileName(self, tr(self._lang, "ds_export_erd_svg"), "excellens_erd.svg", "SVG (*.svg)")
+        p, _ = QFileDialog.getSaveFileName(self, tr(self._lang, "ds_export_erd_svg"), suggested_path("excellens_erd.svg"), "SVG (*.svg)")
         if p:
             self.erd_view.export_svg(Path(p))
 
@@ -942,25 +1587,52 @@ class DataStudioView(QWidget):
         plan = self._tf_history.current
         self.tf_undo_btn.setEnabled(self._tf_history.can_undo())
         self.tf_redo_btn.setEnabled(self._tf_history.can_redo())
-        for st in plan.steps:
-            it = QListWidgetItem(f"{st.op}: {st.params}")
+        self._update_context()
+        for index, st in enumerate(plan.steps, 1):
+            def describe(value):
+                if isinstance(value, dict):
+                    return ", ".join(f"{k} → {describe(v)}" for k, v in value.items())
+                if isinstance(value, (tuple, list)):
+                    return ", ".join(map(describe, value))
+                return str(value)
+            detail = " · ".join(f"{k.replace('_', ' ')} {describe(v)}" for k, v in st.params.items() if v != "")
+            if st.op == "sort":
+                labels = ("Azalan", "Artan") if self._lang == "tr" else ("Descending", "Ascending")
+                detail = ", ".join(f"{col} {labels[int(asc)]}" for col, asc in st.params.get("specs", []))
+            op_index = self.operation.findData(st.op)
+            name = self.operation.itemText(op_index) if op_index >= 0 else st.op.replace("_", " ").title()
+            it = QListWidgetItem(f"{index}. {name}  ·  {detail}")
+            it.setToolTip(it.text())
             it.setData(Qt.ItemDataRole.UserRole, st.step_id)
             self.tf_steps_list.addItem(it)
 
     def _run_transform(self, page_index: int = 0) -> None:
         if self._sheet is None or not self._sheet.accessible or self._tf_history is None:
             return
+        self._restore_profile()
+        self.restore_relations()
+        self._tf_result = None
         self._tf_page_index = max(0, page_index)
         plan = self._tf_history.current
         plan.region = self.prof_region_combo.currentData()
         plan.projection_mode = self.prof_proj_combo.currentData() or "typed_table"
         plan.use_original_view = self.tf_orig_chk.isChecked()
+        self.tf_model.set_result(None)
+        self.tf_telemetry_lbl.setText(tr(self._lang, "stage_transforming"))
         self.transform_requested.emit(self._sheet, plan, self._tf_page_index, self.tf_full_chk.isChecked())
 
     def set_transform_result(self, res: TransformExecutionResult) -> None:
+        if not self._sheet or self._sheet.name != res.sheet_name:
+            return
         self._tf_result = res
+        if self.column.count() != len(res.headers) or any(
+                self.column.itemText(i) != name for i, name in enumerate(res.headers)):
+            self._update_editor()
         self._tf_page_index = res.page_index
         self.tf_model.set_result(res)
+        fm = self.tf_table.fontMetrics()
+        for i, name in enumerate(res.headers[:64]):
+            self.tf_table.setColumnWidth(i, max(110, min(fm.horizontalAdvance(name) + 36, 300)))
         self.tf_prev_btn.setEnabled(res.page_index > 0)
         self.tf_next_btn.setEnabled(res.page_index + 1 < res.total_pages)
         self.tf_page_lbl.setText(f"Page {res.page_index + 1} / {res.total_pages}")
@@ -1028,93 +1700,101 @@ class DataStudioView(QWidget):
             return [c.header for c in self._sheet.columns]
         return []
 
-    def _add_transform_step_dialog(self, op: str) -> None:
+    def _update_editor(self) -> None:
+        op = self.operation.currentData()
+        cols = self._available_transform_cols()
+        prev = self.column.currentText()
+        self.column.clear()
+        self.column.addItems(cols)
+        if prev in cols:
+            self.column.setCurrentText(prev)
+        self.column.setVisible(op not in ("normalize_whitespace", "deduplicate", "select_columns"))
+        self.argument.clear()
+        self.option.clear()
+        self.argument.setVisible(op in ("cast_type", "sort", "group_by", "join", "pivot"))
+        self.option.setVisible(op in ("group_by", "pivot"))
+        self.input_text.clear()
+        self.input_text.setVisible(op in ("filter", "rename_columns", "deduplicate", "select_columns", "join"))
+        self.apply_step.setEnabled(bool(cols))
+        if op == "sort":
+            self.argument.addItems(["Artan", "Azalan"] if self._lang == "tr" else ["Ascending", "Descending"])
+        elif op == "cast_type":
+            self.argument.addItems(["integer", "decimal", "date", "boolean", "text"])
+        elif op in ("group_by", "pivot"):
+            self.argument.addItems(cols)
+            self.argument.setCurrentIndex(min(1, len(cols) - 1))
+            self.option.addItems(cols if op == "pivot" else ["count", "sum", "mean", "min", "max", "distinct_count"])
+            if op == "pivot":
+                self.option.setCurrentIndex(min(2, len(cols) - 1))
+        elif op == "join" and self._overview:
+            self.argument.addItems([sh.name for sh in self._overview.sheets if sh.accessible])
+        if op in ("deduplicate", "select_columns"):
+            self.input_text.setText(", ".join(cols))
+        hints = {"join": ("Sağ anahtar", "Right key"), "filter": ("Metin veya >100", "Contains or >100"),
+                 "rename_columns": ("Yeni ad", "New name")}
+        hint = hints.get(op, ("Sütunlar", "Columns"))[self._lang != "tr"]
+        self.input_text.setPlaceholderText(hint)
+        for field, name in ((self.input_text, hint), (self.column, "Column"), (self.argument, "Argument"),
+                            (self.option, "Value / aggregation")):
+            field.setAccessibleName(name)
+            field.setToolTip(name)
+
+    def _commit_editor(self) -> None:
         if self._tf_history is None or self._sheet is None:
             return
+        op = self.operation.currentData()
         cols = self._available_transform_cols()
-        if not cols and op not in ("normalize_whitespace",):
-            QMessageBox.information(self, "Transform", "Run 'Profile Scope' or 'Apply Preview' first to load column headers.")
+        col, arg, opt = (field.currentText() for field in (self.column, self.argument, self.option))
+        value = self.input_text.text().strip()
+        if op in ("join", "filter", "rename_columns") and not value:
+            self.input_text.setFocus()
             return
-
-        step: TransformStep | None = None
-        if op == "filter":
-            col, ok = QInputDialog.getItem(self, "Add Filter", "Column:", cols, 0, False)
-            if ok and col:
-                txt, ok2 = QInputDialog.getText(self, "Filter Value", "Text contains (or leave blank):")
-                num, ok3 = QInputDialog.getText(self, "Numeric Filter", "Numeric expr (e.g. >100, 10..50, or blank):")
-                if ok2 or ok3:
-                    step = TransformStep.create("filter", column=col, text_query=txt if ok2 else "", numeric_expr=num if ok3 else "")
-        elif op == "sort":
-            col, ok = QInputDialog.getItem(self, "Add Sort", "Column:", cols, 0, False)
-            if ok and col:
-                direction, ok2 = QInputDialog.getItem(self, "Sort Order", "Order:", ["Ascending", "Descending"], 0, False)
-                if ok2:
-                    step = TransformStep.create("sort", specs=[(col, direction == "Ascending")])
-        elif op == "select_columns":
-            raw, ok = QInputDialog.getText(self, "Select & Reorder Columns", "Comma-separated columns:", text=", ".join(cols))
-            if ok and raw.strip():
-                chosen = [c.strip() for c in raw.split(",") if c.strip() in cols]
-                if chosen:
-                    step = TransformStep.create("select_columns", columns=chosen)
+        if op == "sort":
+            params = dict(specs=[(col, self.argument.currentIndex() == 0)])
+        elif op == "filter":
+            numeric = value.startswith((">", "<", "=")) or ".." in value
+            params = dict(column=col, text_query="" if numeric else value, numeric_expr=value if numeric else "")
         elif op == "rename_columns":
-            col, ok = QInputDialog.getItem(self, "Rename Column", "Column:", cols, 0, False)
-            if ok and col:
-                new_n, ok2 = QInputDialog.getText(self, "New Name", "New column name:", text=col)
-                if ok2 and new_n.strip():
-                    step = TransformStep.create("rename_columns", mapping={col: new_n.strip()})
+            params = dict(mapping={col: value})
         elif op == "cast_type":
-            col, ok = QInputDialog.getItem(self, "Cast Column Type", "Column:", cols, 0, False)
-            if ok and col:
-                tgt, ok2 = QInputDialog.getItem(self, "Target Type", "Type:", ["integer", "decimal", "date", "boolean", "text"], 0, False)
-                if ok2:
-                    step = TransformStep.create("cast_type", column=col, target_type=tgt)
+            params = dict(column=col, target_type=arg)
         elif op == "normalize_whitespace":
-            step = TransformStep.create("normalize_whitespace", columns=cols, trim=True, collapse=True)
-        elif op == "deduplicate":
-            raw, ok = QInputDialog.getText(self, "Deduplicate", "Key columns (comma-separated, blank = all):", text="")
-            if ok:
-                sub = [c.strip() for c in raw.split(",") if c.strip() in cols] if raw.strip() else cols
-                step = TransformStep.create("deduplicate", columns=sub)
+            params = dict(columns=cols, trim=True, collapse=True)
+        elif op in ("deduplicate", "select_columns"):
+            chosen = [v.strip() for v in value.split(",")]
+            if not all(c in cols for c in chosen) or len(set(chosen)) != len(chosen):
+                self.input_text.selectAll()
+                self.input_text.setFocus()
+                return
+            params = dict(columns=chosen)
         elif op == "group_by":
-            grp, ok = QInputDialog.getItem(self, "Group By", "Group column:", cols, 0, False)
-            if ok and grp:
-                val_c, ok2 = QInputDialog.getItem(self, "Aggregate Column", "Value column:", cols, 0, False)
-                fn, ok3 = QInputDialog.getItem(self, "Aggregation", "Function:", ["count", "sum", "mean", "min", "max", "distinct_count"], 0, False)
-                if ok2 and ok3:
-                    step = TransformStep.create("group_by", group_cols=[grp], aggs=[(val_c, fn, f"{fn}_{val_c}")])
-        elif op == "join" and self._overview is not None:
-            acc_sheets = [s.name for s in self._overview.sheets if s.accessible]
-            r_sh, ok = QInputDialog.getItem(self, "Join Sheet", "Right worksheet:", acc_sheets, 0, False)
-            if ok and r_sh:
-                l_col, ok2 = QInputDialog.getItem(self, "Left Join Key", "Left column:", cols, 0, False)
-                r_col, ok3 = QInputDialog.getText(self, "Right Join Key", "Right column header:", text=l_col if ok2 else "")
-                if ok2 and ok3 and r_col.strip():
-                    step = TransformStep.create("join", right_sheet=r_sh, left_col=l_col, right_col=r_col.strip(), how="left")
+            params = dict(group_cols=[col], aggs=[(arg, opt, f"{opt}_{arg}")])
+        elif op == "join":
+            params = dict(right_sheet=arg, left_col=col, right_col=value, how="left")
         elif op == "unpivot":
-            id_c, ok = QInputDialog.getItem(self, "Unpivot ID Column", "Keep ID column:", cols, 0, False)
-            if ok and id_c:
-                vals = [c for c in cols if c != id_c]
-                if vals:
-                    step = TransformStep.create("unpivot", id_cols=[id_c], value_cols=vals, var_name="Variable", val_name="Value")
-        elif op == "pivot" and len(cols) >= 3:
-            idx_c, ok1 = QInputDialog.getItem(self, "Pivot Index", "Row index column:", cols, 0, False)
-            piv_c, ok2 = QInputDialog.getItem(self, "Pivot Column", "Pivot header column:", cols, min(1, len(cols) - 1), False)
-            val_c, ok3 = QInputDialog.getItem(self, "Pivot Value", "Value column:", cols, min(2, len(cols) - 1), False)
-            if ok1 and ok2 and ok3:
-                step = TransformStep.create("pivot", index_col=idx_c, pivot_col=piv_c, value_col=val_c, agg="sum")
-
-        if step is not None:
-            plan = self._tf_history.current
-            plan.steps.append(step)
-            self._tf_history.push(plan)
-            self._refresh_transform_steps()
-            self._run_transform(0)
+            params = dict(id_cols=[col], value_cols=[c for c in cols if c != col], var_name="Variable", val_name="Value")
+        elif op == "pivot":
+            if len({col, arg, opt}) < 3:
+                self.tf_telemetry_lbl.setText("Select three different columns.")
+                return
+            params = dict(index_col=col, pivot_col=arg, value_col=opt, agg="sum")
+        else:
+            return
+        plan = self._tf_history.current
+        plan.steps.append(TransformStep.create(op, **params))
+        self._tf_history.push(plan)
+        self._refresh_transform_steps()
+        self._run_transform(0)
 
     # ------------------------------------------------------------------
     # Export Tab handlers
     # ------------------------------------------------------------------
     def _refresh_export_formats(self) -> None:
         mode = self.exp_mode_combo.currentData() or "analytical"
+        self.exp_scope_combo.setEnabled(mode == "analytical")
+        self.exp_src_row_chk.setEnabled(mode == "analytical")
+        self.exp_full_chk.setEnabled(mode in ("analytical", "relational"))
+        self.exp_partial_chk.setEnabled(mode in ("analytical", "relational"))
         self.exp_fmt_combo.clear()
         if mode == "canonical":
             self.exp_fmt_combo.addItem("SQLite (.sqlite — Recommended)", "sqlite")
@@ -1153,7 +1833,7 @@ class DataStudioView(QWidget):
             dest_str = QFileDialog.getExistingDirectory(self, "Select Export Directory")
         else:
             ext_map = {"sqlite": "SQLite (*.sqlite)", "csv": "CSV (*.csv)", "xlsx": "Values-Only XLSX (*.xlsx)", "json": "JSON (*.json)", "duckdb": "DuckDB (*.duckdb)", "parquet": "Parquet (*.parquet)"}
-            dest_str, _ = QFileDialog.getSaveFileName(self, "Save Export", f"{stem}_{mode}.{fmt}", ext_map.get(fmt, "All (*.*)"))
+            dest_str, _ = QFileDialog.getSaveFileName(self, "Save Export", suggested_path(f"{stem}_{mode}.{fmt}"), ext_map.get(fmt, "All (*.*)"))
         if not dest_str:
             return
         dest = Path(dest_str)
@@ -1173,6 +1853,7 @@ class DataStudioView(QWidget):
         plan.region = self.exp_scope_combo.currentData()
         plan.projection_mode = self.prof_proj_combo.currentData() or "typed_table"
 
+        plan.use_original_view = self.tf_orig_chk.isChecked()
         self.export_mode_requested.emit({
             "mode": mode,
             "format": fmt,

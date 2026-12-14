@@ -3,10 +3,9 @@ from __future__ import annotations
 
 from collections.abc import Callable
 import csv
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 import json
-import os
 from pathlib import Path
 import sqlite3
 import threading
@@ -17,11 +16,15 @@ from src.security import AuditError, local_path
 
 from .export import (
     ExtractionTarget,
+    _STATE_LEGEND,
+    _check_cancel,
     _escape_csv_cell,
+    _physical_names,
+    _publish,
+    _write_values_xlsx,
     _paths_collide,
     _sanitize_name,
     _working_view_cell_text,
-    _working_view_xlsx_value,
     duckdb_available,
     parquet_available,
     xlsx_available,
@@ -98,7 +101,20 @@ def export_canonical(
     is_dir = fmt_norm == "csv"
     _validate_dest(overview.source_path, destination, allow_overwrite, is_dir=is_dir)
     ts_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    any_partial = any(s.coverage != "exact" for s in acc_sheets) or overview.restricted_sheets > 0
+    if row_budget is not None and not 1 <= row_budget <= 1_048_576:
+        raise ValueError("Choose an ending row between 1 and 1,048,576.")
+    _check_cancel(cancel_event)
+    # iter_observations reads the requested rows independently of discovery coverage.
+    requested = {
+        "sheets": [sh.name for sh in acc_sheets],
+        "excluded_restricted_count": len(sheets) - len(acc_sheets),
+        "rows": {"first": 1, "last_inclusive": row_budget},
+        "policy": "Visible observations in the selected accessible sheets only",
+        "workbook_sha": overview.sha256_prefix,
+        "date_system": "1904" if overview.date1904 else "1900",
+        "discovery_coverage": {sh.name: sh.coverage for sh in acc_sheets},
+    }
+    any_partial = len(acc_sheets) != len(sheets)
 
     if fmt_norm == "sqlite":
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -182,12 +198,14 @@ def export_canonical(
                     )
                     total_cells += len(batch)
 
+            conn.execute("CREATE TABLE _excellens_scope (requested_json TEXT, exported_cells INTEGER)")
+            conn.execute("INSERT INTO _excellens_scope VALUES (?, ?)", (json.dumps(requested), total_cells))
             conn.commit()
             conn.close()
             conn = None
             if cancel_event and cancel_event.is_set():
                 raise AuditError("cancelled", 130)
-            os.replace(stage, destination)
+            _publish(overview, cancel_event, [(stage, destination)], allow_overwrite, session)
             return ExportResult(
                 output_path=destination,
                 companion_paths=(),
@@ -195,7 +213,7 @@ def export_canonical(
                 format="sqlite",
                 exported_rows=total_cells,
                 exported_tables=4,
-                scope_truncated=any_partial or (row_budget is not None),
+                scope_truncated=any_partial,
                 coverage_status="partial" if any_partial else "exact",
             )
         finally:
@@ -249,13 +267,13 @@ def export_canonical(
                     "mode": "canonical",
                     "source_file": overview.file_name,
                     "exported_cells": total_cells,
+                    "requested_scope": requested,
                     "coverage_status": "partial" if any_partial else "exact",
                     "exported_at_utc": ts_utc,
                 }, indent=2, ensure_ascii=False),
                 encoding="utf-8",
             )
-            os.replace(st_csv, final_csv)
-            os.replace(st_meta, final_meta)
+            _publish(overview, cancel_event, [(st_csv, final_csv), (st_meta, final_meta)], allow_overwrite, session)
             return ExportResult(
                 output_path=final_csv,
                 companion_paths=(final_meta,),
@@ -263,7 +281,7 @@ def export_canonical(
                 format="csv",
                 exported_rows=total_cells,
                 exported_tables=1,
-                scope_truncated=any_partial or (row_budget is not None),
+                scope_truncated=any_partial,
                 coverage_status="partial" if any_partial else "exact",
             )
         finally:
@@ -277,63 +295,51 @@ def export_canonical(
     # JSON canonical
     destination.parent.mkdir(parents=True, exist_ok=True)
     stage_json = destination.parent / f".excellens_stage_{uuid.uuid4().hex[:10]}.json.tmp"
-    records: list[dict[str, Any]] = []
-    max_json_cells = 100_000
-    truncated = any_partial
+    total_cells = 0
+    status = "partial" if any_partial else "exact"
     try:
-        for sh in acc_sheets:
-            for batch in session.iter_observations(sh.name, row_end=row_budget, batch_size=1000, cancel_event=cancel_event):
-                for ob in batch:
-                    if len(records) >= max_json_cells:
-                        truncated = True
-                        break
-                    records.append({
-                        "sheet_name": ob.sheet_name,
-                        "row": ob.row,
-                        "col": ob.col,
-                        "coord": ob.coord,
-                        "raw_value": ob.raw_value,
-                        "display_value": ob.display_value,
-                        "data_type": ob.data_type,
-                        "value_state": ob.value_state,
-                        "formula_text": ob.formula_text,
-                        "cached_state": ob.cached_state,
-                        "number_format": ob.number_format,
-                        "region_ids": list(ob.region_ids),
-                    })
-                if len(records) >= max_json_cells:
-                    break
-            if len(records) >= max_json_cells:
-                break
-        payload = {
-            "mode": "canonical",
-            "source_file": overview.file_name,
-            "workbook_sha": overview.sha256_prefix,
-            "coverage_status": "partial" if truncated else "exact",
-            "scope_truncated": truncated,
-            "exported_cells": len(records),
-            "exported_at_utc": ts_utc,
-            "observations": records,
-        }
-        stage_json.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
-        os.replace(stage_json, destination)
-        return ExportResult(
-            output_path=destination,
-            companion_paths=(),
-            mode="canonical",
-            format="json",
-            exported_rows=len(records),
-            exported_tables=1,
-            scope_truncated=truncated,
-            coverage_status="partial" if truncated else "exact",
-            warnings=("JSON canonical export bounded at 100,000 cells; use SQLite for larger workbooks.",) if truncated else (),
-        )
+        with stage_json.open("w", encoding="utf-8") as stream:
+            stream.write('{"observations":[')
+            for sh in acc_sheets:
+                if progress_cb:
+                    progress_cb(f"Canonical JSON: {sh.name}...")
+                for batch in session.iter_observations(
+                    sh.name, row_end=row_budget, batch_size=1000, cancel_event=cancel_event,
+                ):
+                    _check_cancel(cancel_event)
+                    for ob in batch:
+                        if total_cells:
+                            stream.write(",")
+                        json.dump({
+                            "sheet_name": ob.sheet_name, "row": ob.row, "col": ob.col,
+                            "coord": ob.coord, "raw_value": ob.raw_value, "display_value": ob.display_value,
+                            "data_type": ob.data_type, "value_state": ob.value_state,
+                            "formula_text": ob.formula_text, "cached_state": ob.cached_state,
+                            "number_format": ob.number_format, "style_id": ob.style_id,
+                            "region_ids": list(ob.region_ids),
+                        }, stream, ensure_ascii=False)
+                        total_cells += 1
+            metadata = {
+                "mode": "canonical", "source_file": overview.file_name,
+                "workbook_sha": overview.sha256_prefix, "requested_scope": requested,
+                "coverage_status": status, "scope_truncated": any_partial,
+                "exported_cells": total_cells, "exported_at_utc": ts_utc,
+            }
+            stream.write("]," + json.dumps(metadata, ensure_ascii=False)[1:])
+        _publish(overview, cancel_event, [(stage_json, destination)], allow_overwrite, session)
+        return ExportResult(destination, (), "canonical", "json", total_cells, 1, any_partial, status)
     finally:
         if stage_json.exists():
             try:
                 stage_json.unlink()
             except OSError:
                 pass
+
+
+def _encode_param(value):
+    if isinstance(value, (set, frozenset)):
+        return sorted(value)
+    return str(value)
 
 
 def export_analytical(
@@ -370,6 +376,7 @@ def export_analytical(
     if progress_cb:
         progress_cb(f"Preparing analytical dataset for {sheet.name}...")
 
+    _check_cancel(cancel_event)
     res: TransformExecutionResult = execute_transform_plan(
         session,
         sheet,
@@ -385,10 +392,13 @@ def export_analytical(
 
     ts_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     has_src_rows = include_source_row and any(sr is not None for sr in res.source_row_numbers)
-    out_headers = (("_source_row",) + res.headers) if has_src_rows else res.headers
+    names = _physical_names(res.headers, database=fmt_norm in ("sqlite", "duckdb"))
+    out_headers = (["_source_row"] if has_src_rows else []) + names
     data_dict = [
         {
-            "column_name": h,
+            "column_name": names[idx],
+            "label": h,
+            "column_id": res.column_ids[idx],
             "observed_type": _infer_col_dict_type(res.rows, idx),
             "source_sheet": sheet.name,
             "projection_mode": res.projection_mode,
@@ -401,6 +411,17 @@ def export_analytical(
         "sheet_name": sheet.name,
         "region": res.region_name,
         "projection_mode": res.projection_mode,
+        "workbook_sha": overview.sha256_prefix,
+        "date_system": "1904" if overview.date1904 else "1900",
+        "date_representation": "ISO 8601",
+        "source_row_field": "_source_row" if has_src_rows else None,
+        "value_states": _STATE_LEGEND,
+        "requested_range": plan.region.cell_range if plan.region else "All visible sheet data",
+        "declared_dimension": sheet.declared_dimension,
+        "full_scope_requested": full_scope,
+        "header_row": res.header_row,
+        "use_original_view": plan.use_original_view,
+        "plan": json.loads(json.dumps([asdict(step) for step in plan.steps], default=_encode_param)),
         "steps": list(res.step_summaries),
         "original_row_count": res.original_row_count,
         "exported_rows": res.result_row_count,
@@ -431,8 +452,7 @@ def export_analytical(
                     vals.extend(_escape_csv_cell(_working_view_cell_text(c), escape_csv_formulas) for c in r_cells)
                     w.writerow(vals)
             st_man.write_text(json.dumps(provenance, indent=2, ensure_ascii=False), encoding="utf-8")
-            os.replace(st_csv, destination)
-            os.replace(st_man, manifest_path)
+            _publish(overview, cancel_event, [(st_csv, destination), (st_man, manifest_path)], allow_overwrite, session)
             return ExportResult(destination, (manifest_path,), "analytical", "csv", res.result_row_count, 1, res.scope_truncated, res.coverage_status, warnings)
         finally:
             for sp in (st_csv, st_man):
@@ -445,16 +465,19 @@ def export_analytical(
     if fmt_norm == "json":
         st_json = destination.parent / f".excellens_stage_{uuid.uuid4().hex[:10]}.json.tmp"
         try:
-            recs = []
-            for r_i, r_cells in enumerate(res.rows):
-                item: dict[str, Any] = {}
-                if has_src_rows:
-                    item["_source_row"] = res.source_row_numbers[r_i]
-                for c_i, h in enumerate(res.headers):
-                    item[h] = _working_view_cell_text(r_cells[c_i])
-                recs.append(item)
-            st_json.write_text(json.dumps({"provenance": provenance, "records": recs}, indent=2, ensure_ascii=False), encoding="utf-8")
-            os.replace(st_json, destination)
+            with st_json.open("w", encoding="utf-8") as stream:
+                stream.write('{"provenance":')
+                json.dump(provenance, stream, ensure_ascii=False)
+                stream.write(',"records":[')
+                for index, cells in enumerate(res.rows):
+                    _check_cancel(cancel_event)
+                    if index:
+                        stream.write(",")
+                    values = [res.source_row_numbers[index]] if has_src_rows else []
+                    values.extend(_working_view_cell_text(c) for c in cells)
+                    json.dump(dict(zip(out_headers, values, strict=True)), stream, ensure_ascii=False)
+                stream.write("]}")
+            _publish(overview, cancel_event, [(st_json, destination)], allow_overwrite, session)
             return ExportResult(destination, (), "analytical", "json", res.result_row_count, 1, res.scope_truncated, res.coverage_status, warnings)
         finally:
             if st_json.exists():
@@ -464,63 +487,14 @@ def export_analytical(
                     pass
 
     if fmt_norm == "xlsx":
-        import openpyxl
-        from openpyxl.cell import WriteOnlyCell
-
         st_xlsx = destination.parent / f".excellens_stage_{uuid.uuid4().hex[:10]}.xlsx.tmp"
-        wb = openpyxl.Workbook(write_only=True)
-        ws = wb.create_sheet(title=_sanitize_name(sheet.name, "Analytical")[:31])
-        hdr_cells = []
-        for h_txt in out_headers:
-            hc = WriteOnlyCell(ws, value=str(h_txt))
-            hc.data_type = "s"
-            hdr_cells.append(hc)
-        ws.append(hdr_cells)
-        for r_i, r_cells in enumerate(res.rows):
-            if cancel_event and cancel_event.is_set():
-                raise AuditError("cancelled", 130)
-            row_items: list[WriteOnlyCell] = []
-            if has_src_rows:
-                row_items.append(WriteOnlyCell(ws, value=res.source_row_numbers[r_i]))
-            for cell in r_cells:
-                val, forced_dt = _working_view_xlsx_value(cell)
-                wc = WriteOnlyCell(ws)
-                if val is None:
-                    wc.value = None
-                elif forced_dt == "s":
-                    wc.value = str(val)
-                    wc.data_type = "s"
-                else:
-                    wc.value = val
-                    if forced_dt in ("n", "b"):
-                        wc.data_type = forced_dt
-                row_items.append(wc)
-            ws.append(row_items)
-
-        ws_dict = wb.create_sheet(title="_DataDictionary")
-        ws_dict.append([WriteOnlyCell(ws_dict, value=k) for k in ("column_name", "observed_type", "source_sheet", "projection_mode")])
-        for dd in data_dict:
-            ws_dict.append([WriteOnlyCell(ws_dict, value=str(dd[k])) for k in ("column_name", "observed_type", "source_sheet", "projection_mode")])
-
-        ws_prov = wb.create_sheet(title="_Provenance")
-        for k, v in provenance.items():
-            if k == "data_dictionary":
-                continue
-            kc = WriteOnlyCell(ws_prov, value=str(k))
-            kc.data_type = "s"
-            vc = WriteOnlyCell(ws_prov, value=json.dumps(v, ensure_ascii=False) if isinstance(v, (list, dict)) else str(v))
-            vc.data_type = "s"
-            ws_prov.append([kc, vc])
         try:
-            wb.save(str(st_xlsx))
-            os.replace(st_xlsx, destination)
+            pairs = (([sr] if has_src_rows else [], row) for sr, row in zip(res.source_row_numbers, res.rows, strict=True))
+            _write_values_xlsx(st_xlsx, sheet.name, out_headers, pairs, provenance, cancel_event, data_dict)
+            _publish(overview, cancel_event, [(st_xlsx, destination)], allow_overwrite, session)
             return ExportResult(destination, (), "analytical", "xlsx", res.result_row_count, 1, res.scope_truncated, res.coverage_status, warnings)
         finally:
-            if st_xlsx.exists():
-                try:
-                    st_xlsx.unlink()
-                except OSError:
-                    pass
+            st_xlsx.unlink(missing_ok=True)
 
     if fmt_norm == "parquet":
         import pyarrow as pa
@@ -536,13 +510,13 @@ def export_analytical(
                 if has_src_rows:
                     sr = res.source_row_numbers[r_i]
                     cols_data["_source_row"].append(str(sr) if sr is not None else None)
-                for c_i, h in enumerate(res.headers):
+                _check_cancel(cancel_event)
+                for c_i, h in enumerate(names):
                     cols_data[h].append(_working_view_cell_text(r_cells[c_i]))
             table = pa.table({k: pa.array(v, type=pa.string()) for k, v in cols_data.items()})
             pq.write_table(table, str(st_pq))
             st_man.write_text(json.dumps(provenance, indent=2, ensure_ascii=False), encoding="utf-8")
-            os.replace(st_pq, destination)
-            os.replace(st_man, manifest_path)
+            _publish(overview, cancel_event, [(st_pq, destination), (st_man, manifest_path)], allow_overwrite, session)
             return ExportResult(destination, (manifest_path,), "analytical", "parquet", res.result_row_count, 1, res.scope_truncated, res.coverage_status, warnings)
         finally:
             for sp in (st_pq, st_man):
@@ -568,19 +542,13 @@ def export_analytical(
         tbl = _sanitize_name(f"{sheet.name}_{res.region_name}", "analytical_data")
         if tbl.lower().startswith("_excellens"):
             tbl = "analytical_data"
-        col_defs: list[str] = []
-        used: set[str] = set()
-        for idx, h in enumerate(out_headers, start=1):
-            cn = _sanitize_name(h, f"col_{idx}")
-            while cn.lower() in used:
-                cn = f"{cn}_{idx}"
-            used.add(cn.lower())
-            col_defs.append(f'"{cn}" {col_t}')
+        col_defs = [f'"{name}" {col_t}' for name in out_headers]
         conn.execute(f'CREATE TABLE "{tbl}" ({", ".join(col_defs)})')
         ph = ", ".join(["?"] * len(col_defs))
         ins = f'INSERT INTO "{tbl}" VALUES ({ph})'
         batch: list[list[str | None]] = []
         for r_i, r_cells in enumerate(res.rows):
+            _check_cancel(cancel_event)
             vals = [str(res.source_row_numbers[r_i]) if res.source_row_numbers[r_i] is not None else None] if has_src_rows else []
             vals.extend(_working_view_cell_text(c) for c in r_cells)
             batch.append(vals)
@@ -599,7 +567,7 @@ def export_analytical(
             conn.commit()
         conn.close()
         conn = None
-        os.replace(st_db, destination)
+        _publish(overview, cancel_event, [(st_db, destination)], allow_overwrite, session)
         return ExportResult(destination, (), "analytical", fmt_norm, res.result_row_count, 1, res.scope_truncated, res.coverage_status, warnings)
     finally:
         if conn is not None:
@@ -672,8 +640,8 @@ def export_relational(
             col_t = "VARCHAR"
             int_t = "BIGINT"
 
-        conn.execute(f"CREATE TABLE _excellens_provenance (table_name {col_t}, source_sheet {col_t}, cell_range {col_t}, exported_rows {int_t}, coverage_status {col_t}, exported_at_utc {col_t})")
-        conn.execute(f"CREATE TABLE _excellens_data_dictionary (table_name {col_t}, column_name {col_t}, observed_type {col_t})")
+        conn.execute(f"CREATE TABLE _excellens_provenance (table_name {col_t}, source_sheet {col_t}, cell_range {col_t}, exported_rows {int_t}, coverage_status {col_t}, exported_at_utc {col_t}, metadata_json {col_t})")
+        conn.execute(f"CREATE TABLE _excellens_data_dictionary (table_name {col_t}, column_name {col_t}, observed_type {col_t}, column_id {col_t}, label {col_t})")
         conn.execute(f"CREATE TABLE _excellens_keys (table_id {col_t}, columns_json {col_t}, uniqueness_ratio REAL, null_conflicts {int_t}, verification_status {col_t})")
         conn.execute(f"CREATE TABLE _excellens_relationships (rel_id {col_t}, left_table {col_t}, left_col {col_t}, right_table {col_t}, right_col {col_t}, cardinality {col_t}, inclusion_ratio REAL, unmatched_rows {int_t}, confirmation_status {col_t}, evidence {col_t})")
 
@@ -695,15 +663,12 @@ def export_relational(
                 tbl = f"{tbl}_{idx}"
             used_tables.add(tbl.lower())
 
-            used_cols: set[str] = set()
-            col_defs: list[str] = []
-            for c_i, h in enumerate(res.headers):
-                cn = _sanitize_name(h, f"col_{c_i + 1}")
-                while cn.lower() in used_cols:
-                    cn = f"{cn}_{c_i + 1}"
-                used_cols.add(cn.lower())
-                col_defs.append(f'"{cn}" {col_t}')
-                conn.execute("INSERT INTO _excellens_data_dictionary VALUES (?, ?, ?)", (tbl, cn, _infer_col_dict_type(res.rows, c_i)))
+            names = _physical_names(res.headers, database=True)
+            col_defs = ['"_source_row" ' + int_t] + [f'"{name}" {col_t}' for name in names]
+            for c_i, name in enumerate(names):
+                conn.execute("INSERT INTO _excellens_data_dictionary VALUES (?, ?, ?, ?, ?)", (
+                    tbl, name, _infer_col_dict_type(res.rows, c_i), res.column_ids[c_i], res.headers[c_i],
+                ))
 
             ddl = f'CREATE TABLE "{tbl}" (\n  ' + ",\n  ".join(col_defs) + "\n);"
             ddl_lines.append(ddl)
@@ -713,8 +678,9 @@ def export_relational(
             ph = ", ".join(["?"] * len(col_defs))
             ins = f'INSERT INTO "{tbl}" VALUES ({ph})'
             batch: list[list[str | None]] = []
-            for r_cells in res.rows:
-                batch.append([_working_view_cell_text(c) for c in r_cells])
+            for sr, r_cells in zip(res.source_row_numbers, res.rows, strict=True):
+                _check_cancel(cancel_event)
+                batch.append([sr] + [_working_view_cell_text(c) for c in r_cells])
                 if len(batch) >= 2000:
                     conn.executemany(ins, batch)
                     batch.clear()
@@ -722,7 +688,20 @@ def export_relational(
                 conn.executemany(ins, batch)
             total_rows += res.result_row_count
             rng = tgt.region.cell_range if tgt.region else (tgt.sheet.declared_dimension or "Full sheet")
-            conn.execute("INSERT INTO _excellens_provenance VALUES (?, ?, ?, ?, ?, ?)", (tbl, tgt.sheet.name, rng, res.result_row_count, res.coverage_status, ts_utc))
+            metadata = {
+                "workbook_sha": overview.sha256_prefix,
+                "source_file": overview.file_name,
+                "source_row_field": "_source_row",
+                "value_states": _STATE_LEGEND,
+                "date_system": "1904" if overview.date1904 else "1900",
+                "date_representation": "ISO 8601",
+                "full_scope_requested": full_scope,
+                "original_row_count": res.original_row_count,
+                "header_row": res.header_row,
+                "target_count": len(targets),
+            }
+            conn.execute("INSERT INTO _excellens_provenance VALUES (?, ?, ?, ?, ?, ?, ?)",
+                         (tbl, tgt.sheet.name, rng, res.result_row_count, res.coverage_status, ts_utc, json.dumps(metadata)))
 
         if relational_report is not None:
             for k in relational_report.keys:
@@ -745,8 +724,7 @@ def export_relational(
         conn.close()
         conn = None
         st_sql.write_text("\n".join(ddl_lines), encoding="utf-8")
-        os.replace(st_db, destination)
-        os.replace(st_sql, schema_doc_path)
+        _publish(overview, cancel_event, [(st_db, destination), (st_sql, schema_doc_path)], allow_overwrite, session)
         return ExportResult(
             output_path=destination,
             companion_paths=(schema_doc_path,),
@@ -827,6 +805,7 @@ def export_insights(
                         "id": d.dimension_id,
                         "score": d.score,
                         "weight": d.effective_weight,
+                        "basis": d.coverage_note,
                         "status": d.status,
                     }
                     for d in intelligence.health_score.dimensions
@@ -860,6 +839,8 @@ def export_insights(
                     {
                         "header": c.header,
                         "dominant_type": c.dominant_type,
+                        "type_counts": dict(c.type_distribution),
+                        "numeric_count": c.numeric.n if c.numeric else None,
                         "semantic_role": c.semantic_role,
                         "valid_count": c.valid_count,
                         "missing_count": c.missing_count,
@@ -890,6 +871,10 @@ def export_insights(
                         "right": f"{r.right_table}.{r.right_col}",
                         "cardinality": r.cardinality,
                         "inclusion_ratio": r.inclusion_ratio,
+                        "unmatched_rows_left": r.unmatched_rows,
+                        "unmatched_rows_right": r.right_unmatched_rows,
+                        "unmatched_keys_left": r.unmatched_distinct,
+                        "unmatched_keys_right": r.right_unmatched_distinct,
                         "status": r.confirmation_status,
                     }
                     for r in relational_report.inclusions
@@ -905,7 +890,7 @@ def export_insights(
         st = destination.parent / f".excellens_stage_{uuid.uuid4().hex[:10]}.json.tmp"
         try:
             st.write_text(json.dumps(summary_payload, indent=2, ensure_ascii=False), encoding="utf-8")
-            os.replace(st, destination)
+            _publish(overview, cancel_event, [(st, destination)], allow_overwrite)
             return ExportResult(destination, (), "insight", "json", len(overview.sheets), 1, False, "exact")
         finally:
             if st.exists():
@@ -953,8 +938,7 @@ def export_insights(
                 w.writerow(hdrs)
                 for row_d in rows_d:
                     w.writerow([_escape_csv_cell("" if v is None else str(v), True) for v in row_d])
-        for st_f, final_f in staged:
-            os.replace(st_f, final_f)
+        _publish(overview, cancel_event, staged, allow_overwrite)
         written = tuple(f for _, f in staged)
         return ExportResult(written[0], written[1:], "insight", "csv", len(overview.sheets), len(written), False, "exact")
     finally:

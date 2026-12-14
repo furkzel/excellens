@@ -60,7 +60,7 @@ class FindingsView(QWidget):
         self.table.verticalHeader().setDefaultSectionSize(28)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         self.table.horizontalHeader().setStretchLastSection(True)
-        self.table.itemDoubleClicked.connect(self._on_row_double_clicked)
+        self.table.itemActivated.connect(self._on_row_double_clicked)
         lay.addWidget(self.table, 1)
 
         self.retranslate(lang)

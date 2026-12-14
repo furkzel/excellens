@@ -1,0 +1,126 @@
+{
+  "schema": 1,
+  "note": "Synthetic, hand-authored expectations. In sheet xml, the builder wraps each string in a SpreadsheetML <worksheet> element. Cell tuples are [row, col, kind, value, lexeme, formula, cache].",
+  "cases": [
+    {
+      "id": "typed_values",
+      "shared_strings": "<si><t>alpha</t></si><si><r><t>be</t></r><r><t>ta</t></r></si>",
+      "sheets": [{"name": "S", "xml": "<sheetData><row r=\"1\"><c r=\"A1\"><v>1.50</v></c><c r=\"B1\" t=\"b\"><v>1</v></c><c r=\"C1\" t=\"e\"><v>#DIV/0!</v></c><c r=\"D1\" t=\"s\"><v>0</v></c><c r=\"E1\" t=\"s\"><v>1</v></c><c r=\"F1\" t=\"inlineStr\"><is><t>in</t></is></c><c r=\"G1\" t=\"str\"><v></v></c><c r=\"H1\"/></row></sheetData>"}],
+      "expect": {"sheets": {"S": {"state": "permitted", "cells": [
+        [1, 1, "number", "1.50", "1.50", null, "none"],
+        [1, 2, "boolean", true, null, null, "none"],
+        [1, 3, "error", "#DIV/0!", null, null, "none"],
+        [1, 4, "text", "alpha", null, null, "none"],
+        [1, 5, "text", "beta", null, null, "none"],
+        [1, 6, "text", "in", null, null, "none"],
+        [1, 7, "text", "", null, null, "none"],
+        [1, 8, "blank", null, null, null, "none"]
+      ]}}}
+    },
+    {
+      "id": "formula_cache_zero_vs_missing",
+      "sheets": [{"name": "S", "xml": "<sheetData><row r=\"1\"><c r=\"A1\"><f>1-1</f><v>0</v></c><c r=\"B1\"><f>A1+1</f></c><c r=\"C1\" t=\"str\"><f>\"\"</f><v></v></c></row></sheetData>"}],
+      "expect": {"sheets": {"S": {"state": "permitted", "cells": [
+        [1, 1, "number", "0", "0", "1-1", "cached"],
+        [1, 2, "blank", null, null, "A1+1", "missing"],
+        [1, 3, "text", "", null, "\"\"", "cached"]
+      ]}}}
+    },
+    {
+      "id": "date_systems_1900",
+      "styles": "<cellXfs><xf numFmtId=\"0\"/><xf numFmtId=\"14\"/></cellXfs>",
+      "sheets": [{"name": "S", "xml": "<sheetData><row r=\"1\"><c r=\"A1\" s=\"1\"><v>45000</v></c><c r=\"B1\" s=\"1\"><v>60</v></c></row></sheetData>"}],
+      "expect": {"sheets": {"S": {"state": "permitted", "cells": [
+        [1, 1, "date", "2023-03-15T00:00:00", "45000", null, "none"],
+        [1, 2, "date_fictitious", "60", "60", null, "none"]
+      ]}}}
+    },
+    {
+      "id": "date_system_1904",
+      "workbook_extra": "<workbookPr date1904=\"1\"/>",
+      "styles": "<cellXfs><xf numFmtId=\"0\"/><xf numFmtId=\"14\"/></cellXfs>",
+      "sheets": [{"name": "S", "xml": "<sheetData><row r=\"1\"><c r=\"A1\" s=\"1\"><v>1</v></c></row></sheetData>"}],
+      "expect": {"sheets": {"S": {"state": "permitted", "cells": [[1, 1, "date", "1904-01-02T00:00:00", "1", null, "none"]]}}}
+    },
+    {
+      "id": "distant_sparse_coordinates",
+      "sheets": [{"name": "S", "xml": "<sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row><row r=\"1048576\"><c r=\"XFD1048576\"><v>2</v></c></row></sheetData>"}],
+      "expect": {"sheets": {"S": {"state": "permitted", "cells": [
+        [1, 1, "number", "1", "1", null, "none"],
+        [1048576, 16384, "number", "2", "2", null, "none"]
+      ]}}}
+    },
+    {
+      "id": "hidden_row_and_column_excluded",
+      "shared_strings": "<si><t>keep</t></si><si><t>secret-row</t></si><si><t>secret-col</t></si>",
+      "sheets": [{"name": "S", "xml": "<cols><col min=\"2\" max=\"2\" hidden=\"1\"/></cols><sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\" t=\"s\"><v>2</v></c></row><row r=\"2\" hidden=\"1\"><c r=\"A2\" t=\"s\"><v>1</v></c></row></sheetData>"}],
+      "expect": {"sheets": {"S": {"state": "permitted", "cells": [[1, 1, "text", "keep", null, null, "none"]]}}, "absent_strings": ["secret-row", "secret-col"]}
+    },
+    {
+      "id": "late_hidden_column_declaration",
+      "sheets": [{"name": "S", "xml": "<sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c><c r=\"B1\"><v>999</v></c></row></sheetData><cols><col min=\"2\" max=\"2\" hidden=\"1\"/></cols>"}],
+      "expect": {"sheets": {"S": {"state": "permitted", "cells": [[1, 1, "number", "1", "1", null, "none"]]}}, "absent_strings": ["999"]}
+    },
+    {
+      "id": "late_sheet_protection",
+      "shared_strings": "<si><t>public</t></si><si><t>secret</t></si>",
+      "sheets": [
+        {"name": "Open", "xml": "<sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c></row></sheetData>"},
+        {"name": "Locked", "xml": "<sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>1</v></c></row></sheetData><sheetProtection sheet=\"1\"/>"}
+      ],
+      "expect": {"sheets": {
+        "Open": {"state": "permitted", "cells": [[1, 1, "text", "public", null, null, "none"]]},
+        "Locked": {"state": "restricted", "cells": []}
+      }, "absent_strings": ["secret"]}
+    },
+    {
+      "id": "hidden_sheet_restricted",
+      "sheets": [
+        {"name": "Open", "xml": "<sheetData/>"},
+        {"name": "Hidden", "state": "veryHidden", "xml": "<sheetData><row r=\"1\"><c r=\"A1\"><v>4242</v></c></row></sheetData>"}
+      ],
+      "expect": {"sheets": {"Open": {"state": "permitted", "cells": []}, "Hidden": {"state": "restricted", "cells": []}}, "absent_strings": ["4242"]}
+    },
+    {
+      "id": "workbook_protection",
+      "workbook_extra": "<workbookProtection lockStructure=\"1\"/>",
+      "sheets": [{"name": "S", "xml": "<sheetData><row r=\"1\"><c r=\"A1\"><v>4242</v></c></row></sheetData>"}],
+      "expect": {"sheets": {"S": {"state": "restricted", "cells": []}}, "absent_strings": ["4242"]}
+    },
+    {
+      "id": "malformed_tail",
+      "sheets": [{"name": "S", "xml": "<sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row></sheetData><broken>"}],
+      "expect": {"error": ["INVALID", "xml_invalid"]}
+    },
+    {
+      "id": "malformed_second_sheet_publishes_nothing",
+      "sheets": [
+        {"name": "Good", "xml": "<sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row></sheetData>"},
+        {"name": "Bad", "xml": "<sheetData><row r=\"1\">"}
+      ],
+      "expect": {"error": ["INVALID", "xml_invalid"]}
+    },
+    {
+      "id": "row_order",
+      "sheets": [{"name": "S", "xml": "<sheetData><row r=\"2\"/><row r=\"1\"/></sheetData>"}],
+      "expect": {"error": ["INVALID", "row_order"]}
+    },
+    {
+      "id": "cell_order",
+      "sheets": [{"name": "S", "xml": "<sheetData><row r=\"1\"><c r=\"B1\"/><c r=\"A1\"/></row></sheetData>"}],
+      "expect": {"error": ["INVALID", "cell_order"]}
+    },
+    {
+      "id": "cell_budget_blocks_publication",
+      "limits": {"cells": 1},
+      "sheets": [{"name": "S", "xml": "<sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c><c r=\"B1\"><v>2</v></c></row></sheetData>"}],
+      "expect": {"error": ["LIMIT", "cell_budget"]}
+    },
+    {
+      "id": "xml_depth_limit",
+      "limits": {"xml_depth": 4},
+      "sheets": [{"name": "S", "xml": "<sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row></sheetData>"}],
+      "expect": {"error": ["LIMIT", "xml_limit"]}
+    }
+  ]
+}

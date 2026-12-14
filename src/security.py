@@ -29,11 +29,12 @@ class AuditError(Exception):
         super().__init__(code)
 
 
-def digest(stream, limit):
+def digest(stream, limit, check=None):
     stream.seek(0)
     checksum = sha256()
     count = 0
     while block := stream.read(1024 * 1024):
+        if check: check()
         count += len(block)
         if count > limit:
             raise AuditError("archive_limit")
@@ -175,6 +176,8 @@ class BoundedReader:
         self.count = 0
 
     def read(self, amount=65536):
+        check = getattr(self.package, "check", None)
+        if check: check()
         block = self.stream.read(min(65536, amount) if amount >= 0 else 65536)
         self.count += len(block)
         self.package.read_bytes += len(block)
@@ -187,11 +190,18 @@ def _to_raw(name):
     return name[1:] if name.startswith("{") else name
 
 
+# Retain row/cell coordinates and formula anchors but omit value subtrees.
+# The record remains active so every node and character still consumes budget.
+FORMULA_PREFIX = object()
+
+
 class XmlRecords:
     """Build subtrees only for selected records and cap text inside callbacks."""
     def __init__(self, package, roots, retain, track, conditional=None, track_conditional=None):
         self.package = package
         self.limits = package.limits
+        self.scope = getattr(package, "string_scope", None)
+        self._capture = None
         self.roots = roots
         self.retain = retain
         self.track = track
@@ -217,6 +227,7 @@ class XmlRecords:
         self._depth = 0
         self._char_stack = []
         self._tracked_at = {}
+        self._prefix = False
 
     def note_name(self, name):
         if name in self.distinct_names:
@@ -261,6 +272,17 @@ class XmlRecords:
                 size += len(ck) + len(attr_list[i + 1])
             if size > self.limits.record_chars:
                 raise AuditError("xml_record_limit")
+        if self.scope is not None:
+            if depth == 3:
+                self._row_visible = False
+                if tag in self.scope.rows and self.names[-1] in self.scope.data:
+                    self._row_visible = self.scope.row(attr_list)
+            elif depth == 4:
+                self._capture = None
+                if self._row_visible and tag in self.scope.cells and "s" in attr_list:
+                    self._capture = self.scope.cell(attr_list)
+            elif depth == 5:
+                self._in_value = self._capture is not None and tag in self.scope.values
         self._char_stack.append(0)
         if depth <= self.max_interesting_depth:
             self.names.append(tag)
@@ -275,6 +297,8 @@ class XmlRecords:
 
     def data_expat_preflight(self, text):
         self.progress += 1
+        if self.scope is not None and self._depth == 5 and self._in_value:
+            self._capture.append(text)
         if self._char_stack:
             total = self._char_stack[-1] + len(text)
             if total > self.limits.record_chars:
@@ -285,6 +309,9 @@ class XmlRecords:
         self.progress += 1
         depth = self._depth
         self._depth = depth - 1
+        if self.scope is not None and depth == 4 and self._capture:
+            self.scope.add("".join(self._capture))
+            self._capture = None
         self._char_stack.pop()
         if depth <= self.max_interesting_depth:
             if depth in self._tracked_at:
@@ -333,13 +360,17 @@ class XmlRecords:
                     else:
                         clark_attrs = ({fix[attr_list[i]]: attr_list[i + 1] for i in range(0, len(attr_list), 2)}
                                        if attr_list else {})
-                        if allowed(clark_attrs):
+                        decision = allowed(clark_attrs)
+                        if decision:
+                            self._prefix = decision is FORMULA_PREFIX
                             self.record = depth
                             self.nodes = self.chars = 0
         elif depth in self.track_depths:
             path = tuple(self.names[1:])
         element = None
-        if self.record:
+        if self.record and (not self._prefix or depth == self.record or
+                            (depth == self.record + 1 and tag.endswith("}c")) or
+                            (depth == self.record + 2 and tag.endswith("}f") and self.stack[-1][0] is not None)):
             if clark_attrs is None:
                 clark_attrs = ({fix[attr_list[i]]: attr_list[i + 1] for i in range(0, len(attr_list), 2)}
                                if attr_list else {})
@@ -356,7 +387,7 @@ class XmlRecords:
             self.chars += size
             if self.nodes > self.limits.record_nodes or self.chars > self.limits.record_chars:
                 raise AuditError("xml_record_limit")
-            if depth > self.record:
+            if depth > self.record and element is not None:
                 self.stack[-1][0].append(element)
         self.stack.append([element, [], 0, path])
 
@@ -376,6 +407,7 @@ class XmlRecords:
         self.names.pop()
         if depth == self.record:
             self.record = 0
+            self._prefix = False
 
     def start(self, tag, attributes):
         self.progress += 1

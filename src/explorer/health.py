@@ -221,7 +221,7 @@ def compute_health_score(
         )
 
     any_partial = (
-        any(s.coverage in ("leading_region", "partial", "metadata") for s in acc_sheets)
+        any(s.accessible and (not s.discovered or s.coverage != "exact") for s in overview.sheets)
         or bool(intelligence.formula_index_truncated)
     )
     any_restricted = overview.restricted_sheets > 0 or overview.workbook_protected
@@ -247,12 +247,13 @@ def compute_health_score(
         hdrs = [c.header.strip().casefold() for c in s.columns if c.header]
         if len(hdrs) != len(set(hdrs)):
             dup_hdr_sheets += 1
-        if s.declared_rows > max(1000, s.observed_rows * 4) and s.observed_rows > 0:
+        if s.coverage == "exact" and s.declared_rows > max(1000, s.observed_rows * 4) and s.observed_rows > 0:
             bloat_sheets += 1
 
     mixed_rate = mixed_cols / max(1, total_cols)
     dup_rate = dup_hdr_sheets / max(1, len(acc_sheets))
-    bloat_rate = bloat_sheets / max(1, len(acc_sheets))
+    complete_sheets = sum(s.coverage == "exact" for s in acc_sheets)
+    bloat_rate = bloat_sheets / max(1, complete_sheets)
     s_score = max(
         0.0,
         100.0
@@ -401,6 +402,12 @@ def compute_health_score(
                     )
                 )
 
+    bases = {
+        "structural": f"{total_cols:,} tabular columns  - {len(acc_sheets)} inspected sheets  - {complete_sheets} complete for extent",
+        "formula": f"{total_f:,} inspected formulas  - review candidates may be bounded",
+        "traceability": f"{total_refs:,} references  - {len(acc_sheets)} inspected sheets",
+        "technical_errors": f"{err_cells:,} Excel errors / {total_pop:,} populated cells",
+    }
     raw_dims = [
         ("structural", "health_dim_structural", _BASE_WEIGHTS["structural"], s_score, True, s_pos, s_neg),
         ("formula", "health_dim_formula", _BASE_WEIGHTS["formula"], f_score, f_applicable, f_pos, f_neg),
@@ -423,7 +430,7 @@ def compute_health_score(
                 score=round(sc, 1) if sc is not None else None,
                 applicable=app,
                 status=("non_applicable" if not app else ("provisional" if (any_partial or any_restricted) else "scored")),
-                coverage_note=cov_tag if app else "Not applicable (0 applicable observations).",
+                coverage_note=f"{cov_tag}  - {bases[did]}" if app else "Not applicable (0 applicable observations).",
                 positives=tuple(pos),
                 negatives=tuple(neg),
             )
@@ -435,6 +442,11 @@ def compute_health_score(
         "Provisional score: some worksheets are partially inspected or restricted; uninspected areas are not assumed error-free."
         if status == "provisional"
         else "Computed across all accessible worksheets within inspected scope."
+    )
+
+    status_note += (
+        f" {err_cells:,} Excel errors / {total_pop:,} populated cells. "
+        f"{sum(d.applicable for d in dims_out)}/4 dimensions weighted over applicable evidence."
     )
 
     return HealthScoreReport(

@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
+import json
+import tempfile
+from decimal import Decimal
 import re
 import threading
 from typing import Any
@@ -79,6 +82,7 @@ class WorkingViewState:
     sort: SortSpec | None = None
     hidden_cols: frozenset[int] = field(default_factory=frozenset)
     use_original_view: bool = False
+    full_scope: bool = False
 
     def has_transforms(self) -> bool:
         if self.use_original_view:
@@ -238,7 +242,7 @@ def _sort_key_for_cell(cell: CellInfo, ascending: bool) -> tuple[Any, ...]:
     return (0, 2, cell.display.casefold(), cell.row)
 
 
-def _sort_rows(rows: list[dict[int, CellInfo]], row_nums: list[int], sort_spec: SortSpec) -> list[int]:
+def _sort_rows(rows: list[dict[int, CellInfo]], row_nums: list[int], sort_spec: SortSpec, cancel_event=None) -> list[int]:
     """Return sorted row_nums keeping missing/empty last and tie-breaking on original Excel row."""
     col_i = sort_spec.col_index
     asc = sort_spec.ascending
@@ -247,7 +251,9 @@ def _sort_rows(rows: list[dict[int, CellInfo]], row_nums: list[int], sort_spec: 
     trailing: list[tuple[int, str, int]] = []
 
     for r_num in row_nums:
-        row_map = rows[r_num] if isinstance(rows, dict) else {}
+        if cancel_event is not None and cancel_event.is_set():
+            raise AuditError("cancelled", 130)
+        row_map = rows[r_num]
         cell = row_map.get(col_i)
         if cell is None or cell.value_state == "empty":
             trailing.append((4, "", r_num))
@@ -283,6 +289,85 @@ def _sort_rows(rows: list[dict[int, CellInfo]], row_nums: list[int], sort_spec: 
     return [r for _, r in present] + [r for _, _, r in trailing]
 
 
+class _Spool:
+    """Private delete-on-close sparse records. Only offsets and ordering live in RAM."""
+    def __init__(self, session):
+        cfg = session.resources.config
+        if not cfg.allow_temp_disk_cache:
+            raise AuditError("temp_storage", 5)
+        store = session.resources._temp_store
+        if store is None:
+            raise AuditError("temp_storage", 5)
+        self.root = store.session_dir
+        import weakref
+        self.store = store
+        self.reserved = [0]
+        self.stream = tempfile.TemporaryFile(dir=self.root)
+        weakref.finalize(self, _Spool._release, self.stream, store, self.reserved)
+        self.offsets = {}
+        self.has_formulas = False
+        self.lock = threading.Lock()
+
+    @staticmethod
+    def _release(stream, store, reserved):
+        try:
+            stream.close()
+        finally:
+            store.release_spool(reserved[0])
+
+    def __contains__(self, row):
+        return row in self.offsets
+
+    def __setitem__(self, row, cells):
+        if any(cell.formula is not None for cell in cells.values()):
+            self.has_formulas = True
+        records = [(c.col, c.display, type(c.value).__name__,
+                    c.value // timedelta(microseconds=1) if isinstance(c.value, timedelta) else c.value, c.raw_value, c.formula,
+                    c.has_cached_value, c.kind, c.value_state, c.style_id, c.number_format)
+                   for c in cells.values()]
+        data = json.dumps(records, default=str, ensure_ascii=False, separators=(",", ":")).encode()
+        pos = self.stream.tell()
+        self.store.reserve_spool(len(data), len(self.offsets) % 256 == 0)
+        self.reserved[0] += len(data)
+        self.offsets[row] = (pos, len(data))
+        self.stream.write(data)
+
+    def __getitem__(self, row):
+        with self.lock:
+            pos, size = self.offsets[row]
+            self.stream.seek(pos)
+            data = self.stream.read(size)
+        result = {}
+        for col, label, kind, val, raw, formula, cached, typ, state, style, fmt in json.loads(data):
+            if kind == "Decimal":
+                val = Decimal(val)
+            elif kind == "datetime":
+                val = datetime.fromisoformat(val)
+            elif kind == "time":
+                val = time.fromisoformat(val)
+            elif kind == "timedelta":
+                val = timedelta(microseconds=val)
+            elif kind == "date":
+                val = date.fromisoformat(val)
+            result[col] = CellInfo(row, col, cell_coord(row, col), label, val, raw, formula,
+                                   cached, typ, state, style, fmt)
+        return result
+
+
+class _OutputRows:
+    def __init__(self, rows, numbers, cols, header):
+        self.rows, self.numbers, self.cols, self.header = rows, numbers, cols, header
+
+    def __len__(self):
+        return len(self.numbers) - int(self.header in self.numbers)
+
+    def __iter__(self):
+        for number in self.numbers:
+            if number != self.header:
+                cells = self.rows[number]
+                yield [cells.get(col) or _blank_cell(number, col) for col in self.cols]
+
+
 def _stream_sheet_rows(
     session: WorkbookSession,
     sheet: SheetSummary,
@@ -301,117 +386,144 @@ def _stream_sheet_rows(
     min_col = region.first_col if region else 1
     max_col_bound = region.last_col if region else MAX_COL
 
-    rows_by_num: dict[int, dict[int, CellInfo]] = {}
+    rows_by_num = _Spool(session) if row_budget == MAX_ROW else {}
     row_order: list[int] = []
     obs_max_col = min_col
     scope_truncated = False
 
-    with session.borrow_reader("interactive") as reader:
-        target_sh = reader.sheets[sheet.index]
-        hidden_cols = {c for lo, hi in target_sh.hidden_columns for c in range(lo, hi + 1)}
-        last_row_seen = 0
-        tags_by_ns: dict[str, tuple[str, str, str, str]] = {}
+    sheet_snap = session.snapshot.get_sheet(sheet.name) if session.snapshot is not None else None
+    if sheet_snap is not None and sheet_snap.accessible:
         shared_anchors: dict[str, str] = {}
-
-        for path_nodes, elem in reader.spreadsheet(
-            target_sh.part,
-            "worksheet",
-            retain=("sheetData/row",),
-            conditional={"sheetData/row": lambda attrs: not hidden(attrs)},
-        ):
+        for row_num, row_cells in sheet_snap.iter_rows(min_row, max_row):
             if cancel_event and cancel_event.is_set():
                 raise AuditError("cancelled", 130)
-            row_num = integer(elem.get("r"), 1, MAX_ROW) if "r" in elem.attrib else last_row_seen + 1
-            if row_num is None or not last_row_seen < row_num <= MAX_ROW:
-                raise AuditError("row_order", 2)
-            last_row_seen = row_num
-            if row_num < min_row:
-                continue
-            if row_num > max_row:
-                break
-            if hidden(elem.attrib):
-                continue
-
             if len(row_order) >= row_budget:
                 scope_truncated = True
                 break
-
-            ns = path_nodes[-1][1:].split("}", 1)[0]
-            tags = tags_by_ns.get(ns)
-            if tags is None:
-                tags = (q(ns, "c"), q(ns, "f"), q(ns, "v"), q(ns, "is"))
-                tags_by_ns[ns] = tags
-            c_tag, f_tag, v_tag, is_tag = tags
-
             row_map: dict[int, CellInfo] = {}
-            prev_col = 0
-            for child in elem:
-                if child.tag != c_tag:
+            for sc in row_cells:
+                if sc.col < min_col or sc.col > max_col_bound:
                     continue
-                loc = coord(child.get("r")) if "r" in child.attrib else (row_num, prev_col + 1)
-                if not loc or loc[0] != row_num or not prev_col < loc[1] <= MAX_COL:
-                    raise AuditError("cell_order", 2)
-                prev_col = loc[1]
-                if prev_col in hidden_cols or prev_col < min_col or prev_col > max_col_bound:
+                if row_budget != MAX_ROW and sc.col - min_col + 1 > MAX_PREVIEW_COLS:
+                    scope_truncated = True
                     continue
-                if prev_col - min_col + 1 > MAX_PREVIEW_COLS:
-                    continue
-
-                style_id = integer(child.get("s"))
-                c_obj = reader.cell(ns, child, row_num, prev_col, f_tag, v_tag, is_tag)
-                has_formula = c_obj.formula is not None
-                has_cache = bool(c_obj.cached) if has_formula else True
-                if c_obj.kind == "blank" and not has_formula:
-                    continue
-
-                if has_formula:
-                    raw_f = str(c_obj.formula or "")
-                    if c_obj.formula_kind == "shared" and c_obj.shared_index:
-                        if raw_f:
-                            shared_anchors[c_obj.shared_index] = raw_f
-                        elif c_obj.shared_index in shared_anchors:
-                            raw_f = f"{shared_anchors[c_obj.shared_index]}  [shared #{c_obj.shared_index}]"
-                        else:
-                            raw_f = f"[shared formula #{c_obj.shared_index}]"
-                    formula_txt = session.resources.intern_text(
-                        raw_f if (raw_f.startswith("=") or raw_f.startswith("[")) else ("=" + raw_f)
-                    )
-                    if not include_formulas and has_cache and c_obj.value is not None:
-                        disp = format_cell_display(c_obj.kind, c_obj.value, c_obj.raw_numeric)
-                    elif has_cache and c_obj.value is not None:
-                        disp = format_cell_display(c_obj.kind, c_obj.value, c_obj.raw_numeric)
-                    elif has_cache and c_obj.kind == "text":
-                        disp = str(c_obj.value or "")
-                    else:
-                        disp = formula_txt if include_formulas else ""
-                    kind = "error" if c_obj.kind == "error" else "formula"
-                else:
-                    formula_txt = None
-                    disp = format_cell_display(c_obj.kind, c_obj.value, c_obj.raw_numeric)
-                    kind = c_obj.kind
-
-                v_state = classify_value_state(c_obj.kind, c_obj.value, c_obj.raw_numeric, formula_txt, has_cache)
-                s_desc = session.style_map.get(style_id) if style_id is not None else None
-                row_map[prev_col] = CellInfo(
-                    row=row_num,
-                    col=prev_col,
-                    coord=cell_coord(row_num, prev_col),
-                    display=disp,
-                    value=c_obj.value,
-                    raw_value=c_obj.raw_numeric,
-                    formula=formula_txt,
-                    has_cached_value=has_cache,
-                    kind=kind,
-                    value_state=v_state,
-                    style_id=style_id,
-                    number_format=s_desc.format_code if s_desc else "",
+                ci = session._snapshot_cell_to_cell_info(
+                    sc, shared_anchors, include_formulas=include_formulas, no_cache_prefix=False
                 )
-                if prev_col > obs_max_col:
-                    obs_max_col = prev_col
-
+                row_map[sc.col] = ci
+                if sc.col > obs_max_col:
+                    obs_max_col = sc.col
             if row_map:
                 rows_by_num[row_num] = row_map
                 row_order.append(row_num)
+    else:
+        with session.borrow_reader("interactive") as reader:
+            target_sh = reader.sheets[sheet.index]
+            hidden_cols = {c for lo, hi in target_sh.hidden_columns for c in range(lo, hi + 1)}
+            last_row_seen = 0
+            tags_by_ns: dict[str, tuple[str, str, str, str]] = {}
+            shared_anchors = {}
+
+            for path_nodes, elem in reader.spreadsheet(
+                target_sh.part,
+                "worksheet",
+                retain=("sheetData/row",),
+                conditional={"sheetData/row": lambda attrs: not hidden(attrs)},
+            ):
+                if cancel_event and cancel_event.is_set():
+                    raise AuditError("cancelled", 130)
+                row_num = integer(elem.get("r"), 1, MAX_ROW) if "r" in elem.attrib else last_row_seen + 1
+                if row_num is None or not last_row_seen < row_num <= MAX_ROW:
+                    raise AuditError("row_order", 2)
+                last_row_seen = row_num
+                if row_num < min_row:
+                    continue
+                if row_num > max_row:
+                    break
+                if hidden(elem.attrib):
+                    continue
+
+                if len(row_order) >= row_budget:
+                    scope_truncated = True
+                    break
+
+                ns = path_nodes[-1][1:].split("}", 1)[0]
+                tags = tags_by_ns.get(ns)
+                if tags is None:
+                    tags = (q(ns, "c"), q(ns, "f"), q(ns, "v"), q(ns, "is"))
+                    tags_by_ns[ns] = tags
+                c_tag, f_tag, v_tag, is_tag = tags
+
+                row_map = {}
+                prev_col = 0
+                for child in elem:
+                    if child.tag != c_tag:
+                        continue
+                    loc = coord(child.get("r")) if "r" in child.attrib else (row_num, prev_col + 1)
+                    if not loc or loc[0] != row_num or not prev_col < loc[1] <= MAX_COL:
+                        raise AuditError("cell_order", 2)
+                    prev_col = loc[1]
+                    if prev_col in hidden_cols or prev_col < min_col or prev_col > max_col_bound:
+                        continue
+                    if row_budget != MAX_ROW and prev_col - min_col + 1 > MAX_PREVIEW_COLS:
+                        scope_truncated = True
+                        continue
+
+                    style_id = integer(child.get("s"))
+                    c_obj = reader.cell(ns, child, row_num, prev_col, f_tag, v_tag, is_tag)
+                    has_formula = c_obj.formula is not None
+                    has_cache = bool(c_obj.cached) if has_formula else True
+                    if c_obj.kind == "blank" and not has_formula:
+                        continue
+
+                    if has_formula:
+                        raw_f = str(c_obj.formula or "")
+                        if c_obj.formula_kind == "shared" and c_obj.shared_index:
+                            if raw_f:
+                                shared_anchors[c_obj.shared_index] = raw_f
+                            elif c_obj.shared_index in shared_anchors:
+                                raw_f = f"{shared_anchors[c_obj.shared_index]}  [shared #{c_obj.shared_index}]"
+                            else:
+                                raw_f = f"[shared formula #{c_obj.shared_index}]"
+                        formula_txt = session.resources.intern_text(
+                            raw_f if (raw_f.startswith("=") or raw_f.startswith("[")) else ("=" + raw_f)
+                        )
+                        if not include_formulas and has_cache and c_obj.value is not None:
+                            disp = format_cell_display(c_obj.kind, c_obj.value, c_obj.raw_numeric)
+                        elif has_cache and c_obj.value is not None:
+                            disp = format_cell_display(c_obj.kind, c_obj.value, c_obj.raw_numeric)
+                        elif has_cache and c_obj.kind == "text":
+                            disp = str(c_obj.value or "")
+                        else:
+                            disp = formula_txt if include_formulas else ""
+                        kind = "error" if c_obj.kind == "error" else "formula"
+                    else:
+                        formula_txt = None
+                        disp = format_cell_display(c_obj.kind, c_obj.value, c_obj.raw_numeric)
+                        kind = c_obj.kind
+
+                    v_state = classify_value_state(c_obj.kind, c_obj.value, c_obj.raw_numeric, formula_txt, has_cache)
+                    s_desc = session.style_map.get(style_id) if style_id is not None else None
+                    row_map[prev_col] = CellInfo(
+                        row=row_num,
+                        col=prev_col,
+                        coord=cell_coord(row_num, prev_col),
+                        display=disp,
+                        value=c_obj.value,
+                        raw_value=c_obj.raw_numeric,
+                        formula=formula_txt,
+                        has_cached_value=has_cache,
+                        kind=kind,
+                        value_state=v_state,
+                        style_id=style_id,
+                        number_format=s_desc.format_code if s_desc else "",
+                    )
+                    if prev_col > obs_max_col:
+                        obs_max_col = prev_col
+
+                if row_map:
+                    rows_by_num[row_num] = row_map
+                    row_order.append(row_num)
 
     # Detect header row so Working View sorting/filtering keeps header row intact at top
     pinned_hdr: int | None = None
@@ -437,7 +549,8 @@ def collect_distinct_values(
     cancel_event: threading.Event | None = None,
 ) -> DistinctValuesSample:
     """Collect bounded distinct values and observed value states for a column's filter popover (cache-aware & cancellable)."""
-    reg_id = region.region_id if region else ""
+    session.verify_source_unchanged()
+    reg_id = (id(session), repr(region))
     cache_key = ("distinct", sheet.name, col_index, reg_id, int(row_budget))
     cached = session.resources.observation_cache.get(cache_key)
     if isinstance(cached, DistinctValuesSample):
@@ -482,7 +595,42 @@ def collect_distinct_values(
     return sample
 
 
-def _evaluate_rows(
+def _order_matches(cache, key):
+    if cache is None:
+        return False
+    old_key, result = cache
+    if old_key == key:
+        return True
+    return (
+        old_key[:3] == key[:3]
+        and old_key[4] == key[4]
+        and isinstance(result[0], _Spool)
+        and getattr(result[0], "has_formulas", None) is False
+    )
+
+def _evaluate_rows(session, sheet, state, *, include_formulas, row_budget, cancel_event):
+    import copy
+    state = copy.deepcopy(state)
+    if state.full_scope:
+        row_budget = MAX_ROW
+    key = (session.session_gen, sheet.index, repr(state), include_formulas, row_budget)
+    with session._working_lock:
+        session.verify_source_unchanged()
+        session._check_cancel(cancel_event)
+        if _order_matches(session._working_cache, key):
+            session.working_hits += 1
+            return session._working_cache[1]
+        session._working_cache = None
+        value = _build_order(session, sheet, state, include_formulas=include_formulas,
+                             row_budget=row_budget, cancel_event=cancel_event)
+        session.verify_source_unchanged()
+        session._check_cancel(cancel_event)
+        session.working_builds += 1
+        session._working_cache = (key, value)
+        return value
+
+
+def _build_order(
     session: WorkbookSession,
     sheet: SheetSummary,
     state: WorkingViewState,
@@ -512,6 +660,7 @@ def _evaluate_rows(
         active_filters = [f for f in state.filters.values() if f.is_active()]
         data_nums: list[int] = []
         for r_num in row_order:
+            session._check_cancel(cancel_event)
             if r_num == pinned_hdr and (active_filters or state.sort is not None):
                 continue
             if active_filters:
@@ -527,7 +676,7 @@ def _evaluate_rows(
             data_nums.append(r_num)
 
         if state.sort is not None:
-            data_nums = _sort_rows(rows_by_num, data_nums, state.sort)
+            data_nums = _sort_rows(rows_by_num, data_nums, state.sort, cancel_event)
 
         if pinned_hdr is not None and (active_filters or state.sort is not None):
             matched_nums = [pinned_hdr] + data_nums
@@ -555,12 +704,8 @@ def collect_working_view_rows(
         row_budget=row_budget,
         cancel_event=cancel_event,
     )
-    out_rows: list[list[CellInfo]] = []
-    for r_num in matched_nums:
-        if r_num == pinned_hdr and len(matched_nums) > 1:
-            continue
-        r_map = rows_by_num[r_num]
-        out_rows.append([r_map.get(c) or _blank_cell(r_num, c) for c in vis_cols])
+    stream = _OutputRows(rows_by_num, matched_nums, vis_cols, pinned_hdr)
+    out_rows = stream if isinstance(rows_by_num, _Spool) else list(stream)
 
     if pinned_hdr is not None and pinned_hdr in rows_by_num:
         hdr_map = rows_by_num[pinned_hdr]

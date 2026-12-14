@@ -435,7 +435,13 @@ class OverviewView(QWidget):
 
         row2.addWidget(comp_card, 6)
         row2.addWidget(arch_card, 6)
-        root.addLayout(row2, 3)
+        self.technical_btn = QPushButton()
+        self.technical_btn.setCheckable(True)
+        self.technical_btn.toggled.connect(comp_card.setVisible)
+        self.technical_btn.toggled.connect(arch_card.setVisible)
+        comp_card.hide()
+        arch_card.hide()
+        cov_lay.addWidget(self.technical_btn)
 
         # Row 3: Priority Findings (top 4 + drawer) + Improvement Opportunities (top 3 + drawer)
         row3 = QHBoxLayout()
@@ -458,7 +464,7 @@ class OverviewView(QWidget):
 
         self.priority_list = QListWidget()
         self.priority_list.setObjectName("CompactList")
-        self.priority_list.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.priority_list.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.priority_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.priority_list.itemClicked.connect(self._on_priority_finding_clicked)
         fc_lay.addWidget(self.priority_list, 1)
@@ -480,14 +486,19 @@ class OverviewView(QWidget):
 
         self.advisor_list = QListWidget()
         self.advisor_list.setObjectName("CompactList")
-        self.advisor_list.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.advisor_list.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.advisor_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.advisor_list.itemClicked.connect(self._on_advisor_clicked)
         ad_lay.addWidget(self.advisor_list, 1)
 
         row3.addWidget(find_card, 7)
         row3.addWidget(adv_card, 5)
-        root.addLayout(row3, 3)
+        root.insertLayout(1, row3, 3)
+        technical = QWidget()
+        technical.setLayout(row2)
+        technical.hide()
+        self.technical_btn.toggled.connect(technical.setVisible)
+        root.addWidget(technical, 3)
 
         # Contextual Drawers
         self.findings_view = FindingsView(lang)
@@ -511,6 +522,7 @@ class OverviewView(QWidget):
 
     def retranslate(self, lang: str) -> None:
         self._lang = lang
+        self.technical_btn.setText("Teknik ayrıntılar" if lang == "tr" else "Technical details")
         self.health_title.setText(tr(lang, "health_title"))
         self.health_details_btn.setText(tr(lang, "health_details_btn"))
         self.advisor_title.setText(tr(lang, "health_advisor_title"))
@@ -634,15 +646,11 @@ class OverviewView(QWidget):
                 items.append((s.name, float(vals), float(forms), f"{fmt_int(self._lang, vals)} / {fmt_int(self._lang, forms)}"))
         else:
             for s in sorted(
-                self._overview.sheets,
-                key=lambda x: (x.populated_cells if x.discovered else x.xml_size_bytes),
+                (sh for sh in self._overview.sheets if sh.accessible),
+                key=lambda x: x.xml_size_bytes,
                 reverse=True,
             )[:5]:
-                if s.discovered and s.accessible:
-                    items.append((s.name, float(s.populated_cells), 0.0, fmt_int(self._lang, s.populated_cells)))
-                else:
-                    kb = s.xml_size_bytes / 1024.0
-                    items.append((s.name, kb, 0.0, f"{kb:.0f} KB"))
+                items.append((s.name, float(s.xml_size_bytes), 0.0, _fmt_bytes(s.xml_size_bytes)))
         self.comp_chart.set_items(items)
 
     def update_overview(
@@ -655,20 +663,22 @@ class OverviewView(QWidget):
         if findings is not None:
             self._findings = findings
             self.findings_view.set_findings(self._findings)
-        if intelligence is not None:
-            self._intel = intelligence
+        self._intel = intelligence
         lang = self._lang
 
         self._update_health_card()
 
         # Context strip
-        any_leading = any(s.coverage in ("leading_region", "partial", "sampled") for s in overview.sheets)
+        any_leading = any(s.accessible and (not s.discovered or s.coverage != "exact") for s in overview.sheets)
         all_pending = all(not s.discovered for s in overview.sheets)
         cov_tag = (
             localize_coverage(lang, "metadata") if all_pending
             else localize_coverage(lang, "leading_region") if any_leading
             else localize_coverage(lang, "exact")
         )
+        pending = sum(sh.restriction_reason == "validation_pending" for sh in overview.sheets)
+        if pending:
+            cov_tag = f"{pending} doğrulanmadı" if lang == "tr" else f"{pending} pending validation"
         self.cov_pill.setText(cov_tag)
         if overview.restricted_sheets > 0:
             restr_note = (
@@ -682,7 +692,19 @@ class OverviewView(QWidget):
                 if lang == "tr"
                 else f"{len(overview.sheets)} sheet(s) · Read-only offline session"
             )
-        self.coverage_lbl.setText(f"{overview.file_name} · {restr_note}")
+        if pending:
+            unavailable = sum(not sh.accessible for sh in overview.sheets) - pending
+            restr_note = (f"{overview.visible_sheets} erişilebilir · {unavailable} kısıtlı" if lang == "tr"
+                          else f"{overview.visible_sheets} accessible · {unavailable} restricted")
+        scanned = sum(s.discovered and s.accessible for s in overview.sheets)
+        errors = sum(s.error_cells for s in overview.sheets if s.accessible)
+        failures = sum(s.value_state_counts.get("conversion_failed", 0) for s in overview.sheets if s.accessible)
+        summary = (f"{scanned} tarandı · {errors} hata · {failures} okunamadı" if lang == "tr"
+                   else f"{scanned} scanned · {errors} errors · {failures} unreadable")
+        self.coverage_lbl.setText(f"{restr_note}  ·  {summary}")
+        self.coverage_lbl.setWordWrap(True)
+        self.coverage_lbl.setToolTip(overview.file_name)
+        self.coverage_lbl.setStyleSheet("font-weight: 600" if failures or errors else "")
 
         # KPI Bento Grid
         self.kpi_size.set_data(

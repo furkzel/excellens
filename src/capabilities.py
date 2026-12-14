@@ -75,3 +75,51 @@ def map_legacy_state(state: str, note: str = "") -> CapabilityState:
     if normalized in ("configured", "reference"):
         return CapabilityState.NOT_EVALUATED
     return CapabilityState.NOT_EVALUATED
+
+
+def native_engine_capability(native_enabled: bool = True) -> CapabilityEntry:
+    """Inspect whether the optional CORE native ingestion engine is enabled and compatible."""
+    try:
+        from src.explorer.native_adapter import probe_native_engine
+
+        status = probe_native_engine(native_enabled=native_enabled)
+    except Exception:
+        return CapabilityEntry(
+            capability="native_engine",
+            state=CapabilityState.FAILED,
+            scope="workbook",
+            evidence="Pre-work native engine capability probe failed.",
+            reason_codes=("probe_failed",),
+        )
+
+    if status.available:
+        return CapabilityEntry(
+            capability="native_engine",
+            state=CapabilityState.VERIFIED,
+            scope="workbook",
+            evidence=f"Native engine v{status.engine_version or '1'} ready ({status.xml_engine or 'expat'}).",
+            reason_codes=(status.reason,),
+            details={
+                "backend": status.backend,
+                "engine_version": status.engine_version,
+                "build_id": status.build_id,
+                "features": list(status.features),
+            },
+        )
+    if not status.enabled:
+        return CapabilityEntry(
+            capability="native_engine",
+            state=CapabilityState.NOT_EVALUATED,
+            scope="workbook",
+            evidence=f"Native engine disabled ({status.reason}); Python fallback selected pre-work.",
+            reason_codes=(status.reason,),
+            details={"backend": status.backend},
+        )
+    return CapabilityEntry(
+        capability="native_engine",
+        state=CapabilityState.UNSUPPORTED,
+        scope="workbook",
+        evidence=f"Native engine unavailable ({status.reason}); Python fallback selected pre-work.",
+        reason_codes=(status.reason,),
+        details={"backend": status.backend, "engine_version": status.engine_version},
+    )

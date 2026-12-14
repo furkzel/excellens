@@ -1,75 +1,169 @@
-================================================================================
-EXCELLENS v3.3.0 — KURULUM VE DAĞITIM REHBERİ (TÜRKÇE)
-================================================================================
+ExcelLens 4.0.0 · Native Edition
+Windows x64 | Kurulum ve çalışma kitabı kılavuzu | Türkçe
+For English, see INSTALL_EN.txt.
 
-SEÇENEK A — TEK KOMUTLUK ÇEVRİMDIŞI WINDOWS PAKETİ (ExcelLens-v3.3.0-Windows.zip)
---------------------------------------------------------------------------------
-1. ExcelLens-v3.3.0-Windows.zip paketini doğrudan yerel bir klasöre çıkarın
-   (ör. C:\Approved\ExcelLens):
-     Expand-Archive .\ExcelLens-v3.3.0-Windows.zip -DestinationPath C:\Approved\ExcelLens
-2. Çevrimdışı kurucuyu çalıştırın (.venv oluşturur/kullanır, wheel SHA-256
-   bütünlüğünü doğrular, sabit paketleri internetsiz kurar, yönetici yetkisi gerekmez):
-     Set-Location C:\Approved\ExcelLens
-     .\Install.ps1
-3. ExcelLens'i başlatın:
-     .\ExcelLens.cmd
+Başlarken
+---------
+ExcelLens, yerel .xlsx ve .xlsm dosyalarındaki yapıyı, değerleri ve ilişkileri
+Excel'i açmadan incelemenizi sağlar. Windows ZIP dosyası ve
+Hazırlık Paketi birlikte kullanılır. TXT kaynak paketi inceleme içindir.
+Standart 64 bit CPython 3.13, pip, venv ve pyexpat gerekir. Onaylı Visual C++
+çalışma zamanı ve UCRT için bilgi işlem birimine başvurun. Derleyici gerekmez.
 
-SEÇENEK B — YALNIZCA TXT KAYNAK PAKETİ (ExcelLens-v3.3.0-Source-TXT.zip)
---------------------------------------------------------------------------------
-ÖNEMLİ NOTLAR:
-- ExcelLens-v3.3.0-Source-TXT.zip okunabilir .txt kaynak ve ayar dosyaları ile
-  MANIFEST.json.txt, INSTALL_EN.txt ve INSTALL_TR.txt dosyalarını içerir.
-- İkili (binary) wheel, DLL, çalıştırılabilir dosya veya yerel bağımlılık İÇERMEZ.
-- Gerekli çalışma ortamı: Windows x64 + onaylı Python 3.13 (3.13-win_amd64).
-- Gerekli 6 sabitlenmiş paket:
-    defusedxml==0.7.1, PySide6-Essentials==6.12.1, shiboken6==6.12.1,
-    python-calamine==0.10.0, openpyxl==3.1.5, et_xmlfile==2.0.0
+1. Ön hazırlık ve çevrimdışı kurulum
+------------------------------------
+İnternete bağlı ve aynı alıcının denetimindeki yetkili bilgisayarda boş
+bir klasör açın. Aşağıdaki iki özeti güvenilir sürüm bilgileri ile
+karşılaştırın. Uyuşmazlık veya hata varsa işleme devam etmeyin.
 
-ADIM 1 — SHA-256 DOĞRULAMASI VE İNCELEME KLASÖRÜNE ÇIKARMA
-  $WorkDir   = 'C:\Approved\ExcelLens'
-  $ReviewDir = Join-Path $WorkDir 'Review'
-  Set-Location $WorkDir
-  (Get-FileHash .\ExcelLens-v3.3.0-Source-TXT.zip -Algorithm SHA256).Hash
-  Get-Content .\ExcelLens-v3.3.0-Source-TXT.zip.sha256
-  Expand-Archive .\ExcelLens-v3.3.0-Source-TXT.zip -DestinationPath $ReviewDir
+  Get-FileHash .\ExcelLens-v4.0.0-Preparation-Kit.zip -Algorithm SHA256
+  Get-FileHash .\ExcelLens-v4.0.0-Windows.zip -Algorithm SHA256
+  Expand-Archive .\ExcelLens-v4.0.0-Preparation-Kit.zip .\Kit
+  python -I -B .\Kit\Prepare-Offline.py --output .\Transfer
 
-ADIM 2 — MANIFEST.json.txt İNCELEMESİ VE KAYNAK DOSYALARI AKTARMA
-  $Manifest = Get-Content (Join-Path $ReviewDir 'MANIFEST.json.txt') -Raw | ConvertFrom-Json
-  $AppDir = Join-Path $WorkDir 'App'
-  if ($AppDir -match '^(\\\\|//)' -or (Test-Path -LiteralPath $AppDir)) {
-    throw "Hedef yeni bir yerel klasör olmalıdır: $AppDir"
-  }
-  New-Item -ItemType Directory -Path $AppDir | Out-Null
-  $ReviewRoot = (Resolve-Path -LiteralPath $ReviewDir).Path.TrimEnd('\') + '\'
-  $AppRoot    = (Resolve-Path -LiteralPath $AppDir).Path.TrimEnd('\') + '\'
-  foreach ($f in $Manifest.files) {
-    if ($f.original_path -match '(^|[\\/])\.\.([\\/]|$)|^[\\/]|:' -or
-        $f.distributed_path -match '(^|[\\/])\.\.([\\/]|$)|^[\\/]|:') {
-      throw "Manifest içinde güvensiz yol: $($f.original_path)"
-    }
-    $src = [System.IO.Path]::GetFullPath((Join-Path $ReviewRoot $f.distributed_path))
-    $dst = [System.IO.Path]::GetFullPath((Join-Path $AppRoot $f.original_path))
-    if (-not $src.StartsWith($ReviewRoot, [System.StringComparison]::OrdinalIgnoreCase) -or
-        -not $dst.StartsWith($AppRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
-      throw "Yol dışına taşma reddedildi: $($f.original_path)"
-    }
-    if ((Get-FileHash -LiteralPath $src -Algorithm SHA256).Hash.ToLower() -ne $f.sha256) {
-      throw "SHA-256 uyuşmazlığı: $($f.distributed_path)"
-    }
-    New-Item -ItemType Directory -Force -Path (Split-Path $dst -Parent) | Out-Null
-    Copy-Item -LiteralPath $src -Destination $dst
-  }
+Betik PyPI ve Qt üzerinden yaklaşık 648 MB indirir, özetleri doğrular ve
+özel bir ZIP oluşturur. Bu ZIP dosyasını, .sha256 dosyasını ve doğrulanmış
+Windows ZIP dosyasını çevrimdışı bilgisayara taşıyın. sources/ klasöründeki
+kaynakları koruyun. Özel arşivi yayımlamayın ve başka bir alıcıya vermeyin.
+Doğrudan indirmeye izin yoksa bilgi işlem birimine başvurun.
 
-ADIM 3 — BAĞIMLILIK KURULUMU VE BAŞLATMA
-  # ExcelLens-v3.3.0-Wheelhouse-Windows-x64.zip $DepsDir klasörüne çıkarıldığında:
-  $DepsDir = Join-Path $WorkDir 'Deps'
-  Expand-Archive (Join-Path $WorkDir 'ExcelLens-v3.3.0-Wheelhouse-Windows-x64.zip') -DestinationPath $DepsDir
-  Set-Location $AppDir
-  .\Install.ps1 -Wheelhouse (Join-Path $DepsDir 'wheelhouse')
-  .\ExcelLens.cmd
+Çevrimdışı bilgisayarda üç dosyayı yeni bir yerel klasöre alın. Windows
+arşivinin özetini ve hazırlık makinesinde kaydettiğiniz özel ZIP özetini
+yeniden doğrulayın. PowerShell ile bu klasörde çalışın.
 
-  # Veya çevrimdışı wheelhouse yerine onaylı kurum içi Python deposundan:
-  # py -3.13 -m venv .venv
-  # .\.venv\Scripts\python.exe -m pip install --index-url "<OnayliIcPaketDeposuURL>" --only-binary=:all: --require-hashes `
-  #   -r requirements.txt -r requirements-optional.txt -r requirements-explorer.txt
-  # .\ExcelLens.cmd
+  $zip = '.\ExcelLens-v4.0.0-Offline-PRIVATE.zip'
+  $expected = ((Get-Content "$zip.sha256" -Raw).Trim() -split '\s+')[0]
+  if ((Get-FileHash $zip).Hash -ne $expected) { throw 'SHA-256' }
+  Expand-Archive $zip .\Offline
+  Expand-Archive .\ExcelLens-v4.0.0-Windows.zip .\App
+  $wh = (Resolve-Path .\Offline\wheelhouse).Path
+  Set-Location .\App
+  .\Install.ps1 -Wheelhouse $wh
+
+Kurulum betiği özetleri doğrular ve .venv ortamına yalnızca yerel dosyaları
+kurar. Kurulum başarıyla tamamlandıktan sonra devam edin.
+
+Kurulum klasöründen başlatın. Her yeni PowerShell oturumunda değişkeni
+yeniden ayarlayın.
+
+  $env:EXCELLENS_NATIVE = '1'
+  & .\.venv\Scripts\python.exe -B -X utf8 .\main.py --gui
+
+ExcelLens.cmd dosyasını da kullanabilirsiniz. Etkin motoru görmek için
+imleci çalışma kitabının adının üzerine getirin. Ürün sürümü 4.0.0, yerel
+motor sürümü 4.0.0.dev4 ve motor derleme kimliği 40516af3b888a726'dır.
+
+2. Çalışma kitabını inceleme
+-----------------------------
+Dosyayı kaydedebilecek diğer uygulamaları kapatın. Erişim izniniz olan yerel
+dosyayı pencereye bırakın, dosya seçiciyi kullanın veya yolu yapıştırın.
+Doğrulama, tarama ve analizin tamamlanmasını bekleyin. İşlemi iptal ederseniz
+yeniden denemeden önce Aç düğmesinin etkinleşmesini bekleyin. İptal edilen
+inceleme tamamlanmış sayılmaz.
+
+Genel Bakış
+Dosya adını, analiz kapsamını ve erişimi kısıtlanan sayfaları kontrol edin.
+Sayfa sayısını beklenen sayıyla karşılaştırın. Kısa bir önizleme, sayfanın
+az satır içerdiği anlamına gelmez. Bulguları ayrıntılı inceleme için kullanın.
+
+Keşif
+Kenar çubuğundan sayfa seçin. Ctrl+G ile B2 gibi bir kaynak hücreye gidin.
+Görünen değeri, formülü ve kayıtlı sonucu karşılaştırın. Önbellekte sonuç
+bulunmaması sıfırdan farklıdır. Çalışma görünümünü süzün veya sıralayın.
+Özgün sırayı denetlemek için ilk görünüme dönün.
+
+X-Ray
+Aynı sayfadaki dolu bölgelere yakınlaşın. Uzak hücreleri, seyrek blokları
+ve yinelenen başlıkları haritada inceleyin. Algılanan bir bölgeyi tablo
+olarak kullanmadan önce sınırlarını Keşif'te doğrulayın. Boş görünen
+alanlarda biçimlendirme veya veri aralarında boşluklar olabilir.
+
+Bağımlılıklar
+Kaynak sayfadan ona başvuran sayfaya ilerleyin. Örneğin Özet!B2 hücresi
+Satış!G2 değerini okuyorsa Satış sayfasından başlayın ve Özet'teki formülü
+kontrol edin. Çözümlenemeyen, dinamik ve dış başvuruları ayrıca inceleyin.
+Grafikte bağlantı görünmemesi iki sayfanın bağımsız olduğunu kanıtlamaz.
+
+Veri Stüdyosu
+Veri kümesini seçin, aralığı, başlıkları ve satır kapsamını denetleyin.
+Profilde boşlukları, farklı değer sayılarını ve sıra dışı değerleri inceleyin.
+İlişkiler bölümünde birleştirme önerisini kabul etmeden önce anahtar
+adaylarını ve eşleşmeyen satırları kontrol edin. Aynı oturumda sekme
+değiştirirken sonuçlar korunabilir. Kapsam değiştiğinde yeniden hesaplama
+gerekebilir. Sonuçların sonraki oturuma aktarılacağını varsaymayın.
+Dönüşümleri önizleyin veya izin verilen veri kümesini yerel olarak sorgulayın.
+Ayrı bir hedefe aktarmadan önce sütunları, satır sınırını ve hassas alanları
+kontrol edin.
+
+Örnek inceleme
+Beklenenden yüksek bir toplam için Genel Bakış'tan ilgili formüle geçin.
+Bağımlılıklar'da kaynak aralığı, X-Ray'de sınırları ve Keşif'te satırları
+inceleyin. Dışa aktarmadan önce Veri Stüdyosu'nda yinelenen kayıtları
+kontrol edin. Etkin filtreyi, kapsamı ve dışarıda kalan verileri kaydedin.
+
+3. Sonuçların yorumlanması
+--------------------------
+Tam analiz, izin verilen kapsamda motorun eksiksiz olarak bildirdiği
+incelemedir. Kısıtlı içerik kapsam dışında kalır. Tam taramada dahi profil
+ve ilişki önerileri sınırlı sayıda satıra dayanabilir. Kısmi sonuçta eksik
+kalan alanları raporlayın. Reddedilen dosyada kullanılabilir bir inceleme
+oluşmaz. Ret süresini açılış süresi olarak değerlendirmeyin.
+
+ExcelLens kayıtlı içeriği okur. Excel formüllerini yeniden hesaplamaz,
+VBA çalıştırmaz, dış bağlantıları izlemez, Power Query'yi yenilemez ve veri
+modelini canlı olarak çalıştırmaz. Kayıtlı sonuçlar güncel olmayabilir.
+Gömülü model, görünür sayfalarda bulunmayan kayıtlar içerebilir. Şifreli
+dosyalar, .xls, .xlsb ve .xltx gibi şablonlar desteklenmez. Gizli veya
+korumalı içeriğin incelenebileceğini varsaymayın.
+
+4. Mimari ve kaynak yönetimi
+----------------------------
+Python katmanı paket yapısını, erişim kurallarını ve dosya kimliğini denetler.
+Rust uzantısı PyO3 ve CPython'ın pyexpat bileşeniyle izin verilen sayfaları
+en fazla iki tarama iş parçacığında okur. Sayfa, yapı, formül ve bağımlılık
+işlemleri ortak bir anlık görüntüyü kullanır. Python, Qt arayüzünü, değer
+gösterimini, analiz önizlemelerini ve ilişki keşfini yönetir.
+
+Ayarlar'da önce otomatik RAM seçeneğini kullanın. Toplam ve kullanılabilir
+fiziksel belleğe göre 512 ile 4096 MiB arasında bir kademe seçilir. Hesaba
+önbellekler, anlık görüntüler, motorun ayırdığı bellek, işlemin kullandığı
+fiziksel bellek ve güvenlik payı girer. Bu tahmin, işletim sistemi düzeyinde
+kesin bir üst sınır sağlamaz.
+
+Geçici disk alanı isteğe bağlıdır. Yalnızca onaylı, yazılabilir yerel bir
+klasör seçin. Otomatik kota, 8 GiB yedek bırakıldıktan sonraki boş alana,
+RAM bütçesine ve 1024 MiB üst sınırına göre belirlenir. SQLite ve çalışma
+görünümleri aynı kotayı paylaşır. Motorun anlık görüntüsü bellekte kalır.
+Alan veya izin yetersizse geçici depolama devre dışı kalabilir. Elle seçilen
+bütçeler ayrıştırma ve güvenlik sınırlarını kaldırmaz.
+
+5. Gizlilik, geçiş ve sık sorulan sorular
+-----------------------------------------
+Uygulama çevrimdışı çalışır. Kaynak çalışma kitapları salt okunur açılır.
+Raporlar, dışa aktarılan dosyalar ve geçici veriler hassas içerik taşıyabilir.
+Klasörleri koruyun, izin verilmedikçe paylaşımlı veya eşitlenen alanlardan
+kaçının ve saklama kurallarına uyun. CSV paylaşırken formül kaçışını açık
+tutun. Kaynak değişirse sonucu kullanmayın ve sabit bir kopyayı yeniden açın.
+
+Eski kurulumları ve sanal ortamlarını ayrı tutun. 4.0.0 paketini yeni bir
+klasöre açın. Geçişten önce aynı çalışma kitabının kapsamını, formül
+önbelleğini ve dışa aktarılan sütunları karşılaştırın. Geri dönmek için
+4.0.0'ı kapatıp önceki sürümü kendi klasöründen başlatın.
+
+Kurulum neden durdu? Python mimarisini, özetleri ve yazma iznini kontrol
+edin. PowerShell veya DLL yükleme engelleniyorsa bilgi işlem birimine
+başvurun. Denetimleri aşmayın. Gerekirse yeni bir klasörde yeniden kurun.
+
+Dosya neden reddedildi? Uzantıyı, şifrelemeyi, bütünlüğü ve hata kodunu
+denetleyin. cell_budget sınırı Keşif açılmadan tüm dosyaya uygulanabilir.
+Yetkili kişiden daha küçük bir veri aktarımı isteyin. Dosyayı açabilmek
+için güvenlik sınırlarını yükseltmeyin.
+
+Büyük dosya neden yavaş açılıyor? Boyut, formül yoğunluğu ve kullanılabilir
+kaynaklar süreyi etkileyebilir. W03 ve W09 ölçümlerinde 30 saniye hedefi
+aşıldı. Ayrıntılar ve karşılaştırma sınırları CHANGELOG.md dosyasındadır.
+
+Dosyaları dağıtabilir miyim? LICENSE, THIRD_PARTY_NOTICES.txt,
+NATIVE_THIRD_PARTY_NOTICES.txt ve CALAMINE_NOTICES.txt belgelerini inceleyin.
+GPL-3.0.txt ve LGPL-3.0.txt dosyalarını koruyun. Dosyalara sahip olmak veya
+teknik doğrulamayı tamamlamak yeniden dağıtım izni vermez.

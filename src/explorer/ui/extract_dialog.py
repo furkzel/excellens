@@ -26,6 +26,13 @@ from ..models import SheetSummary, WorkbookOverview
 from ..working_view import WorkingViewState
 
 
+def suggested_path(filename: str) -> str:
+    """Offer a location outside the installation without creating any file."""
+    from PySide6.QtCore import QStandardPaths
+    documents = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
+    return str((Path(documents) if documents else Path.home()) / Path(filename).name)
+
+
 class ExtractDialog(QDialog):
     """Modal dialog collecting explicit sheet/region selection, format, and safety options."""
 
@@ -129,7 +136,7 @@ class ExtractDialog(QDialog):
             dest_str, _ = QFileDialog.getSaveFileName(
                 self,
                 tr(self._lang, "ext_run"),
-                f"{Path(self._overview.file_name).stem}_extracted.sqlite",
+                suggested_path(f"{Path(self._overview.file_name).stem}_extracted.sqlite"),
                 "SQLite Database (*.sqlite)",
             )
         elif self.rb_duckdb.isChecked():
@@ -137,7 +144,7 @@ class ExtractDialog(QDialog):
             dest_str, _ = QFileDialog.getSaveFileName(
                 self,
                 tr(self._lang, "ext_run"),
-                f"{Path(self._overview.file_name).stem}_extracted.duckdb",
+                suggested_path(f"{Path(self._overview.file_name).stem}_extracted.duckdb"),
                 "DuckDB Database (*.duckdb)",
             )
         else:
@@ -282,16 +289,16 @@ class ExportViewDialog(QDialog):
         stem = _sanitize_name(f"{Path(self._overview.file_name).stem}_{self._sheet.name}_view", "working_view")
         if self.rb_xlsx.isChecked():
             fmt = "xlsx"
-            dest_str, _ = QFileDialog.getSaveFileName(self, tr(self._lang, "ev_run"), f"{stem}.xlsx", "Excel Values (*.xlsx)")
+            dest_str, _ = QFileDialog.getSaveFileName(self, tr(self._lang, "ev_run"), suggested_path(f"{stem}.xlsx"), "Excel Values (*.xlsx)")
         elif self.rb_sqlite.isChecked():
             fmt = "sqlite"
-            dest_str, _ = QFileDialog.getSaveFileName(self, tr(self._lang, "ev_run"), f"{stem}.sqlite", "SQLite Database (*.sqlite)")
+            dest_str, _ = QFileDialog.getSaveFileName(self, tr(self._lang, "ev_run"), suggested_path(f"{stem}.sqlite"), "SQLite Database (*.sqlite)")
         elif self.rb_duck.isChecked():
             fmt = "duckdb"
-            dest_str, _ = QFileDialog.getSaveFileName(self, tr(self._lang, "ev_run"), f"{stem}.duckdb", "DuckDB Database (*.duckdb)")
+            dest_str, _ = QFileDialog.getSaveFileName(self, tr(self._lang, "ev_run"), suggested_path(f"{stem}.duckdb"), "DuckDB Database (*.duckdb)")
         else:
             fmt = "csv"
-            dest_str, _ = QFileDialog.getSaveFileName(self, tr(self._lang, "ev_run"), f"{stem}.csv", "CSV (*.csv)")
+            dest_str, _ = QFileDialog.getSaveFileName(self, tr(self._lang, "ev_run"), suggested_path(f"{stem}.csv"), "CSV (*.csv)")
 
         if not dest_str:
             return

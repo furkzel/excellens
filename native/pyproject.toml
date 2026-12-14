@@ -1,0 +1,12 @@
+[build-system]
+requires = ["maturin>=1.8,<2"]
+build-backend = "maturin"
+
+[project]
+name = "excellens-native"
+dynamic = ["version"]
+requires-python = ">=3.13,<3.14"
+
+[tool.maturin]
+locked = true
+strip = true

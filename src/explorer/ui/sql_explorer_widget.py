@@ -1,6 +1,8 @@
 """Compact contextual Read-Only Local SQL Explorer dialog for Data Studio."""
 from __future__ import annotations
 
+from .extract_dialog import suggested_path
+
 from pathlib import Path
 from typing import Any
 
@@ -141,7 +143,21 @@ class SqlExplorerDialog(QDialog):
         split.setSizes([250, 670])
         lay.addWidget(split, 1)
 
+    def begin_loading(self) -> None:
+        self._last_result = None
+        self._datasets = {}
+        self.res_table.clear()
+        self.schema_tree.clear()
+        self.run_btn.setEnabled(False)
+        self.cancel_btn.setEnabled(True)
+        self.export_btn.setEnabled(False)
+        self.status_lbl.setText(tr(self._lang, "stage_page"))
+
     def set_datasets(self, datasets: dict[str, RegionDataset]) -> None:
+        self.run_btn.setEnabled(True)
+        self.cancel_btn.setEnabled(False)
+        self.status_lbl.setText("En çok 8 veri kümesi · önizleme" if self._lang == "tr"
+                                else "Preview · up to 8 datasets, 4 regions per sheet")
         self._datasets = dict(datasets)
         if self.src_combo.currentData() == "datasets":
             self._db_path = None
@@ -240,10 +256,10 @@ class SqlExplorerDialog(QDialog):
         )
 
     def _on_cancel(self) -> None:
+        self.setProperty("stopping", True)
         self.cancel_requested.emit()
         self.cancel_btn.setEnabled(False)
-        self.run_btn.setEnabled(True)
-        self.status_lbl.setText("Cancelled")
+        self.status_lbl.setText("İptal ediliyor…" if self._lang == "tr" else "Cancelling…")
 
     def set_result(self, res: SqlQueryResult) -> None:
         self._last_result = res
@@ -271,7 +287,7 @@ class SqlExplorerDialog(QDialog):
     def _on_export(self) -> None:
         if self._last_result is None:
             return
-        dest_str, _ = QFileDialog.getSaveFileName(self, tr(self._lang, "sql_export"), "query_result.csv", "CSV (*.csv)")
+        dest_str, _ = QFileDialog.getSaveFileName(self, tr(self._lang, "sql_export"), suggested_path("query_result.csv"), "CSV (*.csv)")
         if not dest_str:
             return
         dest = Path(dest_str)

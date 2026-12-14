@@ -3,10 +3,14 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 import threading
 from typing import Any
 
+from src.security import AuditError
+
 from .interpretation import project_region
+from .join_counts import compare_counts
 from .models import CellInfo, RegionInfo, SheetSummary, WorkbookOverview
 from .session import RegionDataset, WorkbookSession
 from .statistics import _MISSING_STATES, _lexical_mask, profile_dataset
@@ -62,6 +66,9 @@ class InclusionDependencyInfo:
     coverage_status: str
     confirmation_status: str  # "unverified" | "confirmed" | "dismissed"
     evidence: str
+    right_unmatched_rows: int = 0
+    unmatched_distinct: int = 0
+    right_unmatched_distinct: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,16 +116,25 @@ class RelationalDiscoveryReport:
 def _norm_key_token(cell: CellInfo) -> str | None:
     if cell.value_state in _MISSING_STATES:
         return None
-    if cell.raw_value is not None and cell.kind in ("number", "percent", "currency"):
-        # Canonicalize numeric string (10.0 vs 10) while keeping leading-zero text distinct
-        txt = cell.raw_value.strip()
-        if "." in txt:
-            txt = txt.rstrip("0").rstrip(".") or "0"
-        return f"n:{txt}"
-    disp = cell.display.strip()
-    if not disp:
-        return None
-    return f"s:{disp}"
+    if cell.kind in ("number", "percent", "currency"):
+        try:
+            value = Decimal(cell.raw_value if cell.raw_value is not None else str(cell.value))
+        except InvalidOperation:
+            return None
+        if not value.is_finite():
+            return None
+        if not value:
+            return "n:0"
+        # Canonical decimal without context rounding or expanding large exponents.
+        sign, digits, exponent = value.as_tuple()
+        coefficient = "".join(map(str, digits)).rstrip("0")
+        return f"n:{sign}{coefficient}e{int(exponent) + len(digits) - len(coefficient)}"
+    if cell.kind in ("date", "datetime", "time"):
+        return f"d:{cell.value}"
+    if cell.kind == "boolean":
+        return f"b:{cell.value}"
+    text = str(cell.value if cell.value is not None else cell.display).strip()
+    return f"s:{text}" if text else None
 
 
 def _types_compatible(type_a: str, type_b: str) -> bool:
@@ -134,6 +150,7 @@ def _discover_table_keys(
     table_id: str,
     ds: RegionDataset,
     col_types: dict[int, str],
+    columns, counts_by_col,
 ) -> list[CandidateKeyInfo]:
     n_rows = len(ds.rows)
     if n_rows < 2:
@@ -143,13 +160,13 @@ def _discover_table_keys(
     comp_candidates: list[int] = []
 
     for ci, hdr in enumerate(ds.headers):
-        tokens = [_norm_key_token(r[ci]) for r in ds.rows]
+        tokens = columns[ci]
         non_null = [t for t in tokens if t is not None]
         nn_cnt = len(non_null)
         null_conf = n_rows - nn_cnt
         if nn_cnt == 0:
             continue
-        counts = Counter(non_null)
+        counts = counts_by_col[ci]
         dist_cnt = len(counts)
         dup_groups = sum(1 for c in counts.values() if c > 1)
         uniq_ratio = dist_cnt / nn_cnt
@@ -191,8 +208,7 @@ def _discover_table_keys(
                 ca, cb = comp_candidates[i], comp_candidates[j]
                 pairs = []
                 nulls = 0
-                for r in ds.rows:
-                    ta, tb = _norm_key_token(r[ca]), _norm_key_token(r[cb])
+                for ta, tb in zip(columns[ca], columns[cb]):
                     if ta is None or tb is None:
                         nulls += 1
                     else:
@@ -246,70 +262,14 @@ def analyze_join_pair(
         if t is not None:
             r_cnts[t] += 1
 
-    l_dist = len(l_cnts)
-    r_dist = len(r_cnts)
-    if l_dist == 0 or r_dist == 0:
-        return {
-            "left_distinct": l_dist,
-            "right_distinct": r_dist,
-            "matched_distinct": 0,
-            "inclusion_ratio": 0.0,
-            "matched_rows": 0,
-            "unmatched_rows": sum(l_cnts.values()),
-            "cardinality": "unmatched",
-            "left_duplicate_keys": 0,
-            "right_duplicate_keys": 0,
-            "estimated_join_rows": 0,
-            "multiplication_factor": 0.0,
-            "large_join_warning": False,
-        }
-
-    matched_keys = set(l_cnts.keys()) & set(r_cnts.keys())
-    matched_dist = len(matched_keys)
-    matched_rows = sum(l_cnts[k] for k in matched_keys)
-    unmatched_rows = sum(cnt for k, cnt in l_cnts.items() if k not in matched_keys)
-    est_join = sum(l_cnts[k] * r_cnts[k] for k in matched_keys)
-
-    l_dup_keys = sum(1 for k in matched_keys if l_cnts[k] > 1)
-    r_dup_keys = sum(1 for k in matched_keys if r_cnts[k] > 1)
-    max_l_mult = max((l_cnts[k] for k in matched_keys), default=0)
-    max_r_mult = max((r_cnts[k] for k in matched_keys), default=0)
-
-    if matched_dist == 0:
-        card = "unmatched"
-    elif max_l_mult > 1 and max_r_mult > 1:
-        card = "many_to_many"
-    elif max_l_mult > 1:
-        card = "many_to_one"
-    elif max_r_mult > 1:
-        card = "one_to_many"
-    else:
-        card = "one_to_one"
-
-    base_rows = max(1, len(left_ds.rows))
-    mult_factor = round(est_join / base_rows, 2)
-    large_warn = (card == "many_to_many" and est_join > max(10_000, base_rows * 2)) or est_join > 100_000
-
-    return {
-        "left_distinct": l_dist,
-        "right_distinct": r_dist,
-        "matched_distinct": matched_dist,
-        "inclusion_ratio": round(matched_dist / l_dist, 4),
-        "matched_rows": matched_rows,
-        "unmatched_rows": unmatched_rows,
-        "cardinality": card,
-        "left_duplicate_keys": l_dup_keys,
-        "right_duplicate_keys": r_dup_keys,
-        "estimated_join_rows": est_join,
-        "multiplication_factor": mult_factor,
-        "large_join_warning": large_warn,
-    }
+    return compare_counts(l_cnts, r_cnts, len(left_ds.rows), len(right_ds.rows))[0]
 
 
 def _discover_functional_deps(
     table_id: str,
     ds: RegionDataset,
     col_types: dict[int, str],
+    col_tokens, counts_by_col, check,
 ) -> list[FunctionalDependencyInfo]:
     n_rows = len(ds.rows)
     if n_rows < 5 or len(ds.headers) < 2:
@@ -317,12 +277,7 @@ def _discover_functional_deps(
     is_exact = (not ds.scope_truncated) and ds.coverage_status == "exact"
 
     # Prune determinants: skip constants (dist <= 1) and unique keys (dist == n_rows, trivially determine everything)
-    col_tokens: list[list[str | None]] = []
-    col_dist: list[int] = []
-    for ci in range(len(ds.headers)):
-        toks = [_norm_key_token(r[ci]) for r in ds.rows]
-        col_tokens.append(toks)
-        col_dist.append(len({t for t in toks if t is not None}))
+    col_dist = [len(c) for c in counts_by_col]
 
     det_cols = [
         ci for ci in range(len(ds.headers))
@@ -333,6 +288,7 @@ def _discover_functional_deps(
     fds_out: list[FunctionalDependencyInfo] = []
     for di in det_cols:
         for pi in dep_cols:
+            check()
             if di == pi:
                 continue
             groups: dict[str, set[str]] = defaultdict(set)
@@ -377,19 +333,10 @@ def _discover_functional_deps(
     return fds_out
 
 
-def discover_relations(
-    session: WorkbookSession,
-    overview: WorkbookOverview,
-    *,
-    target_regions: list[tuple[SheetSummary, RegionInfo | None]] | None = None,
-    row_budget: int = 25_000,
-    max_tables: int = MAX_TABLES_BUDGET,
-    cancel_event: threading.Event | None = None,
-) -> RelationalDiscoveryReport:
-    """Discover bounded keys, value-set inclusion dependencies, join multiplicity, and FDs on demand."""
-    targets: list[tuple[SheetSummary, RegionInfo | None]] = []
-    if target_regions:
-        targets = [(sh, rg) for sh, rg in target_regions if sh.accessible][:max_tables]
+def relation_targets(overview, target_regions, active):
+    targets = []
+    if target_regions is not None:
+        targets = [(sh, rg) for sh, rg in target_regions if sh.accessible]
     else:
         for sh in overview.sheets:
             if not sh.accessible:
@@ -401,22 +348,76 @@ def discover_relations(
             if table_regs:
                 for r in table_regs:
                     targets.append((sh, r))
-            elif sh.populated_cells >= 4 and sh.observed_rows >= 2 and sh.observed_cols >= 2:
+            elif not sh.discovered or (sh.populated_cells >= 4 and sh.observed_rows >= 2 and sh.observed_cols >= 2):
                 targets.append((sh, None))
-            if len(targets) >= max_tables:
-                break
-        targets = targets[:max_tables]
+    if active and active[0].accessible and target_regions != []:
+        targets = [(active[0], active[1])] + [t for t in targets if t[0].name != active[0].name]
+    return targets
+
+
+def dataset_identity(session, sheet, region):
+    """Only data and interpretation inputs consumed by this projection."""
+    scope = (sheet.name, region.region_id if region else "__sheet__")
+    roles = tuple(sorted((key[2], value) for key, value in session.semantic_role_overrides.items()
+                         if key[:2] == scope))
+    return (scope, sheet.accessible, sheet.coverage, sheet.observed_rows, sheet.observed_cols,
+            repr(region), repr(session.interpretation_overrides.get(scope)), roles)
+
+
+def relation_identity(session, overview, targets, committed, exact):
+    active = None
+    if committed:
+        plan, _ = committed
+        source = session.get_sheet(plan.sheet_name)
+        if source:
+            active = (source, plan.region)
+    selected = relation_targets(overview, targets, active)
+    return (session.source_digest, session.snapshot_revision, targets is None, exact, repr(committed),
+            len(selected), tuple(dataset_identity(session, sh, reg)
+                                 for sh, reg in selected[:MAX_TABLES_BUDGET]))
+
+
+def discover_relations(
+    session: WorkbookSession,
+    overview: WorkbookOverview,
+    *,
+    target_regions: list[tuple[SheetSummary, RegionInfo | None]] | None = None,
+    row_budget: int = 25_000,
+    max_tables: int = MAX_TABLES_BUDGET,
+    active=None,
+    exact=False,
+    progress=None,
+    cancel_event: threading.Event | None = None,
+) -> RelationalDiscoveryReport:
+    """Discover bounded keys, value-set inclusion dependencies, join multiplicity, and FDs on demand."""
+    def check():
+        if cancel_event and cancel_event.is_set():
+            raise AuditError("cancelled", 130)
+
+    targets = relation_targets(overview, target_regions, active)
+    omitted = max(0, len(targets) - max_tables)
+    targets = targets[:max_tables]
 
     datasets: list[tuple[str, RegionDataset, dict[int, str], dict[int, str]]] = []
     nodes: list[RelationalTableNode] = []
     all_keys: list[CandidateKeyInfo] = []
     all_fds: list[FunctionalDependencyInfo] = []
-    any_partial = False
+    pending = sum(sh.restriction_reason == "validation_pending" for sh in overview.sheets)
+    excluded = sum(not sh.accessible for sh in overview.sheets) - pending
+    any_partial = bool(omitted or pending or not targets)
+    maps = []
+    token_count = pair_count = 0
+    retained = 0
+    remaining = session.resources.available_bytes()
+    if exact:
+        row_budget = 1_048_576
+    if progress:
+        progress("Materializing", len(targets))
 
     for idx, (sh, reg) in enumerate(targets, start=1):
         if cancel_event and cancel_event.is_set():
-            break
-        ds = project_region(
+            raise AuditError("cancelled", 130)
+        ds = active[2] if active and active[2] is not None and sh is active[0] else project_region(
             session,
             sh,
             region=reg,
@@ -425,16 +426,31 @@ def discover_relations(
             cancel_event=cancel_event,
         )
         if len(ds.rows) < 2 or len(ds.headers) < 1:
+            any_partial = True
             continue
         if ds.scope_truncated or ds.coverage_status != "exact":
             any_partial = True
 
+        if progress:
+            progress("Profiling", idx)
+        retained += len(ds.rows) * len(ds.headers) * 192
+        if retained > remaining:
+            raise AuditError("memory_limit")
         prof = profile_dataset(ds, role_overrides=session.semantic_role_overrides, cancel_event=cancel_event)
         col_types = {i: cp.dominant_type for i, cp in enumerate(prof.columns)}
         col_roles = {i: cp.semantic_role for i, cp in enumerate(prof.columns)}
         tbl_id = f"{sh.name}::{reg.name if reg else 'Sheet'}"
-        tbl_keys = _discover_table_keys(tbl_id, ds, col_types)
-        tbl_fds = _discover_functional_deps(tbl_id, ds, col_types)
+        columns, counts = [], []
+        for ci in range(len(ds.headers)):
+            check()
+            tokens = [_norm_key_token(row[ci]) for row in ds.rows]
+            token_count += len(tokens)
+            columns.append(tokens)
+            counts.append(Counter(t for t in tokens if t is not None))
+        tbl_keys = _discover_table_keys(tbl_id, ds, col_types, columns, counts)
+        tbl_fds = _discover_functional_deps(tbl_id, ds, col_types, columns, counts, check)
+        del columns
+        maps.append(counts)
 
         nodes.append(
             RelationalTableNode(
@@ -456,8 +472,13 @@ def discover_relations(
     # Cross-table inclusion dependencies based purely on value-set overlap + type compatibility
     inclusions: list[InclusionDependencyInfo] = []
     rel_seq = 0
+    reverse = {}
+    if progress:
+        progress("Searching", len(datasets))
     for i in range(len(datasets)):
         if cancel_event and cancel_event.is_set():
+            raise AuditError("cancelled", 130)
+        if len(inclusions) >= 40:
             break
         tid_a, ds_a, types_a, _ = datasets[i]
         for j in range(len(datasets)):
@@ -474,25 +495,43 @@ def discover_relations(
                 if types_a.get(ca) in ("text", "number", "date")
             ][:12]
 
+            if exact:
+                left_cols = range(len(ds_a.headers))
+                right_cols = range(len(ds_b.headers))
+            elif len(left_cols) < len(ds_a.headers) or len(right_cols) < len(ds_b.headers):
+                any_partial = True
             for ca in left_cols:
                 for cb in right_cols:
+                    if cancel_event and cancel_event.is_set():
+                        raise AuditError("cancelled", 130)
                     ta = types_a.get(ca, "empty")
                     tb = types_b.get(cb, "empty")
-                    if not _types_compatible(ta, tb):
+                    if not exact and not _types_compatible(ta, tb):
+                        any_partial = True
                         continue
-                    stats = analyze_join_pair(ds_a, ca, ds_b, cb)
+                    stats = reverse.pop((i, ca, j, cb), None)
+                    if stats is None:
+                        if len(reverse) >= 30000:
+                            raise AuditError("memory_limit")
+                        stats, reverse[j, cb, i, ca] = compare_counts(
+                            maps[i][ca], maps[j][cb], len(ds_a.rows), len(ds_b.rows), check)
+                        pair_count += 1
                     # Require meaningful value-set inclusion (>= 50% distinct overlap and >= 2 matched values)
-                    if stats["matched_distinct"] < 2 or stats["inclusion_ratio"] < 0.50:
+                    if stats["matched_distinct"] == 0:
+                        continue
+                    if not exact and (stats["matched_distinct"] < 2 or stats["inclusion_ratio"] < 0.50):
                         continue
                     # Avoid trivial low-cardinality boolean/status coincidences (e.g., 2 values like Yes/No)
-                    if stats["left_distinct"] <= 2 and stats["right_distinct"] <= 2:
+                    if not exact and stats["left_distinct"] <= 2 and stats["right_distinct"] <= 2:
                         continue
                     # Prefer target columns that are unique or near-unique keys when ratio < 0.85
                     r_uniq = stats["right_distinct"] / max(1, len(ds_b.rows))
-                    if stats["inclusion_ratio"] < 0.85 and r_uniq < 0.80:
+                    if not exact and stats["inclusion_ratio"] < 0.85 and r_uniq < 0.80:
                         continue
 
                     rel_seq += 1
+                    if rel_seq == 1 and progress:
+                        progress("First overlap (matched distinct)", stats["matched_distinct"])
                     cov = (
                         "partial"
                         if (ds_a.coverage_status != "exact" or ds_b.coverage_status != "exact")
@@ -511,6 +550,9 @@ def discover_relations(
                             inclusion_ratio=stats["inclusion_ratio"],
                             matched_rows=stats["matched_rows"],
                             unmatched_rows=stats["unmatched_rows"],
+                            right_unmatched_rows=stats["right_unmatched_rows"],
+                            unmatched_distinct=stats["unmatched_distinct"],
+                            right_unmatched_distinct=stats["right_unmatched_distinct"],
                             type_compatible=(ta == tb),
                             cardinality=stats["cardinality"],
                             left_duplicate_keys=stats["left_duplicate_keys"],
@@ -521,6 +563,8 @@ def discover_relations(
                             coverage_status=cov,
                             confirmation_status="unverified",
                             evidence=(
+                                f"Inferred  - unmatched rows L/R {stats['unmatched_rows']}/{stats['right_unmatched_rows']}, "
+                                f"distinct non-null keys {stats['unmatched_distinct']}/{stats['right_unmatched_distinct']}. "
                                 f"Value-set overlap: {stats['matched_distinct']}/{stats['left_distinct']} "
                                 f"distinct ({stats['inclusion_ratio']:.0%}); est. join {stats['estimated_join_rows']:,} rows"
                             ),
@@ -533,13 +577,23 @@ def discover_relations(
             if len(inclusions) >= 40:
                 break
 
-    inclusions.sort(key=lambda r: (-r.inclusion_ratio, -r.matched_distinct))
+    inclusions.sort(key=lambda r: (
+        r.left_col.casefold() != r.right_col.casefold(), not r.type_compatible,
+        r.cardinality == "many_to_many", -r.inclusion_ratio, -r.matched_distinct,
+    ))
+    any_partial |= len(inclusions) >= 40 or not exact
     cov_note = (
         "Partial / bounded scope: candidate keys and inclusions reflect inspected rows only."
         if any_partial
         else "Evaluated across full inspected accessible region rows."
     )
-    budget_note = f"Bounded discovery: up to {max_tables} tables and {row_budget:,} rows/region."
+    if omitted:
+        cov_note += f" {omitted} target(s) omitted by the table budget."
+    budget_note = f"Bounded discovery: up to {max_tables} tables and {row_budget:,} rows/region. First 12 eligible fields each side, up to 40 inferred links."
+    if exact:
+        budget_note = "Selected scope, all column types, positive overlaps, up to 40 directed links. Keys/FD bounded."
+    budget_note += (f" Tables {len(nodes)}, rows {sum(n.row_count for n in nodes)}, "
+                    f"tokens {token_count}, pairs checked {pair_count}, pending {pending}, restricted {excluded}.")
     return RelationalDiscoveryReport(
         tables=tuple(nodes),
         keys=tuple(all_keys),

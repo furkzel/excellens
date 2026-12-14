@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "excellens_native v1 conformance vectors",
+  "type": "object",
+  "required": ["schema", "cases"],
+  "properties": {
+    "schema": {"const": 1},
+    "cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "sheets", "expect"],
+        "properties": {
+          "id": {"type": "string"},
+          "sheets": {"type": "array", "items": {"type": "object", "required": ["name", "xml"], "properties": {"name": {"type": "string"}, "xml": {"type": "string"}, "state": {"type": "string"}}}},
+          "shared_strings": {"type": "string"},
+          "styles": {"type": "string"},
+          "workbook_extra": {"type": "string"},
+          "limits": {"type": "object"},
+          "expect": {
+            "oneOf": [
+              {"type": "object", "required": ["error"], "properties": {"error": {"type": "array", "prefixItems": [{"type": "string"}, {"type": "string"}]}}},
+              {"type": "object", "required": ["sheets"], "properties": {"sheets": {"type": "object"}}}
+            ]
+          }
+        }
+      }
+    }
+  }
+}

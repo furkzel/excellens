@@ -408,12 +408,12 @@ def classify_runtime_error(exc: BaseException, lang: str = "en") -> ErrorReport:
     if isinstance(exc, AuditError):
         mapping = {
             "encrypted_or_legacy": (
-                ("Encrypted or legacy Excel file", "An OLE/CFB container was detected. Password-protected workbooks and legacy .xls files cannot be opened.", "Remove workbook encryption in Microsoft Excel (Save As unencrypted .xlsx) if authorized."),
-                ("Şifreli veya eski Excel dosyası", "OLE kapsayıcı algılandı. Şifre korumalı dosyalar ve eski .xls biçimi açılamaz.", "Yetkiniz varsa dosyayı Microsoft Excel'de şifresiz .xlsx olarak kaydedin."),
+                ("Unsupported OLE container", "An OLE/CFB container was detected. Password-protected workbooks and legacy .xls files cannot be opened.", "Remove workbook encryption in Microsoft Excel (Save As unencrypted .xlsx) if authorized."),
+                ("Desteklenmeyen OLE kapsayıcısı", "OLE kapsayıcı algılandı. Şifre korumalı dosyalar ve eski .xls biçimi açılamaz.", "Yetkiniz varsa dosyayı Microsoft Excel'de şifresiz .xlsx olarak kaydedin."),
             ),
             "bad_zip": (
-                ("Corrupted OpenXML package", "The ZIP header or directory structure of this workbook is invalid.", "Check that the file is a valid, uncorrupted .xlsx/.xlsm workbook."),
-                ("Bozuk OpenXML paketi", "Bu çalışma kitabının ZIP başlığı veya dizin yapısı geçersiz.", "Dosyanın bozulmamış bir .xlsx/.xlsm çalışma kitabı olduğunu doğrulayın."),
+                ("Invalid or damaged OpenXML archive", "The ZIP header or directory structure of this workbook is invalid.", "Check that the file is a valid, uncorrupted .xlsx/.xlsm workbook."),
+                ("Geçersiz veya bozuk OpenXML arşivi", "Bu çalışma kitabının ZIP başlığı veya dizin yapısı geçersiz.", "Dosyanın bozulmamış bir .xlsx/.xlsm çalışma kitabı olduğunu doğrulayın."),
             ),
             "unsupported_workbook": (
                 ("Unsupported workbook structure", "No valid main OpenXML workbook part was found inside this archive.", "Confirm the file is a standard Excel workbook (.xlsx/.xlsm)."),
@@ -451,9 +451,45 @@ def classify_runtime_error(exc: BaseException, lang: str = "en") -> ErrorReport:
                 ("Source workbook modified during session", "The source file changed on disk since it was opened. Cached previews and lineage were invalidated for integrity.", "Reopen the workbook to inspect the updated file safely."),
                 ("Kaynak çalışma kitabı oturum sırasında değişti", "Kaynak dosya açıldıktan sonra diskte değişti. Bütünlük için önbellek ve köken sonuçları geçersiz kılındı.", "Güncel dosyayı güvenle incelemek için çalışma kitabını yeniden açın."),
             ),
+            "cell_budget": (
+                ("Selection exceeds the in-memory analysis budget", "The requested table or region holds more cells than the current memory budget allows for Data Studio analysis. The workbook itself is not at fault and was not changed.", "Select a smaller region or row range, or use the Explorer Working View with full scope (temporary disk) to filter, sort and export the whole table."),
+                ("Seçim bellek içi analiz bütçesini aşıyor", "İstenen tablo veya bölge, Veri Stüdyosu analizi için geçerli bellek bütçesinin izin verdiğinden fazla hücre içeriyor. Sorun çalışma kitabında değildir ve dosya değiştirilmedi.", "Daha küçük bir bölge veya satır aralığı seçin ya da tüm tabloyu filtrelemek, sıralamak ve dışa aktarmak için Gezgin Çalışma Görünümü'nü tam kapsamla (geçici disk) kullanın."),
+            ),
+            "temp_storage": (
+                ("Temporary storage unavailable for this request", "Full-scope processing needs the application's own temporary storage, which is turned off, over its quota, or below the free-space reserve. The workbook itself is not at fault.", "Enable session temporary storage in Settings, free disk space, or choose a smaller scope."),
+                ("Bu istek için geçici depolama kullanılamıyor", "Tam kapsamlı işlem uygulamanın kendi geçici depolamasını gerektirir; bu depolama kapalı, kotası dolmuş veya boş alan rezervinin altında. Sorun çalışma kitabında değildir.", "Ayarlar'dan oturum geçici depolamasını açın, disk alanı boşaltın veya daha küçük bir kapsam seçin."),
+            ),
             "output_collision": (
                 ("Unsafe export destination", "The export destination matches the source workbook or an existing file without replacement approval.", "Choose a new destination filename or explicitly confirm replacing the existing file."),
                 ("Güvenli olmayan dışa aktarma hedefi", "Hedef yol kaynak çalışma kitabıyla çakışıyor veya üzerine yazma onayı olmadan mevcut bir dosyayı gösteriyor.", "Yeni bir hedef dosya adı seçin veya mevcut dosyanın değiştirilmesini açıkça onaylayın."),
+            ),
+            "stale_snapshot": (
+                ("Workbook snapshot invalidated", "The active analysis snapshot became stale before read completion.", "Reopen the workbook to publish a fresh snapshot safely."),
+                ("Çalışma kitabı anlık görüntüsü geçersiz", "Okuma tamamlanmadan önce etkin analiz anlık görüntüsü geçerliliğini yitirdi.", "Yeni bir anlık görüntü oluşturmak için çalışma kitabını yeniden açın."),
+            ),
+            "native_policy_denied": (
+                ("Native security policy denied access", "The native ingestion engine blocked access to a restricted sheet or shared-string scope.", "Verify sheet protection/visibility settings and reopen if authorized."),
+                ("Yerel motor güvenlik politikası erişimi reddetti", "Yerel ayrıştırma motoru kısıtlı bir sayfaya veya paylaşılan metin kapsamına erişimi engelledi.", "Sayfa koruma ve görünürlük ayarlarını doğrulayıp yetkiliyseniz yeniden açın."),
+            ),
+            "native_limit": (
+                ("Native safety budget exceeded", "A safety limit (memory, XML nodes, or record size) stopped native ingestion.", "Inspect a smaller workbook or adjust the resource profile before reopening."),
+                ("Yerel güvenlik bütçesi aşıldı", "Güvenlik sınırı (bellek, XML düğümü veya kayıt boyutu) yerel okumayı durdurdu.", "Daha küçük bir kitap inceleyin veya kaynak profilini yükseltip yeniden açın."),
+            ),
+            "memory_limit": (
+                ("Memory budget exceeded", "Workbook ingestion or relational caching exceeded the configured RAM budget.", "Increase the RAM Cache Budget in Settings or close other workbooks before retrying."),
+                ("Bellek bütçesi aşıldı", "Çalışma kitabı okuma veya ilişkisel önbellek yapılandırılan RAM bütçesini aştı.", "Ayarlar'dan RAM Önbellek Bütçesini artırın veya yeniden deneyin."),
+            ),
+            "xml_root": (
+                ("Unexpected OpenXML root element", "An internal XML worksheet or table part had an invalid root element.", "Verify or repair the workbook in Microsoft Excel before reopening."),
+                ("Beklenmeyen OpenXML kök öğesi", "İç XML sayfası veya tablo bölümü geçersiz bir kök öğe içeriyor.", "Dosyayı Microsoft Excel'de doğrulayıp onardıktan sonra yeniden açın."),
+            ),
+            "native_unsupported": (
+                ("Unsupported native snapshot operation", "The requested native operation is not supported by the loaded engine.", "Update the native extension or open with Python fallback configured before start."),
+                ("Desteklenmeyen yerel motor işlemi", "İstenen yerel işlem yüklü motor sürümü tarafından desteklenmiyor.", "Yerel eklentiyi güncelleyin veya başlatmadan önce Python modunu seçin."),
+            ),
+            "native_internal": (
+                ("Native ingestion internal error", "The native parsing engine stopped fail-closed due to an internal error.", "Reopen the workbook or collect the sanitized diagnostic code."),
+                ("Yerel ayrıştırma iç hatası", "Yerel ayrıştırma motoru bir iç hata nedeniyle güvenli şekilde durduruldu.", "Çalışma kitabını yeniden açın veya anonim tanılama kodunu inceleyin."),
             ),
         }
         if exc.code in mapping:

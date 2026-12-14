@@ -10,10 +10,12 @@ from PySide6.QtGui import (
     QCloseEvent,
     QDragEnterEvent,
     QDropEvent,
+    QIcon,
     QKeySequence,
     QShortcut,
 )
 from PySide6.QtWidgets import (
+    QAbstractButton,
     QApplication,
     QFileDialog,
     QFormLayout,
@@ -62,6 +64,7 @@ from ..i18n import (
 )
 from ..intelligence import analyze_single_formula_for_inspector
 from ..interpretation import project_region
+from ..presentation import present
 from ..models import (
     CellInfo,
     ErrorReport,
@@ -80,17 +83,18 @@ from ..models import (
 from ..reader import DEFAULT_PAGE_SIZE
 from ..transforms import transform_plan_from_working_view
 from ..working_view import WorkingViewPageResult, WorkingViewState
-from ..worker import ExplorerController
+from ..worker import ExplorerController, WorkbookReadyBundle
 from .data_studio_view import DataStudioView
 from .dependencies_view import DependenciesView
 from .drop_zone import DropZoneWidget
 from .extract_dialog import ExportViewDialog, ExtractDialog
 from .icons import make_icon
+from .loading_view import LoadingScreenWidget
 from .overview_view import OverviewView
 from .search_dialog import SearchDialog
 from .settings_dialog import SettingsDialog
 from .sql_explorer_widget import SqlExplorerDialog
-from .theme import PALETTES, apply_palette, build_qss
+from .theme import PALETTES, apply_palette, apply_typography, base_app_qss, build_qss
 from .worksheet_view import WorksheetView
 from .xray_view import XRayView
 
@@ -113,7 +117,15 @@ class MainWindow(QMainWindow):
 
     def __init__(self, initial_lang: str = "en") -> None:
         super().__init__()
+        _app = QApplication.instance()
+        if isinstance(_app, QApplication) and not _app.property("excellens_typography"):
+            apply_typography(_app)  # once, before widgets exist
+            _app.setProperty("excellens_typography", True)
         self._lang = initial_lang if initial_lang in ("en", "tr") else "en"
+        self._stage = "footer_note"
+        self._opening = self._stopping = False
+        self._priority_sheet = None
+        self.setWindowIcon(QIcon(str(Path(__file__).parents[2] / "assets" / "excellens.svg")))
         self._theme = "light"
         self._overview: WorkbookOverview | None = None
         self._active_sheet: SheetSummary | None = None
@@ -132,9 +144,18 @@ class MainWindow(QMainWindow):
         self._refresh_timer.setInterval(150)
         self._refresh_timer.timeout.connect(self._flush_coalesced_updates)
 
+        self._activity_timer = QTimer(self)
+        self._activity_timer.setInterval(120)
+        self._activity_timer.timeout.connect(self._refresh_action_state)
         self.controller = ExplorerController(self)
         self.controller.stage_changed.connect(self._on_stage_changed)
+        self.controller.loading_progress.connect(self._on_loading_progress)
+        self.controller.workbook_ready.connect(self._on_workbook_ready)
+        self.controller.open_terminal.connect(self._on_open_terminal)
+        self.controller.pending_names.connect(self._show_pending_names)
         self.controller.stage1_ready.connect(self._on_stage1_ready)
+        self.controller.coverage_ready.connect(self._on_coverage_ready)
+        self._pending_selection = None
         self.controller.sheet_page_ready.connect(self._on_sheet_page_ready)
         self.controller.working_view_ready.connect(self._on_working_view_ready)
         self.controller.distinct_values_ready.connect(self._on_distinct_values_ready)
@@ -174,6 +195,7 @@ class MainWindow(QMainWindow):
         tb.setSpacing(8)
 
         self.sidebar_btn = QPushButton()
+        self.sidebar_btn.setProperty("variant", "icon")
         self.sidebar_btn.setCheckable(True)
         self.sidebar_btn.setChecked(True)
         self.sidebar_btn.toggled.connect(self._toggle_sidebar)
@@ -188,9 +210,11 @@ class MainWindow(QMainWindow):
         self.workbook_lbl.setMinimumWidth(60)
 
         self.open_btn = QPushButton()
+        self.open_btn.setProperty("variant", "ghost")
         self.open_btn.clicked.connect(self._browse_open)
 
         self.search_btn = QPushButton()
+        self.search_btn.setProperty("variant", "ghost")
         self.search_btn.setEnabled(False)
         self.search_btn.clicked.connect(self._open_search_dialog)
 
@@ -200,12 +224,14 @@ class MainWindow(QMainWindow):
         self.extract_btn.clicked.connect(self._open_extract_dialog)
 
         self.inspector_btn = QPushButton()
+        self.inspector_btn.setProperty("variant", "ghost")
         self.inspector_btn.setCheckable(True)
         self.inspector_btn.setChecked(False)
         self.inspector_btn.toggled.connect(self._on_inspector_toggled)
 
         # Overflow menu consolidating Settings, Theme, and Language cleanly
         self.more_btn = QToolButton()
+        self.more_btn.setProperty("variant", "icon")
         self.more_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.more_menu = QMenu(self.more_btn)
         self.more_btn.setMenu(self.more_menu)
@@ -219,8 +245,14 @@ class MainWindow(QMainWindow):
         self.more_menu.addAction(self.act_lang)
         self.more_menu.addSeparator()
         self.more_menu.addAction(self.act_settings)
+        self.validate_all = self.more_menu.addAction("", lambda: self._validate_sheet("*"))
+        self.validate_all.setVisible(False)
 
         tb.addWidget(self.sidebar_btn)
+        self.about_action = self.more_menu.addAction("ExcelLens", self._show_about)
+        brand = QLabel()
+        brand.setPixmap(self.windowIcon().pixmap(28, 28))
+        tb.addWidget(brand)
         tb.addWidget(self.top_brand)
         tb.addWidget(self.version_pill)
         tb.addSpacing(4)
@@ -261,6 +293,8 @@ class MainWindow(QMainWindow):
         self.sheets_hdr_lbl = QLabel()
         self.sheets_hdr_lbl.setObjectName("SectionTitle")
         self.sheet_filter = QLineEdit()
+        self.sheet_filter.setClearButtonEnabled(True)
+        self._sheet_filter_icon = self.sheet_filter.addAction(QIcon(), QLineEdit.ActionPosition.LeadingPosition)
         self.sheet_filter.setClearButtonEnabled(True)
         self.sheet_filter.textChanged.connect(self._filter_sheet_list)
         self.sheet_list = QListWidget()
@@ -312,6 +346,7 @@ class MainWindow(QMainWindow):
 
         # 4. Data Studio
         self.data_studio_view = DataStudioView(self._lang)
+        self.controller.relation_status.connect(self.data_studio_view.relation_status)
         self.data_studio_view.extract_requested.connect(self._open_extract_dialog)
         self.data_studio_view.profile_requested.connect(self._on_ds_profile_requested)
         self.data_studio_view.multivariate_requested.connect(self._on_ds_multivariate_requested)
@@ -563,6 +598,13 @@ class MainWindow(QMainWindow):
 
         self.main_stack.addWidget(ws_container)
 
+        # Staged loading screen with truthful stage descriptions, determinate progress, and responsive Cancel.
+        self.loading_view = LoadingScreenWidget(self._lang)
+        self.loading_view.cancel_requested.connect(self._cancel_work)
+        self.loading_page = self.loading_view
+        self.loading_cancel = self.loading_view.cancel_btn
+        self.main_stack.addWidget(self.loading_view)
+
         # Unobtrusive Status Bar
         status = QStatusBar()
         self.setStatusBar(status)
@@ -572,11 +614,18 @@ class MainWindow(QMainWindow):
         self.progress_bar.setRange(0, 0)
         self.progress_bar.setVisible(False)
         self.cancel_btn = QPushButton()
+        self.cancel_btn.setProperty("variant", "danger")
         self.cancel_btn.setVisible(False)
         self.cancel_btn.clicked.connect(self._cancel_work)
         status.addWidget(self.status_lbl, 1)
         status.addPermanentWidget(self.progress_bar)
         status.addPermanentWidget(self.cancel_btn)
+
+        # Mouse clicks do not move keyboard focus onto buttons (no lingering focus rings, tables keep focus);
+        # Tab navigation still reaches them and shows the focus state.
+        for _btn in self.findChildren(QAbstractButton):
+            if _btn.focusPolicy() == Qt.FocusPolicy.StrongFocus:
+                _btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
 
         # Keyboard Shortcuts
         QShortcut(QKeySequence.StandardKey.Find, self).activated.connect(self._open_search_dialog)
@@ -586,12 +635,56 @@ class MainWindow(QMainWindow):
 
         self._apply_theme()
         self.retranslate()
+        self.open_btn.setFocus()
+        self.tabs.setEnabled(False)
+        QShortcut(QKeySequence("Ctrl+G"), self).activated.connect(self._go_to)
+        self.worksheet_view.go_btn.clicked.connect(self._go_to)
+
+    def _show_about(self) -> None:
+        msg = QMessageBox(self)
+        msg.setWindowTitle(self.about_action.text())
+        msg.setIconPixmap(self.windowIcon().pixmap(72, 72))
+        msg.setText(f"ExcelLens {PRODUCT_VERSION}")
+        msg.setInformativeText(tr(self._lang, "footer_note") +
+            "\n\nUses Qt, PySide6 and Shiboken under LGPLv3. See THIRD_PARTY_NOTICES.txt.")
+        msg.exec()
+
+    def _go_to(self) -> None:
+        sheet = self._active_sheet
+        if not sheet or not sheet.accessible or self._stopping:
+            return
+        prompt = "Hücre veya satır (D42, 42)" if self._lang == "tr" else "Cell or row (D42, 42)"
+        addr, ok = QInputDialog.getText(self, "Ctrl+G", prompt)
+        if not ok:
+            return
+        addr = addr.strip().replace("$", "")
+        pos = _parse_coord_str("A" + addr if addr.isdecimal() else addr) if len(addr) <= 10 else None
+        if pos and pos[0] <= 1048576 and pos[1] <= 16384:
+            self._navigate_to_cell(sheet.name, *pos)
+        else:
+            QMessageBox.warning(self, "Ctrl+G", "A1 – XFD1048576")
 
     def _apply_theme(self) -> None:
+        """Bounded theme switch: palette + window-scoped component stylesheet; no data work is triggered.
+
+        The component sheet is applied to this window (menus, popups and dialogs are parented here), not to
+        the application: an application-wide sheet repolishes every widget in the process. Background analysis
+        is held at its checkpoints meanwhile so repolish callbacks are not starved of the GIL.
+        """
         app = QApplication.instance()
-        if isinstance(app, QApplication):
-            apply_palette(app, self._theme)
-            app.setStyleSheet(build_qss(self._theme))
+        with self.controller.ui_priority():
+            self.setUpdatesEnabled(False)
+            try:
+                if isinstance(app, QApplication):
+                    apply_palette(app, self._theme)
+                    if app.styleSheet() != base_app_qss():
+                        app.setStyleSheet(base_app_qss())
+                self.setStyleSheet(build_qss(self._theme))
+                self._apply_theme_icons()
+            finally:
+                self.setUpdatesEnabled(True)
+
+    def _apply_theme_icons(self) -> None:
         pal = PALETTES.get(self._theme, PALETTES["light"])
         ic = pal["ink"]
         self.sidebar_btn.setIcon(make_icon("sidebar", ic))
@@ -603,12 +696,14 @@ class MainWindow(QMainWindow):
         self.act_theme.setIcon(make_icon("theme_dark" if self._theme == "light" else "theme_light", ic))
         self.act_settings.setIcon(make_icon("settings", ic))
         self.insp_copy_btn.setIcon(make_icon("copy", ic))
+        self._sheet_filter_icon.setIcon(make_icon("search", pal["muted"]))
 
         self.overview_view.set_theme(self._theme)
         self.worksheet_view.set_theme(self._theme)
         self.xray_view.set_theme(self._theme)
         self.dependencies_view.set_theme(self._theme)
         self.data_studio_view.set_theme(self._theme)
+        self.loading_view.set_theme(self._theme)
 
     def _toggle_theme(self) -> None:
         self._theme = "dark" if self._theme == "light" else "light"
@@ -636,7 +731,7 @@ class MainWindow(QMainWindow):
             vis = self._inspector_user_override
         else:
             # Auto-hide on Overview/Dependencies/Data Studio; show in Explorer/X-Ray
-            vis = tab_idx in (1, 2)
+            vis = tab_idx in (1, 2) and self.width() >= 1450
         self.inspector_btn.blockSignals(True)
         self.inspector_btn.setChecked(vis)
         self.inspector_btn.blockSignals(False)
@@ -653,8 +748,8 @@ class MainWindow(QMainWindow):
     def _update_menu_texts(self) -> None:
         lang = self._lang
         next_theme = tr(lang, "theme_dark" if self._theme == "light" else "theme_light")
-        self.act_theme.setText(("Tema: " if lang == "tr" else "Theme: ") + next_theme)
-        self.act_lang.setText("Language: English (EN)" if lang == "tr" else "Dil: Türkçe (TR)")
+        self.act_theme.setText(("Temayı değiştir → " if lang == "tr" else "Switch theme → ") + next_theme)
+        self.act_lang.setText("Dili değiştir → English" if lang == "tr" else "Switch language → Türkçe")
         self.act_settings.setText(tr(lang, "settings_btn"))
 
     def retranslate(self) -> None:
@@ -669,11 +764,17 @@ class MainWindow(QMainWindow):
         self.inspector_btn.setText(tr(lang, "inspector_toggle"))
         self.inspector_btn.setToolTip(tr(lang, "inspector_toggle") + " (Ctrl+I)")
         self.more_btn.setToolTip(tr(lang, "more_actions"))
+        self.more_btn.setAccessibleName(tr(lang, "more_actions"))
+        self.sidebar_btn.setAccessibleName(tr(lang, "sidebar_toggle"))
+        self.validate_all.setText("Tüm sayfaları doğrula" if lang == "tr" else "Validate all worksheets")
+        self.about_action.setText("ExcelLens hakkında" if lang == "tr" else "About ExcelLens")
+        self._on_stage_changed(self._stage)
         self._update_menu_texts()
 
         self.sheets_hdr_lbl.setText(tr(lang, "sheets_header"))
         self.sheet_filter.setPlaceholderText(tr(lang, "sheets_filter"))
         self.cancel_btn.setText(tr(lang, "cancel"))
+        self.loading_cancel.setText(tr(lang, "cancel"))
 
         self.tabs.setTabText(0, tr(lang, "tab_overview"))
         self.tabs.setTabText(1, tr(lang, "tab_worksheets"))
@@ -712,6 +813,7 @@ class MainWindow(QMainWindow):
         self.mr_remove_btn.setText(tr(lang, "manual_region_remove"))
 
         self.drop_zone.retranslate(lang)
+        self.loading_view.retranslate(lang)
         self.overview_view.retranslate(lang)
         self.worksheet_view.retranslate(lang)
         self.xray_view.retranslate(lang)
@@ -725,6 +827,8 @@ class MainWindow(QMainWindow):
             self._on_cell_selected(self._selected_cell)
 
     def _browse_open(self) -> None:
+        if self._opening or self._stopping:
+            return
         selected, _ = QFileDialog.getOpenFileName(
             self,
             tr(self._lang, "select_file"),
@@ -734,8 +838,35 @@ class MainWindow(QMainWindow):
         if selected:
             self.open_input(selected)
 
-    def open_input(self, raw_source: object) -> None:
+    def _validate_sheet(self, name: str) -> None:
+        if not self._overview or self._opening or self._stopping:
+            return
+        self._pending_selection = None if name == "*" else name
+        self.status_lbl.setText("Doğrulama bekleniyor" if self._lang == "tr" else "Validation pending")
+        self.controller.validate_pending(self._lang, name)
+
+    def _on_coverage_ready(self, overview):
+        self._overview = overview
+        self.data_studio_view.set_context(overview, self._active_sheet, self._intel)
+        self.validate_all.setVisible(
+            any(sheet.restriction_reason == "validation_pending" for sheet in overview.sheets)
+        )
+        self.extract_btn.setEnabled(overview.visible_sheets > 0)
+        self._populate_sheet_list()
+        self.overview_view.update_overview(overview, self._findings, None)
+        pending, self._pending_selection = self._pending_selection, None
+        selected = self.controller.session.get_sheet(pending) if pending else None
+        if selected is None and (not self._active_sheet or not self._active_sheet.accessible):
+            selected = self.controller.session.initial_sheet()
+        if selected and selected.accessible:
+            self._select_and_load_sheet(selected, switch_tab=True)
+        elif pending:
+            self.status_lbl.setText(tr(self._lang, "coverage_restricted"))
+
+    def open_input(self, raw_source: object, *, priority_sheet: str | None = None) -> None:
         """Resolve and validate path, clear previous workbook state, and launch Quick + Adaptive Scan."""
+        if self._opening or self._stopping:
+            return
         path, err = resolve_workbook_path(raw_source, lang=self._lang)
         if err is not None or path is None:
             if err is not None:
@@ -743,14 +874,38 @@ class MainWindow(QMainWindow):
             return
 
         self.drop_zone.clear_error()
-        self.controller.cancel_all()
+        self._opening = True
+        self.open_btn.setEnabled(False)
         self._clear_workspace_state()
+        try:
+            file_sz: int | None = path.stat().st_size
+        except OSError:
+            file_sz = None
+        self.loading_view.begin(path.name, file_sz)
+        self.main_stack.setCurrentWidget(self.loading_page)
         self.workbook_lbl.setText(path.name)
         self.workbook_lbl.setToolTip(path.name)
-        self.status_lbl.setText(tr(self._lang, "stage_opening"))
-        self.controller.open_workbook(path, self._lang)
+        self._on_stage_changed("loading_stage_verify")
+        self._pending_selection = None
+        self._priority_sheet = priority_sheet
+        if priority_sheet:
+            self.controller.open_workbook(path, self._lang, priority_sheet=priority_sheet)
+        else:
+            self.controller.open_workbook(path, self._lang)
 
     def _clear_workspace_state(self) -> None:
+        self._dirty_tabs.clear()
+        self.validate_all.setVisible(False)
+        self.sheet_filter.clear()
+        self._refresh_timer.stop()
+        self.tabs.setEnabled(False)
+        self.workbook_lbl.clear()
+        self.workbook_lbl.setToolTip("")
+        for dialog in (self._search_dlg, self._sql_dlg):
+            if dialog:
+                dialog.close()
+                dialog.deleteLater()
+        self._search_dlg = self._sql_dlg = None
         self._overview = None
         self._active_sheet = None
         self._selected_cell = None
@@ -771,17 +926,173 @@ class MainWindow(QMainWindow):
         self._on_cell_selected(None)
 
     def _cancel_work(self) -> None:
+        if any(job[3] == "relations" for job in self.controller._active_jobs.values()):
+            self.data_studio_view.relation_status(tr(self._lang, "stage_cancelled"))
+        if self._stopping:
+            return
+        self._stopping = True
+        self.tabs.setEnabled(False)
+        self.open_btn.setEnabled(False)
+        self.cancel_btn.setEnabled(False)
+        self.loading_cancel.setEnabled(False)
+        self.search_btn.setEnabled(False)
+        self.extract_btn.setEnabled(False)
+        self.sidebar.setEnabled(False)
+        self.inspector_panel.setEnabled(False)
         self.controller.cancel_all()
-        self.status_lbl.setText(tr(self._lang, "stage_cancelled"))
+        if self._opening:
+            self.loading_view.set_cancelling()
+        self._on_stage_changed("stage_cancelled")
+        self._wait_for_stop()
+
+    def _wait_for_stop(self) -> None:
+        if self.controller._live_threads:
+            QTimer.singleShot(30, self._wait_for_stop)
+            return
+        self._stopping = self._opening = False
+        self.loading_view.stop()
+        self.cancel_btn.setEnabled(True)
+        self.sidebar.setEnabled(True)
+        self.inspector_panel.setEnabled(True)
+        self.open_btn.setEnabled(True)
+        self._on_busy_changed(False)
+        if self._sql_dlg is not None:
+            self._sql_dlg.set_error(tr(self._lang, "stage_cancelled"))
+        if self._overview is None:
+            self._clear_workspace_state()
+            self.main_stack.setCurrentIndex(0)
+        else:
+            self.tabs.setEnabled(True)
+            self.search_btn.setEnabled(True)
+            self.extract_btn.setEnabled(self._overview.visible_sheets > 0)
+        self._on_stage_changed("stage_cancelled")
 
     def _on_busy_changed(self, busy: bool) -> None:
+        busy = busy or self._stopping
         self.progress_bar.setVisible(busy)
         self.cancel_btn.setVisible(busy)
+        self._refresh_action_state()
+        if busy:
+            self._activity_timer.start()
+        else:
+            self._activity_timer.stop()
+
+    def _refresh_action_state(self) -> None:
+        jobs = [(task.op_name, lane) for _, task, ev, lane, _ in self.controller._active_jobs.values()
+                if not ev.is_set()]
+        operations = {op for op, _ in jobs}
+        lanes = {lane for _, lane in jobs}
+        studio = self.data_studio_view
+        ready = bool(self._overview and not self._opening and not self._stopping)
+        can_export = ready and "export" not in lanes and bool(self._overview.visible_sheets)
+        self.extract_btn.setEnabled(can_export)
+        studio.extract_btn.setEnabled(can_export)
+        studio.exp_run_btn.setEnabled(can_export and "transform_preview" not in operations)
+        self.worksheet_view.export_view_btn.setEnabled(can_export and "page" not in lanes)
+        self.overview_view.deep_scan_btn.setEnabled(ready and "primary" not in lanes and "analytics" not in lanes)
+        studio.prof_run_btn.setEnabled(ready and "analytics" not in lanes)
+        studio.rel_discover_btn.setEnabled(ready and "relations" not in lanes)
+        studio.apply_step.setEnabled(ready and bool(studio.column.count()) and "transform_preview" not in operations)
+        studio.sql_btn.setEnabled(ready and "sql" not in lanes)
+        self.act_settings.setEnabled(not lanes and not self._stopping)
+        if (self._sql_dlg and self._sql_dlg.property("stopping") and
+                not any(lane == "sql" for _, _, _, lane, _ in self.controller._active_jobs.values())):
+            self._sql_dlg.setProperty("stopping", False)
+            self._sql_dlg.set_error(tr(self._lang, "stage_cancelled"))
 
     def _on_stage_changed(self, stage_key: str) -> None:
-        self.status_lbl.setText(tr(self._lang, stage_key))
+        self._stage = stage_key
+        text = tr(self._lang, stage_key)
+        if self._stopping:
+            text = tr(self._lang, "loading_cancelling")
+        self.status_lbl.setText(text)
+
+    def _on_loading_progress(self, payload: object) -> None:
+        if self._opening and not self._stopping and isinstance(payload, dict):
+            self.loading_view.update_progress(payload)
+
+    def _on_open_terminal(self, state: str) -> None:
+        if state == "cancelled" and self._opening and not self._stopping:
+            self._stopping = True
+            self._wait_for_stop()
+
+    def _on_workbook_ready(self, bundle: WorkbookReadyBundle) -> None:
+        if self._stopping:
+            bundle.session.request_close()
+            return
+        self._opening = False
+        self.loading_view.stop()
+        overview = bundle.overview
+        self._overview = overview
+        self._intel = bundle.intelligence
+        self._findings = list(bundle.intelligence.findings)
+        self._active_sheet = bundle.initial_sheet
+
+        self.open_btn.setEnabled(True)
+        self.tabs.setEnabled(True)
+        self.search_btn.setEnabled(True)
+        self.extract_btn.setEnabled(overview.visible_sheets > 0)
+        self.validate_all.setVisible(any(s.restriction_reason == "validation_pending" for s in overview.sheets))
+
+        sz_txt = (
+            f"{overview.file_size_bytes / (1024 * 1024):.2f} MB"
+            if overview.file_size_bytes >= 1024 * 1024
+            else f"{overview.file_size_bytes / 1024:.1f} KB"
+        )
+        self.workbook_lbl.setText(f"{overview.file_name} · {sz_txt}")
+        self.workbook_lbl.setToolTip(
+            f"{overview.file_name} ({sz_txt}) · backend={bundle.backend} ({bundle.backend_reason}) · rev={bundle.revision}"
+        )
+
+        # Eagerly populate all 5 workspaces on the shared snapshot revision before declaring Ready
+        self._populate_sheet_list()
+        self._populate_object_inspector()
+
+        # Tab 0: Overview
+        self.overview_view.update_overview(overview, self._findings, self._intel)
+
+        # Tab 1: Explorer
+        if self._active_sheet is not None:
+            for row in range(self.sheet_list.count()):
+                item = self.sheet_list.item(row)
+                if item.data(Qt.ItemDataRole.UserRole) == self._active_sheet.index:
+                    self.sheet_list.blockSignals(True)
+                    self.sheet_list.setCurrentRow(row)
+                    self.sheet_list.blockSignals(False)
+                    break
+            self.worksheet_view.set_sheet(self._active_sheet)
+            self._update_sheet_inspector(self._active_sheet)
+            if bundle.initial_page is not None and bundle.initial_page.sheet_name == self._active_sheet.name:
+                self.worksheet_view.set_page(bundle.initial_page)
+
+        # Tab 2: X-Ray
+        self._sync_xray_for_active_sheet()
+
+        # Tab 3: Dependencies
+        self.dependencies_view.set_intelligence(overview, self._intel)
+
+        # Tab 4: Data Studio
+        self.data_studio_view.set_context(overview, self._active_sheet, self._intel)
+        self.data_studio_view.apply_initial_preparation(
+            bundle.initial_profile,
+            bundle.initial_relations,
+            bundle.eligible_datasets,
+        )
+
+        self._dirty_tabs.clear()
+        target_tab = 1 if (self._priority_sheet and self._active_sheet is not None) else 0
+        self.tabs.setCurrentIndex(target_tab)
+        self._sync_contextual_inspector(target_tab)
+        self.main_stack.setCurrentIndex(1)
+        self._refresh_action_state()
+
+    def _show_pending_names(self, names):
+        return
 
     def _on_stage1_ready(self, overview: WorkbookOverview) -> None:
+        self._opening = False
+        self.open_btn.setEnabled(True)
+        self.tabs.setEnabled(True)
         self._overview = overview
         self.extract_btn.setEnabled(overview.visible_sheets > 0)
         self.search_btn.setEnabled(True)
@@ -796,7 +1107,11 @@ class MainWindow(QMainWindow):
         self.overview_view.update_overview(overview, [], None)
         self.main_stack.setCurrentIndex(1)
 
-        first_acc = next((i for i, s in enumerate(overview.sheets) if s.accessible), 0 if overview.sheets else -1)
+        self.validate_all.setVisible(any(s.restriction_reason == "validation_pending" for s in overview.sheets))
+        initial = self.controller.session.initial_sheet() if self.controller.session else None
+        requested = initial.index if initial else None
+        first_acc = requested if requested is not None else next(
+            (i for i, s in enumerate(overview.sheets) if s.accessible), 0 if overview.sheets else -1)
         if first_acc >= 0:
             self.sheet_list.blockSignals(True)
             self.sheet_list.setCurrentRow(first_acc)
@@ -805,9 +1120,18 @@ class MainWindow(QMainWindow):
             self.worksheet_view.set_sheet(self._active_sheet)
             self._update_sheet_inspector(self._active_sheet)
             self.data_studio_view.set_context(self._overview, self._active_sheet)
-        # Land on crisp single-screen Overview by default (inspector auto-hidden)
-        self.tabs.setCurrentIndex(0)
-        self._sync_contextual_inspector(0)
+        if self._pending_selection:
+            chosen = self.controller.session.get_sheet(self._pending_selection)
+            if chosen and chosen.accessible:
+                self._select_and_load_sheet(chosen, switch_tab=True)
+            elif chosen and chosen.restriction_reason != "validation_pending":
+                self._pending_selection = None
+                self.status_lbl.setText(tr(self._lang, "coverage_restricted"))
+        # Show the authorized initial page as soon as its model arrives.
+        tab = 1 if requested is not None else 0
+        self.tabs.setCurrentIndex(tab)
+        self._sync_contextual_inspector(tab)
+        self._refresh_action_state()
 
     def _populate_sheet_list(self) -> None:
         self.sheet_list.blockSignals(True)
@@ -825,9 +1149,15 @@ class MainWindow(QMainWindow):
                 else tr(self._lang, "coverage_restricted") if not sh.accessible
                 else (sh.declared_dimension or "…")
             )
+            pending = sh.restriction_reason == "validation_pending"
+            if pending:
+                badge = "◷ "
+                meta = "Doğrula" if self._lang == "tr" else "Validate"
             item = QListWidgetItem(f"{badge}{sh.name}  [{meta}]")
             item.setData(Qt.ItemDataRole.UserRole, sh.index)
-            if sh.accessible:
+            if pending:
+                item.setToolTip(f"{sh.name} · {meta}")
+            elif sh.accessible:
                 item.setToolTip(f"{sh.name} · {sh.declared_dimension or meta}")
             else:
                 item.setToolTip(f"{sh.alias}: {sh.restriction_reason}")
@@ -851,16 +1181,13 @@ class MainWindow(QMainWindow):
         sh = self._overview.sheets[sh_idx]
         cur_tab = self.tabs.currentIndex()
         switch = cur_tab not in (1, 2, 4)
-        self._select_and_load_sheet(sh, page_index=0, switch_tab=switch)
+        self._select_and_load_sheet(sh, switch_tab=switch, restore=True)
 
     def _on_main_tab_changed(self, tab_idx: int) -> None:
         self._sync_contextual_inspector(tab_idx)
+        if tab_idx == 4 and tab_idx not in self._dirty_tabs and self._active_sheet is not None:
+            self.data_studio_view.set_context(self._overview, self._active_sheet, self._intel)
         self._flush_tab_if_dirty(tab_idx)
-        if self._active_sheet is not None:
-            if tab_idx == 2 and 2 not in self._dirty_tabs:
-                self._sync_xray_for_active_sheet()
-            elif tab_idx == 4 and 4 not in self._dirty_tabs:
-                self.data_studio_view.set_context(self._overview, self._active_sheet, self._intel)
 
     def _sync_xray_for_active_sheet(self) -> None:
         if self._active_sheet is None or self.controller.session is None:
@@ -891,9 +1218,19 @@ class MainWindow(QMainWindow):
                             xmap.named_bounds.append((nr.name, *b))
         xmap.regions = list(sh.regions)
 
-    def _select_and_load_sheet(self, sh: SheetSummary, *, page_index: int = 0, switch_tab: bool = True) -> None:
+    def _select_and_load_sheet(self, sh: SheetSummary, *, page_index: int = 0, switch_tab: bool = True, restore: bool = False) -> None:
         if self._overview is None:
             return
+        if sh.restriction_reason == "validation_pending":
+            self._validate_sheet(sh.name)
+            return
+        self._pending_selection = None
+        if self._sql_dlg is not None and self._active_sheet is not sh:
+            self.controller.cancel_lane("sql")
+            self._sql_dlg.close()
+            self._sql_dlg.deleteLater()
+            self._sql_dlg = None
+        self._on_cell_selected(None)
         self._active_sheet = sh
         for row in range(self.sheet_list.count()):
             item = self.sheet_list.item(row)
@@ -902,13 +1239,16 @@ class MainWindow(QMainWindow):
                 self.sheet_list.setCurrentRow(row)
                 self.sheet_list.blockSignals(False)
                 break
-        self.worksheet_view.set_sheet(sh)
+        self.controller.cancel_lane("page")
+        self.worksheet_view.set_sheet(sh, restore=restore)
         self._update_sheet_inspector(sh)
         self._sync_xray_for_active_sheet()
-        self.data_studio_view.set_context(self._overview, sh)
+        self.data_studio_view.set_context(self._overview, sh, self._intel)
         if switch_tab:
             self.tabs.setCurrentIndex(1)
-        if sh.accessible:
+        if sh.accessible and restore:
+            self.worksheet_view._request_working_or_page(self.worksheet_view._page_index)
+        elif sh.accessible:
             self.controller.load_sheet_page(
                 self._overview.source_path,
                 self._overview,
@@ -1040,7 +1380,7 @@ class MainWindow(QMainWindow):
         self._flush_tab_if_dirty(self.tabs.currentIndex())
 
     def _on_sheet_discovered(self, sheet: SheetSummary) -> None:
-        if self._overview is None:
+        if self._overview is None or sheet.restriction_reason == "validation_pending":
             return
         for idx in range(self.sheet_list.count()):
             item = self.sheet_list.item(idx)
@@ -1069,6 +1409,7 @@ class MainWindow(QMainWindow):
     def _apply_intelligence(self, intelligence: WorkbookIntelligence) -> None:
         self._intel = intelligence
         self._findings = list(intelligence.findings)
+        self._populate_sheet_list()
         self._populate_object_inspector()
         if self._active_sheet is not None:
             self._update_sheet_inspector(self._active_sheet)
@@ -1081,6 +1422,7 @@ class MainWindow(QMainWindow):
 
     def _on_ds_profile_requested(self, sheet: object, region: object, proj_mode: object, hdr_row: object) -> None:
         if isinstance(sheet, SheetSummary):
+            self._profile_owner = self.data_studio_view._profile_key
             self.controller.run_statistical_profile(
                 sheet,
                 region if isinstance(region, RegionInfo) else None,
@@ -1088,41 +1430,47 @@ class MainWindow(QMainWindow):
                 int(hdr_row) if isinstance(hdr_row, int) else None,
                 self._intel,
                 self._lang,
+                committed=self.data_studio_view.committed_plan(),
             )
 
     def _on_profile_ready(self, payload: object) -> None:
         if isinstance(payload, tuple) and len(payload) == 2:
-            ds, report = payload
-            self.data_studio_view.set_profile_result(ds, report)
+            self.data_studio_view.receive_analysis("profile", self._profile_owner, payload)
 
     def _on_ds_multivariate_requested(self, ds: object, prof: object) -> None:
+        self._mv_owner = self.data_studio_view._profile_key
         self.controller.run_multivariate_analysis(ds, prof, self._lang)
 
     def _on_multivariate_ready(self, mv: object) -> None:
-        self.data_studio_view.set_multivariate_result(mv)
+        self.data_studio_view.receive_analysis("multivariate", self._mv_owner, mv)
 
     def _on_ds_relations_requested(self, target_regions: object) -> None:
         if self._overview is not None:
+            studio = self.data_studio_view
+            spec = studio.relation_request(target_regions)
+            if spec is None:
+                studio.rel_cov_lbl.setText("No eligible partner")
+                return
+            targets, committed, exact = spec
             self.controller.run_relational_discovery(
-                self._overview,
-                target_regions if isinstance(target_regions, list) else None,
-                self._lang,
-            )
+                self._overview, targets, self._lang, committed=committed, exact=exact)
 
     def _on_relations_ready(self, report: object) -> None:
-        self.data_studio_view.set_relations_result(report)
+        self.data_studio_view.restore_relations()
 
     def _on_ds_transform_requested(self, sheet: object, plan: object, page_idx: int, full_scope: bool) -> None:
         if isinstance(sheet, SheetSummary):
+            self._preview_owner = self.data_studio_view._profile_key
             self.controller.run_transform_preview(sheet, plan, page_idx, full_scope, self._lang)
 
     def _on_transform_ready(self, res: object) -> None:
-        self.data_studio_view.set_transform_result(res)
+        self.data_studio_view.receive_analysis("preview", self._preview_owner, res)
 
     def _on_ds_role_override(self, sheet_name: str, region_id: str, col_header: str, new_role: str) -> None:
         if self.controller.session is None or self._active_sheet is None:
             return
         self.controller.session.semantic_role_overrides[(sheet_name, region_id, col_header)] = new_role
+        self.data_studio_view.set_context(self._overview, self._active_sheet, self._intel)
         self.data_studio_view._request_profile()
 
     def sync_working_view_to_studio(self) -> None:
@@ -1170,10 +1518,10 @@ class MainWindow(QMainWindow):
                     if regs:
                         for rg in regs:
                             targets.append(ExtractionTarget(sheet=sh, region=rg))
-                    elif sh.populated_cells > 0:
+                    else:
                         targets.append(ExtractionTarget(sheet=sh, region=None))
                 return export_relational(
-                    sess, ov, targets[:20], spec.get("relations"), fmt, dest,
+                    sess, ov, targets, spec.get("relations"), fmt, dest,
                     full_scope=spec["full_scope"],
                     accept_partial=spec["accept_partial"],
                     allow_overwrite=spec["allow_overwrite"],
@@ -1208,24 +1556,46 @@ class MainWindow(QMainWindow):
                 lambda eng, sql, dbp, dss, mx: self.controller.run_sql_query(eng, sql, dbp, dss, mx, self._lang)
             )
             self._sql_dlg.cancel_requested.connect(lambda: self.controller.cancel_lane("sql"))
-        datasets: dict[str, object] = {}
-        for sh in self._overview.sheets:
-            if not sh.accessible:
-                continue
-            regs = [r for r in sh.regions if r.region_kind in ("conventional_table", "merged_header", "manual")]
-            if regs:
-                for rg in regs[:4]:
-                    datasets[f"{sh.name}_{rg.name}"] = project_region(self.controller.session, sh, region=rg, projection_mode="typed_table")
-            elif sh.populated_cells > 0 and len(datasets) < 8:
-                datasets[sh.name] = project_region(self.controller.session, sh, projection_mode="typed_table")
-            if len(datasets) >= 8:
-                break
-        self._sql_dlg.set_datasets(datasets)  # type: ignore[arg-type]
+        if self._stopping:
+            return
+        active = self._active_sheet
+        selected = self.data_studio_view._dataset
+        session = self.controller.session
+        sheets = sorted((sh for sh in self._overview.sheets if sh.accessible), key=lambda sh: sh is not active)
         self._sql_dlg.show()
         self._sql_dlg.raise_()
+        self._sql_dlg.begin_loading()
+
+        def _load(task):
+            # Materialize the selected profile first. Only the worker reads additional scopes.
+            datasets = {}
+            session.verify_source_unchanged()
+            if selected and active and selected.sheet_name == active.name:
+                datasets[active.name] = selected
+            for sh in sheets:
+                if task.cancel_event.is_set() or len(datasets) >= 8:
+                    break
+                if selected and sh is active and sh.name in datasets:
+                    continue
+                regs = [r for r in sh.regions if r.region_kind in ("conventional_table", "merged_header", "manual")]
+                for region in regs[:4] or [None]:
+                    if task.cancel_event.is_set() or len(datasets) >= 8:
+                        break
+                    name = f"{sh.name}_{region.name}" if region else sh.name
+                    if name not in datasets:
+                        datasets[name] = project_region(session, sh, region=region, projection_mode="typed_table",
+                                                        cancel_event=task.cancel_event)
+            session.verify_source_unchanged()
+            if not task.cancel_event.is_set():
+                task.sql_result_ready.emit(task.session_gen, task.job_id, datasets)
+
+        self.controller._spawn(self._lang, "sql", "sql_datasets", _load, yield_for_interactive=True)
 
     def _on_sql_result_ready(self, res: object) -> None:
         if self._sql_dlg is not None:
+            if isinstance(res, dict):
+                self._sql_dlg.set_datasets(res)
+                return
             self._sql_dlg.set_result(res)  # type: ignore[arg-type]
 
     def _on_lineage_ready(self, lineage: LineageGraph) -> None:
@@ -1272,10 +1642,13 @@ class MainWindow(QMainWindow):
                     break
         self.insp_region_lbl.setText(reg_name)
 
-        disp_txt = cell.display if cell.display != "" else ("(Boş)" if self._lang == "tr" else "(Blank)")
-        self.insp_disp_val.setText(disp_txt)
+        shown = present(cell)
+        self.insp_disp_val.setTextFormat(Qt.TextFormat.PlainText)
+        self.insp_raw_lbl.setTextFormat(Qt.TextFormat.PlainText)
+        self.insp_disp_val.setText(shown if shown else localize_value_state(self._lang, cell.value_state))
         raw_txt = cell.raw_value if cell.raw_value is not None else ("" if cell.value is None else str(cell.value))
-        show_raw = bool(raw_txt and raw_txt != cell.display)
+        # Exact stored value stays visible whenever the presentation differs from it.
+        show_raw = bool(raw_txt and raw_txt != shown)
         self.lbl_raw.setVisible(show_raw)
         self.insp_raw_lbl.setVisible(show_raw)
         if show_raw:
@@ -1347,7 +1720,7 @@ class MainWindow(QMainWindow):
                 f"Ad: {obj.name}",
                 f"Sayfa: {obj.sheet_name}",
                 f"Konum: {obj.location_ref}",
-                f"Durum: {obj.status}",
+                f"Durum: {obj.status.replace('_', ' ')}",
                 f"Ayrıntı: {obj.detail}",
             ]
             if obj.upstream_refs:
@@ -1359,7 +1732,7 @@ class MainWindow(QMainWindow):
                 f"Name: {obj.name}",
                 f"Sheet: {obj.sheet_name}",
                 f"Location: {obj.location_ref}",
-                f"Status: {obj.status}",
+                f"Status: {obj.status.replace('_', ' ')}",
                 f"Detail: {obj.detail}",
             ]
             if obj.upstream_refs:
@@ -1400,6 +1773,7 @@ class MainWindow(QMainWindow):
             self.worksheet_view.update_sheet_metadata(sh)
             self._update_sheet_inspector(sh)
             self._sync_xray_for_active_sheet()
+            self.data_studio_view.set_context(self._overview, self._active_sheet, self._intel)
         self.status_lbl.setText(f"{reg.name} [{reg.cell_range}]")
 
     def _on_rename_manual_region(self) -> None:
@@ -1415,6 +1789,7 @@ class MainWindow(QMainWindow):
             self.worksheet_view.update_sheet_metadata(self._active_sheet)
             self._update_sheet_inspector(self._active_sheet)
             self._sync_xray_for_active_sheet()
+            self.data_studio_view.set_context(self._overview, self._active_sheet, self._intel)
 
     def _on_remove_manual_region(self) -> None:
         if self._active_sheet is None or self.controller.session is None:
@@ -1427,6 +1802,7 @@ class MainWindow(QMainWindow):
         self.worksheet_view.update_sheet_metadata(self._active_sheet)
         self._update_sheet_inspector(self._active_sheet)
         self._sync_xray_for_active_sheet()
+        self.data_studio_view.set_context(self._overview, self._active_sheet, self._intel)
 
     def _on_precedent_clicked(self, item: QListWidgetItem) -> None:
         ref = item.data(Qt.ItemDataRole.UserRole)
@@ -1507,6 +1883,11 @@ class MainWindow(QMainWindow):
         sh = next((s for s in self._overview.sheets if s.name == sheet_name and s.accessible), None)
         if sh is None:
             return
+        if self.worksheet_view.has_active_working_transforms():
+            prompt = ("Kaynak konuma gitmek için çalışma görünümü sıfırlansın mı?" if self._lang == "tr"
+                      else "Reset Working View and go to the original source coordinate?")
+            if QMessageBox.question(self, "ExcelLens", prompt) != QMessageBox.StandardButton.Yes:
+                return
         self._nav_seq += 1
         seq = self._nav_seq
         target_page = max(0, (row - 1) // DEFAULT_PAGE_SIZE)
@@ -1534,7 +1915,7 @@ class MainWindow(QMainWindow):
         self._navigate_to_sheet(sheet_name)
 
     def _open_search_dialog(self) -> None:
-        if self._overview is None:
+        if self._overview is None or self._stopping:
             return
         if self._search_dlg is None:
             self._search_dlg = SearchDialog(self._lang, self)
@@ -1635,6 +2016,11 @@ class MainWindow(QMainWindow):
         self._present_error(err)
 
     def _present_error(self, err: ErrorReport) -> None:
+        if self._opening:
+            self._opening = False
+            self.loading_view.stop()
+            self.open_btn.setEnabled(True)
+            self._clear_workspace_state()
         self.status_lbl.setText(err.title)
         if self._sql_dlg is not None and self._sql_dlg.isVisible():
             self._sql_dlg.set_error(err.summary)
@@ -1655,6 +2041,10 @@ class MainWindow(QMainWindow):
             )
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
+        # Mirror the disabled Open button: a drop while opening/cancelling would be refused.
+        if self._opening or self._stopping:
+            event.ignore()
+            return
         if event.mimeData().hasUrls() or event.mimeData().hasText():
             event.acceptProposedAction()
         else:

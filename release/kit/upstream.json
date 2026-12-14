@@ -1,0 +1,94 @@
+{
+  "downloads": [
+    {
+      "path": "wheelhouse/defusedxml-0.7.1-py2.py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/07/6c/aa3f2f849e01cb6a001cd8554a88d4c77c5c1a31c95bdf1cf9301e6d9ef4/defusedxml-0.7.1-py2.py3-none-any.whl",
+      "size": 25604,
+      "sha256": "a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61"
+    },
+    {
+      "path": "wheelhouse/duckdb-2.0.1-cp312-abi3-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/64/24/ef16dd65e70af5d8f8ea23a948f69354a86a13f47b8727a9c1d084e1fd67/duckdb-2.0.1-cp312-abi3-win_amd64.whl",
+      "size": 16139439,
+      "sha256": "67a7dab509897ec1f1d46283783edb8fdc005f02fde6e263fb77a8a3bf7f1b85"
+    },
+    {
+      "path": "wheelhouse/et_xmlfile-2.0.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl",
+      "size": 18059,
+      "sha256": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa"
+    },
+    {
+      "path": "wheelhouse/fastexcel-0.22.0-cp311-abi3-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/f7/37/a1e0de72652cb6beede13131fc84c910a7e908b29b6e9e169422a66de3e4/fastexcel-0.22.0-cp311-abi3-win_amd64.whl",
+      "size": 3444098,
+      "sha256": "22f9de1ac54e8465836c7f1c6f9f3d29088ddf2e85c13a5593f8519c6707f202"
+    },
+    {
+      "path": "wheelhouse/openpyxl-3.1.5-py2.py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/c0/da/977ded879c29cbd04de313843e76868e6e13408a94ed6b987245dc7c8506/openpyxl-3.1.5-py2.py3-none-any.whl",
+      "size": 250910,
+      "sha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2"
+    },
+    {
+      "path": "wheelhouse/polars-2.2.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/03/bd/f7e92f928be51649fb5ab5b230a5a1ff86c43402836b8989d16c6491fe75/polars-2.2.0-py3-none-any.whl",
+      "size": 1031193,
+      "sha256": "892770de126ceb0233e7dee9084c69bd49dd3c8939f90c4a53eb7b5dc735d60f"
+    },
+    {
+      "path": "wheelhouse/polars_runtime_32-2.2.0-cp311-abi3-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/98/b0/46ba9b0a91334c88d4e5d5108daccaeda1e77726ca11f31357191d7aae69/polars_runtime_32-2.2.0-cp311-abi3-win_amd64.whl",
+      "size": 51306423,
+      "sha256": "3f2d5e0a7d9e03aef11d382b36dc94246ab481b183ec3607a5d92c587f58dacf"
+    },
+    {
+      "path": "wheelhouse/pyarrow-26.0.1-cp313-cp313-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/c1/9e/b6c8afec2ffc06bbd00a88326826f9d66e4bbca752c0837ee8e2dbf2238f/pyarrow-26.0.1-cp313-cp313-win_amd64.whl",
+      "size": 28989592,
+      "sha256": "8196f36a2f4cb8d2d6ef3651941b80e5ccf125d7653657d99af5bb298e7a7026"
+    },
+    {
+      "path": "wheelhouse/pyside6_essentials-6.12.1-cp310-abi3-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/6f/f0/8db372b4730d9a847edd7c1007f23a468e5ee529a322a2e7d26fc788186f/pyside6_essentials-6.12.1-cp310-abi3-win_amd64.whl",
+      "size": 81906382,
+      "sha256": "b5b31abbf2d5c64e8b756d81b198744ef62b0a3c47f0e33ca87523fdd369a9ea"
+    },
+    {
+      "path": "wheelhouse/python_calamine-0.10.0-cp313-cp313-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/bd/8d/bbb02568a1c49274ee440213afaeec7b8ee4942bf922fc6d5ef4aed3c0b0/python_calamine-0.10.0-cp313-cp313-win_amd64.whl",
+      "size": 901922,
+      "sha256": "dae9518a2201dd1e28c6e50fa599407c29bf39948c28bad25febf09b70460fde"
+    },
+    {
+      "path": "wheelhouse/shiboken6-6.12.1-cp310-abi3-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/d7/6e/afda9ab9c5a148af65ac154815b1a857407e35c3b9a629bf08bceb308ff2/shiboken6-6.12.1-cp310-abi3-win_amd64.whl",
+      "size": 1284082,
+      "sha256": "2f1946526681a6b18c5cb9bc3dd40c30d1eb1e074d5ae092ab05ecdd9b50b8ff"
+    },
+    {
+      "path": "wheelhouse/sqlglot-27.0.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/31/ae/a68bf87d667f3e6ac33b4a7c111846bc9ba2169416b835d5879881df902b/sqlglot-27.0.0-py3-none-any.whl",
+      "size": 479554,
+      "sha256": "96722da415a607914b1c49acd8f4ffbe65e5c2feee9254a9edf63f70e0fe0208"
+    },
+    {
+      "path": "sources/qt-everywhere-src-6.12.1.tar.xz",
+      "url": "https://download.qt.io/archive/qt/6.12/6.12.1/single/qt-everywhere-src-6.12.1.tar.xz",
+      "size": 444372928,
+      "sha256": "cedb7a6dd4aec5d1c9d03df46028a523c9a274869528a6f3041667f47d14966f"
+    },
+    {
+      "path": "sources/pyside-setup-everywhere-src-6.12.1.tar.xz",
+      "url": "https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.12.1-src/pyside-setup-everywhere-src-6.12.1.tar.xz",
+      "size": 18260624,
+      "sha256": "0aa1cc6fccad1a3d326c01a793597d2c7cc9c81a9da2c2dd37e5d0bab04f2300"
+    }
+  ],
+  "native": "excellens_native-4.0.0.dev4-cp313-cp313-win_amd64.whl",
+  "files": {
+    "excellens_native-4.0.0.dev4-cp313-cp313-win_amd64.whl": "09093b1e344a87836e344de503e98a5d2f3a779973ee780bfe6c337c1e70cec8",
+    "manifest.json": "6a9768f3841f9590ebf6b756cd2a68ce95f7bf7b096eae16fc5d8a54aeedb78e",
+    "SHA256SUMS.txt": "c431efd8cb9ddaf61a6cc824d6b5f5b7649461740c5ca0a7d53ea638a80ffc54"
+  }
+}

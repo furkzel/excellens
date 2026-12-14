@@ -2,15 +2,28 @@ All Rights Reserved
 
 Copyright (c) 2026 ExcelLens Author. All rights reserved.
 
-This software, its source code, documentation, and release archives are the
-proprietary work of the author. No open-source license (including MIT) is
-granted.
+ExcelLens's own source code, documentation, brand assets and the ExcelLens-
+authored files within its release archives are the proprietary work of the
+author. No open-source license (including MIT) is granted for them. The
+release archives also contain third-party components that are not the
+author's work and are not covered by these proprietary terms.
 
 Redistribution, public or commercial use, modification, licensing terms,
-and code signing remain solely at the discretion of the author/owner. Any
+and code signing of ExcelLens's own material remain solely at the discretion
+of the author/owner. Any
 recipient or organization may review, sign, or authorize use internally only
 under explicit terms approved by the author and their IT/security governance.
 
-Third-party offline wheels bundled under `wheelhouse/` (such as defusedxml,
-openpyxl, et_xmlfile, and sqlglot) remain governed by their own respective
-upstream licenses as documented in `docs/DEPENDENCIES.md`.
+The preparation kit contains the ExcelLens native wheel. Third-party
+wheels are obtained by recipients from upstream. All third-party
+libraries, plugins and runtime files retain their own upstream licenses.
+See THIRD_PARTY_NOTICES.txt, CALAMINE_NOTICES.txt and
+NATIVE_THIRD_PARTY_NOTICES.txt for the inventory.
+
+These proprietary terms never override, limit or replace any right granted
+by a third-party license for a third-party component, including copying,
+modifying and redistributing GPL or LGPL components, modification and
+replacement of LGPL libraries, relinking, running the resulting combination,
+and reverse engineering to debug such modifications. Each third-party
+component is governed solely by its own license; see THIRD_PARTY_NOTICES.txt,
+LGPL-3.0.txt and GPL-3.0.txt.

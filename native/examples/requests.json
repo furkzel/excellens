@@ -1,0 +1,14 @@
+{
+  "note": "Illustrative in-process records for interface v1 revision 2. JSON is documentation only; workbooks are never serialized this way.",
+  "source": {"session_id": "00000000-0000-4000-8000-000000000001", "digest_hex": "0000000000000000000000000000000000000000000000000000000000000000", "provider": "callable(part) -> iterator of bytes"},
+  "policy": {"revision": 1, "permitted_sheets": ["S001"], "sheet_names": {"S001": "Data", "S002": "Hidden"}, "styles": ["number", "date_serial"], "shared_strings_part": "xl/sharedStrings.xml", "allow_visible_shared_strings": true, "limits": {"xml_depth": 48, "xml_nodes": 60000000, "xml_names": 4096, "record_nodes": 70000, "record_chars": 4000000, "cells": 20000000, "strings_bytes": 8388608, "max_scans": 8}},
+  "scan_request": {"job_id": "scan-1", "generation": 1, "revision": 1, "batch_limit": 500, "cursor": null},
+  "permit": {"candidate_id": "c-1", "session_id": "00000000-0000-4000-8000-000000000001", "digest_hex": "0000000000000000000000000000000000000000000000000000000000000000", "policy_revision": 1, "scope": ["S001"]},
+  "reads": [
+    {"operation": "page", "scope": "S001!1:500"},
+    {"operation": "lineage", "scope": "S001!B7"},
+    {"operation": "formulas", "scope": "S001?unresolved"},
+    {"operation": "dependencies", "scope": "*"}
+  ],
+  "error": {"code": "INVALID", "stage": "scan", "detail": "xml_invalid"}
+}

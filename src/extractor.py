@@ -336,6 +336,34 @@ def number_kind(format_id, custom=None):
     return "unknown"
 
 
+class _VisibleReferences:
+    """Collect only references during validation. Commit after trailing protection checks."""
+    rows, data, cells, values = ({q(ns, name)[1:] for ns in MAIN} for name in ("row", "sheetData", "c", "v"))
+
+    def __init__(self):
+        self.indices = bytearray()
+        self.fallback = False
+
+    def row(self, attrs):
+        return not hidden(dict(zip(attrs[::2], attrs[1::2])))
+
+    def cell(self, attrs):
+        # Expat supplies alternating attribute names and values. Never match a value as a name.
+        for pos in range(0, len(attrs), 2):
+            if attrs[pos] == "t":
+                return [] if attrs[pos + 1] == "s" else None
+
+    def add(self, text):
+        index = integer(text)
+        if index is not None:
+            if index >= 8_000_000:
+                self.fallback = True
+                return
+            if index >= len(self.indices):
+                self.indices.extend(bytes(index + 1 - len(self.indices)))
+            self.indices[index] = 1
+
+
 class WorkbookReader:
     def __init__(self, package, policy, result, stack: ExitStack):
         self.package = package
@@ -420,8 +448,8 @@ class WorkbookReader:
             rels[key] = Relationship(kind, target)
         return rels
 
-    def load_metadata(self):
-        """Parse workbook inventory, defined names, and styles without opening worksheets or sharedStrings."""
+    def load_metadata(self, *, defer_names=False):
+        """Parse workbook inventory and styles, deferring scoped names without opening worksheets or sharedStrings."""
         self.content_types()
         root_rels = self.relationships("")
         roots = [r.target for r in root_rels.values() if r.kind == "officeDocument"]
@@ -472,7 +500,8 @@ class WorkbookReader:
                 self.result.partial.add("custom_xml_budget")
             self.counts["power_query"] += sum(self.package.root_tag(part) == DATA_MASHUP
                                              for part in custom_xml[:32])
-        self.load_names()
+        if not defer_names:
+            self.load_names()
         if self.policy.structure and not self.workbook_protected:
             for sheet in self.sheets:
                 if sheet.visibility == "visible" and sheet.kind == "worksheet":
@@ -533,6 +562,28 @@ class WorkbookReader:
                                              for part in custom_xml[:32])
         if not self.policy.structure or self.workbook_protected:
             return
+        self._authorize()
+
+    def _authorize(self, resume=False, requested=None):
+        """Validate a first batch, or finish the pending parts on a private reader."""
+        scoped = getattr(self.package, "desktop", False) and self.linked("sharedStrings", "shared_strings")
+        remaining = self.pending_parts if resume else None
+        if not resume:
+            self._visible_indices = bytearray() if scoped else None
+        self.pending_parts = set()
+        priority = "*" if resume else getattr(self.package, "priority_sheet", "*")
+        staged = False
+        if not resume and getattr(self.package, "adaptive", False) and priority != "*":
+            from .explorer.admission import choose_first, progressive, windows_headroom
+            candidates = [(s.name, self.package.members[s.part].file_size) for s in self.sheets
+                          if s.visibility == "visible" and s.kind == "worksheet"
+                          and self.parts.get(s.part) == "worksheets" and s.part in self.package.members]
+            notify = getattr(self.package, "metadata_ready", None)
+            if notify:
+                notify(tuple(name for name, _ in candidates))
+            staged = progressive(candidates, windows_headroom())
+            priority = choose_first(candidates, priority) if staged else "*"
+        validated_large = False
         for sheet in self.sheets:
             if sheet.visibility != "visible" or sheet.kind != "worksheet":
                 continue
@@ -540,6 +591,24 @@ class WorkbookReader:
                 self.result.partial.add("worksheet_unavailable")
                 sheet.protected = True
                 continue
+            if resume:
+                if sheet.part not in remaining:
+                    continue
+                if requested is not None and sheet.name != requested:
+                    sheet.protected = True
+                    self.pending_parts.add(sheet.part)
+                    self.result.partial.add("pending_validation")
+                    continue
+                sheet.protected = False
+            if priority != "*" and (staged or self.package.members[sheet.part].file_size > 64 * 1024**2):
+                if (priority and sheet.name != priority) or (not priority and validated_large):
+                    self.pending_parts.add(sheet.part)
+                    sheet.protected = True  # fail closed until a selected validation pass completes
+                    self.result.partial.add("pending_validation")
+                    continue
+                validated_large = True
+            refs = _VisibleReferences() if self._visible_indices is not None else None
+            self.package.string_scope = refs
             tracked = ("sheetProtection", "dimension", "tableParts/tablePart")
             filters = {}
             if self.policy.restricted_cells:
@@ -547,6 +616,10 @@ class WorkbookReader:
                 filters = {"sheetData/row": hidden, "cols/col": hidden}
             if self.policy.architecture:
                 tracked += ("mergeCells/mergeCell",)
+            tracked += ("conditionalFormatting", "dataValidations/dataValidation")
+            if not hasattr(self, "sheet_rules"):
+                self.sheet_rules = {}
+            rules = self.sheet_rules[sheet.part] = []
             for path, e in self.spreadsheet(sheet.part, "worksheet", track=tracked,
                                             track_conditional=filters):
                 key = local(path[-1])
@@ -555,6 +628,13 @@ class WorkbookReader:
                     sheet.dimension = None
                     sheet.table_ids.clear()
                     break
+                if key in ("conditionalFormatting", "dataValidation"):
+                    if len(rules) < 256:
+                        e.attrib = {k: e.get(k, "")[:128] for k in ("sqref", "type")}
+                        rules.append((path, e))
+                    else:
+                        self.result.partial.add("rule_budget")
+                    continue
                 if key == "dimension":
                     sheet.dimension = e.get("ref")
                 elif key == "sheetProtection":
@@ -582,8 +662,20 @@ class WorkbookReader:
                         self.result.partial.add("table_unavailable")
                 else:
                     self.result.partial.add("region_budget")
+            self.package.string_scope = None
+            if refs is not None and not sheet.protected:
+                if sheet.hidden_columns or refs.fallback:
+                    self._visible_indices = None
+                else:
+                    buf = self._visible_indices
+                    if len(buf) < len(refs.indices):
+                        buf.extend(bytes(len(refs.indices)-len(buf)))
+                    for i, used in enumerate(refs.indices):
+                        if used:
+                            buf[i] = 1
         self.load_names()
-        self.load_styles()
+        if not resume:
+            self.load_styles()
         if self.policy.values:
             self.load_strings()
 
@@ -696,7 +788,8 @@ class WorkbookReader:
             return
         try:
             if restricted_pool:
-                allowed = self._collect_visible_string_indices()
+                mask = getattr(self, "_visible_indices", None)
+                allowed = self._collect_visible_string_indices() if mask is None else ()
                 if allowed is None:
                     self.strings.available = False
                     self.result.partial.add("shared_strings_restricted")
@@ -708,7 +801,7 @@ class WorkbookReader:
                 def allow_si(_attrs):
                     nonlocal si_counter
                     si_counter += 1
-                    if si_counter in allowed:
+                    if (si_counter in allowed if mask is None else si_counter < len(mask) and mask[si_counter]):
                         accepted.append(si_counter)
                         return True
                     return False
@@ -721,7 +814,7 @@ class WorkbookReader:
                     if not self.strings.available:
                         break
                 self.strings.finish()
-                self.strings_scoped_count = len(allowed)
+                self.strings_scoped_count = len(allowed) if mask is None else mask.count(1)
                 self.result.partial.add("shared_strings_scoped_visible_only")
             else:
                 for path, e in self.spreadsheet(parts[0], "sst", retain=("si",)):

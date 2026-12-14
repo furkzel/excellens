@@ -28,6 +28,11 @@ def search_workbook(
         return []
     session.verify_source_unchanged()
 
+    full_sheet = scope == "full_sheet"
+    if full_sheet:
+        if not active_sheet:
+            return []
+        scope = "sheet"
     overview = session.overview
     hits: list[SearchHit] = []
     seen_keys: set[tuple[str, str, str]] = set()
@@ -160,87 +165,99 @@ def search_workbook(
     # Phase 2: Incremental bounded streaming search over accessible cell values & formulas
     if len(hits) < max_results and (_want("cell_value") or _want("formula")) and session.reader is not None:
         scanned = 0
-        max_scan_cells = 300_000
+        max_scan_cells = session.limits.xml_nodes if full_sheet else 300_000
         for sh in target_sheets:
             if (cancel_event and cancel_event.is_set()) or len(hits) >= max_results or scanned >= max_scan_cells:
                 break
             if not sh.accessible or not sh.part:
                 continue
-            last_row = 0
-            tags_by_ns: dict[str, tuple[str, str, str, str]] = {}
+            def cells():
+                if session.snapshot is not None:
+                    snap = session.snapshot.get_sheet(sh.name)
+                    if snap and snap.accessible:
+                        for row_num, row in snap.iter_rows():
+                            for cell in row:
+                                yield row_num, cell.col, cell
+                    return
+                last_row = 0
+                tags_by_ns: dict[str, tuple[str, str, str, str]] = {}
 
-            with session.borrow_reader("interactive") as reader:
-                r_sh = reader.sheets[sh.index]
-                hidden_cols = {c for lo, hi in r_sh.hidden_columns for c in range(lo, hi + 1)}
-                for path_nodes, elem in reader.spreadsheet(
-                    r_sh.part,
-                    "worksheet",
-                    retain=("sheetData/row",),
-                    conditional={"sheetData/row": lambda attrs: not hidden(attrs)},
-                ):
-                    if (cancel_event and cancel_event.is_set()) or len(hits) >= max_results or scanned >= max_scan_cells:
-                        break
-                    row_num = integer(elem.get("r"), 1, MAX_ROW) if "r" in elem.attrib else last_row + 1
-                    if row_num is None or not last_row < row_num <= MAX_ROW:
-                        break
-                    last_row = row_num
-                    if hidden(elem.attrib):
-                        continue
-
-                    ns = path_nodes[-1][1:].split("}", 1)[0]
-                    tags = tags_by_ns.get(ns)
-                    if tags is None:
-                        tags = (q(ns, "c"), q(ns, "f"), q(ns, "v"), q(ns, "is"))
-                        tags_by_ns[ns] = tags
-                    c_tag, f_tag, v_tag, is_tag = tags
-                    prev_col = 0
-
-                    for child in elem:
-                        if child.tag != c_tag:
-                            continue
-                        loc = coord(child.get("r")) if "r" in child.attrib else (row_num, prev_col + 1)
-                        if not loc or loc[0] != row_num or not prev_col < loc[1] <= MAX_COL:
+                with session.borrow_reader("interactive") as reader:
+                    r_sh = reader.sheets[sh.index]
+                    hidden_cols = {c for lo, hi in r_sh.hidden_columns for c in range(lo, hi + 1)}
+                    for path_nodes, elem in reader.spreadsheet(
+                        r_sh.part,
+                        "worksheet",
+                        retain=("sheetData/row",),
+                        conditional={"sheetData/row": lambda attrs: not hidden(attrs)},
+                    ):
+                        if (cancel_event and cancel_event.is_set()) or len(hits) >= max_results or scanned >= max_scan_cells:
                             break
-                        prev_col = loc[1]
-                        if prev_col in hidden_cols:
-                            continue
-                        scanned += 1
-                        if scanned > max_scan_cells:
+                        row_num = integer(elem.get("r"), 1, MAX_ROW) if "r" in elem.attrib else last_row + 1
+                        if row_num is None or not last_row < row_num <= MAX_ROW:
                             break
-                        c_obj = reader.cell(ns, child, row_num, prev_col, f_tag, v_tag, is_tag)
-                        if c_obj.kind == "blank" and c_obj.formula is None:
+                        last_row = row_num
+                        if hidden(elem.attrib):
                             continue
-                        disp = format_cell_display(c_obj.kind, c_obj.value, c_obj.raw_numeric)
-                        f_txt = str(c_obj.formula or "")
-                        c_str = cell_coord(row_num, prev_col)
-                        if _want("formula") and f_txt and term in f_txt.casefold():
-                            if not _emit(
-                                SearchHit(
-                                    "formula",
-                                    sh.name,
-                                    c_str,
-                                    f"={f_txt}" if not f_txt.startswith("=") else f_txt,
-                                    disp or "—",
-                                    row=row_num,
-                                    col=prev_col,
-                                )
-                            ):
+
+                        ns = path_nodes[-1][1:].split("}", 1)[0]
+                        tags = tags_by_ns.get(ns)
+                        if tags is None:
+                            tags = (q(ns, "c"), q(ns, "f"), q(ns, "v"), q(ns, "is"))
+                            tags_by_ns[ns] = tags
+                        c_tag, f_tag, v_tag, is_tag = tags
+                        prev_col = 0
+
+                        for child in elem:
+                            if child.tag != c_tag:
+                                continue
+                            loc = coord(child.get("r")) if "r" in child.attrib else (row_num, prev_col + 1)
+                            if not loc or loc[0] != row_num or not prev_col < loc[1] <= MAX_COL:
                                 break
-                        elif _want("cell_value") and (term in disp.casefold() or (c_obj.raw_numeric and term in c_obj.raw_numeric.casefold())):
-                            if not _emit(
-                                SearchHit(
-                                    "cell_value",
-                                    sh.name,
-                                    c_str,
-                                    disp[:100],
-                                    f"{c_obj.kind} · {sh.name}!{c_str}",
-                                    row=row_num,
-                                    col=prev_col,
-                                )
-                            ):
-                                break
+                            prev_col = loc[1]
+                            if prev_col in hidden_cols:
+                                continue
+                            c_obj = reader.cell(ns, child, row_num, prev_col, f_tag, v_tag, is_tag)
+                            if c_obj.kind == "blank" and c_obj.formula is None:
+                                continue
+                            yield row_num, prev_col, c_obj
+
+            for row_num, prev_col, c_obj in cells():
+                if scanned >= max_scan_cells or len(hits) >= max_results or (cancel_event and cancel_event.is_set()):
+                    break
+                scanned += 1
+                disp = format_cell_display(c_obj.kind, c_obj.value, c_obj.raw_numeric)
+                f_txt = str(c_obj.formula or "")
+                c_str = cell_coord(row_num, prev_col)
+                if _want("formula") and f_txt and term in f_txt.casefold():
+                    if not _emit(
+                        SearchHit(
+                            "formula",
+                            sh.name,
+                            c_str,
+                            f"={f_txt}" if not f_txt.startswith("=") else f_txt,
+                            disp or "—",
+                            row=row_num,
+                            col=prev_col,
+                        )
+                    ):
+                        break
+                elif _want("cell_value") and (term in disp.casefold() or (c_obj.raw_numeric and term in c_obj.raw_numeric.casefold())):
+                    if not _emit(
+                        SearchHit(
+                            "cell_value",
+                            sh.name,
+                            c_str,
+                            disp[:100],
+                            f"{c_obj.kind} · {sh.name}!{c_str}",
+                            row=row_num,
+                            col=prev_col,
+                        )
+                    ):
+                        break
 
     if batch and on_batch is not None and not (cancel_event and cancel_event.is_set()):
         on_batch(list(batch))
         batch.clear()
+    session.verify_source_unchanged()
     return hits

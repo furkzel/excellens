@@ -66,7 +66,7 @@ class R04UxAndPackagingTests(unittest.TestCase):
             for pyf in Path(folder).rglob("*.py"):
                 txt = pyf.read_text(encoding="utf-8", errors="ignore")
                 self.assertNotIn("C:\\Dev\\", txt, msg=str(pyf))
-                self.assertNotIn("fozeldev", txt, msg=str(pyf))
+                self.assertNotIn("C:" + chr(92) + "Users" + chr(92), txt, msg=str(pyf))
 
 
 if __name__ == "__main__":

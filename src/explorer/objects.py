@@ -299,11 +299,7 @@ def extract_universal_objects(
         try:
             cf_refs: list[str] = []
             dv_items: list[str] = []
-            for _, el in reader.spreadsheet(
-                sh.part,
-                "worksheet",
-                track=("conditionalFormatting", "dataValidations/dataValidation"),
-            ):
+            for _, el in reader.sheet_rules.get(sh.part, ()):
                 tname = local(el.tag)
                 if tname == "conditionalFormatting":
                     sq = el.get("sqref")
@@ -580,6 +576,23 @@ def extract_universal_objects(
 
     # 3. Workbook-level VBA static inventory, Power Query, Data Model, External Connections
     for part_name, p_kind in sorted(reader.parts.items()):
+        if (p_kind == "connection_parts" and not reader.workbook_protected
+                and part_name in reader.linked("connections", "connection_parts")):
+            # Ignore names, credentials, endpoints, command text and extension payloads.
+            for ordinal, (_, entry) in enumerate(reader.spreadsheet(
+                    part_name, "connections", track=("connection",)), start=1):
+                if ordinal > 256:
+                    reader.result.partial.add("connection_budget")
+                    break
+                code = integer(entry.get("type"))
+                kind = {1: "ODBC", 4: "Web", 5: "OLE DB", 6: "Text", 100: "Extension"}.get(code, "Other")
+                objects.append(WorkbookObjectItem(
+                    object_id=f"CONN_{len(objects)}", category="external_connection",
+                    name=f"{kind} · #{ordinal}", sheet_name="Workbook", location_ref="Connections",
+                    status="parsed", evidence_class="observed",
+                    detail=f"Static connection metadata · {kind}. No refresh or query execution.",
+                    metadata={"type": code, "refresh_on_load": entry.get("refreshOnLoad") in ("1", "true")},
+                ))
         if p_kind == "vba" and part_name in package.members:
             try:
                 raw_vba = package.binary(part_name)

@@ -410,6 +410,7 @@ def _resolve_named_range_target(
 def analyze_formula_cell(
     *,
     formula: str,
+    direct_shape=None,
     sheet: SheetSummary,
     row: int,
     col: int,
@@ -431,7 +432,16 @@ def analyze_formula_cell(
     table_index = table_index or {}
     ext_index_map = ext_index_map or {}
     pos_origin = origin or (row, col)
-    parsed = shape(formula, pos_origin, shift)
+    if direct_shape is not None and shift == (0, 0):
+        from hashlib import blake2b
+        from src.formulas import Reference, Shape
+        template, links, fn, operator = direct_shape
+        parsed = Shape(tuple(Reference(name, "range" if last else "cell", first, last)
+                             for name, first, last in links),
+                       {fn: 1} if fn else {}, set(), int(bool(fn)),
+                       blake2b(template.encode(), digest_size=16).digest(), operator)
+    else:
+        parsed = shape(formula, pos_origin, shift)
     reasons = set(parsed.reasons)
     if formula_kind not in ("normal", "shared"):
         reasons.add("array_or_table")
@@ -1074,9 +1084,10 @@ def build_cell_lineage(
     is_complete = (
         intelligence.coverage_status == "exact"
         and not intelligence.formula_index_truncated
-    ) or bool(extra_reverse_records is not None and intelligence.coverage_status == "exact")
+        and len(nodes) < max_nodes
+    )
     if is_complete:
-        cov_note = "Complete static lineage across all accessible sheets (formulas not recalculated)."
+        cov_note = "Static index covers accessible sheets. Display depth is bounded, dynamic references may be unresolved."
     else:
         cov_note = (
             "Bounded static lineage within inspected cells/index; run 'What depends on this?' for a targeted reverse scan."

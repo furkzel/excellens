@@ -9,6 +9,8 @@ import re
 import threading
 from typing import Any
 
+from src.security import AuditError
+
 from .models import CellInfo
 from .session import RegionDataset
 
@@ -536,7 +538,7 @@ def profile_dataset(
 
     for c_idx in range(n_cols):
         if cancel_event and cancel_event.is_set():
-            break
+            raise AuditError("cancelled", 130)
         hdr = dataset.headers[c_idx]
         type_cnt: Counter[str] = Counter()
         state_cnt: Counter[str] = Counter()
@@ -582,8 +584,7 @@ def profile_dataset(
                     leading_zero_num_txt = True
 
         dom_type = type_cnt.most_common(1)[0][0] if type_cnt else "empty"
-        dom_cnt = type_cnt.get(dom_type, 0)
-        is_mixed = len(type_cnt) > 1 and dom_cnt < valid_cnt * 0.85
+        is_mixed = len(type_cnt) > 1
 
         distinct_set = set(valid_displays)
         distinct_cnt = len(distinct_set)
@@ -705,14 +706,19 @@ def _pearson(xs: list[float], ys: list[float]) -> float | None:
     n = len(xs)
     if n < 3:
         return None
-    mx = sum(xs) / n
-    my = sum(ys) / n
-    sxx = sum((x - mx) ** 2 for x in xs)
-    syy = sum((y - my) ** 2 for y in ys)
-    if sxx <= 1e-15 or syy <= 1e-15:
+    # Exact binary scaling avoids underflow and overflow in centered products.
+    def centered(values: list[float]) -> list[float]:
+        exponent = math.frexp(max(map(abs, values)))[1]
+        origin = math.ldexp(values[0], -exponent)
+        offsets = [math.ldexp(x, -exponent) - origin for x in values]
+        mean = math.fsum(offsets) / n
+        return [x - mean for x in offsets]
+
+    a, b = centered(xs), centered(ys)
+    scale = math.sqrt(math.sumprod(a, a)) * math.sqrt(math.sumprod(b, b))
+    if not scale:
         return None
-    sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
-    return max(-1.0, min(1.0, sxy / math.sqrt(sxx * syy)))
+    return max(-1.0, min(1.0, math.sumprod(a, b) / scale))
 
 
 def compute_multivariate(
@@ -740,11 +746,18 @@ def compute_multivariate(
 
     for i in range(k):
         if cancel_event and cancel_event.is_set():
-            break
+            raise AuditError("cancelled", 130)
         p_row: list[float | None] = []
         s_row: list[float | None] = []
         c_row: list[int] = []
         for j in range(k):
+            if j < i:
+                p_row.append(p_mat[j][i])
+                s_row.append(s_mat[j][i])
+                c_row.append(cnt_mat[j][i])
+                continue
+            if cancel_event and cancel_event.is_set():
+                raise AuditError("cancelled", 130)
             xs: list[float] = []
             ys: list[float] = []
             for a, b in zip(col_nums[i], col_nums[j]):
@@ -753,8 +766,9 @@ def compute_multivariate(
                     ys.append(b)
             c_row.append(len(xs))
             if i == j:
-                p_row.append(1.0 if len(xs) >= 3 else None)
-                s_row.append(1.0 if len(xs) >= 3 else None)
+                diagonal = 1.0 if len(xs) >= 3 and min(xs) != max(xs) else None
+                p_row.append(diagonal)
+                s_row.append(diagonal)
             else:
                 p_val = _pearson(xs, ys)
                 s_val = _pearson(_rank_with_ties(xs), _rank_with_ties(ys)) if len(xs) >= 3 else None
@@ -805,10 +819,11 @@ def compute_multivariate(
             if min(r_cnt, c_cnt) < 2:
                 continue
             chi2 = 0.0
-            for (rv, cv), obs in ct.items():
-                exp = (rows_k[rv] * cols_k[cv]) / n_ab
-                if exp > 0:
-                    chi2 += ((obs - exp) ** 2) / exp
+            # Unobserved combinations also contribute to Pearson's statistic.
+            for rv, row_n in rows_k.items():
+                for cv, col_n in cols_k.items():
+                    exp = row_n * col_n / n_ab
+                    chi2 += ((ct[rv, cv] - exp) ** 2) / exp
             denom = n_ab * (min(r_cnt, c_cnt) - 1)
             v = math.sqrt(chi2 / denom) if denom > 0 else 0.0
             cat_assocs.append((profile.columns[ca].header, profile.columns[cb].header, round(min(1.0, v), 4), n_ab))

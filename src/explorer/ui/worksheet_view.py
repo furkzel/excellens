@@ -1,8 +1,11 @@
 """Virtualized Worksheet Explorer with non-destructive Working View (sort, filter, columns, export)."""
 from __future__ import annotations
 
+from copy import deepcopy
+from decimal import Decimal
+
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt, Signal
-from PySide6.QtGui import QAction, QColor, QFont, QKeySequence, QShortcut
+from PySide6.QtGui import QAction, QColor, QFont, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -27,6 +30,7 @@ from PySide6.QtWidgets import (
 
 from ..i18n import fmt_int, localize_cell_kind, localize_value_state, tr
 from ..models import CellInfo, RegionInfo, SheetPage, SheetSummary
+from ..presentation import present
 from ..session import col_letter
 from ..working_view import (
     _ALL_STATES,
@@ -49,6 +53,7 @@ class SheetTableModel(QAbstractTableModel):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._page: SheetPage | None = None
+        self._lang = "en"
         self._theme = "light"
         self._search_term = ""
         self._visible_cols: tuple[int, ...] = ()
@@ -139,14 +144,21 @@ class SheetTableModel(QAbstractTableModel):
         pal = PALETTES.get(self._theme, PALETTES["light"])
 
         if role == Qt.ItemDataRole.DisplayRole:
-            return cell.display
+            if cell.value_state in ("conversion_failed", "conversion_failure"):
+                return "⚠ " + localize_value_state(self._lang, cell.value_state)
+            if cell.value_state == "empty_string":
+                return '""'
+            return present(cell)
         if role == Qt.ItemDataRole.ToolTipRole:
+            shown = present(cell)
+            raw = f" | Raw: {cell.raw_value}" if cell.raw_value and cell.raw_value != shown else ""
             if cell.formula:
-                cache_txt = cell.display if cell.has_cached_value else "No cached value"
-                return f"{cell.coord} | Formula: {cell.formula} | Value: {cache_txt}"
-            return f"{cell.coord}" if cell.display else cell.coord
+                cache_txt = shown if cell.has_cached_value else "No cached value"
+                return f"{cell.coord} | Formula: {cell.formula} | Value: {cache_txt}{raw}"
+            return f"{cell.coord} | {shown}{raw}"
         if role == Qt.ItemDataRole.TextAlignmentRole:
-            if cell.kind in ("number", "percent", "currency"):
+            numeric = isinstance(cell.value, (int, float, Decimal)) and not isinstance(cell.value, bool)
+            if cell.kind in ("number", "percent", "currency") or (numeric and cell.value_state in ("value", "numeric_zero")):
                 return int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             return int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         if role == Qt.ItemDataRole.ForegroundRole:
@@ -381,6 +393,7 @@ class WorksheetView(QWidget):
         self._matches: list[tuple[int, int]] = []
         self._match_cursor = -1
         self._wv_state: WorkingViewState | None = None
+        self._sheet_views = {}
         self._wv_matched: int = 0
         self._wv_inspected: int = 0
         self._wv_truncated: bool = False
@@ -436,6 +449,8 @@ class WorksheetView(QWidget):
         self.region_combo.currentIndexChanged.connect(self._on_region_changed)
 
         self.search_edit = QLineEdit()
+        self.search_edit.setClearButtonEnabled(True)
+        self._search_icon = self.search_edit.addAction(QIcon(), QLineEdit.ActionPosition.LeadingPosition)
         self.search_edit.setMinimumWidth(110)
         self.search_edit.setMaximumWidth(170)
         self.search_edit.setClearButtonEnabled(True)
@@ -476,6 +491,9 @@ class WorksheetView(QWidget):
         self.act_deep_sheet.triggered.connect(self._on_deep_scan_sheet)
         self.act_copy = QAction(self)
         self.act_copy.triggered.connect(self.copy_selection)
+        self.act_full = self.more_menu.addAction("")
+        self.act_full.setCheckable(True)
+        self.act_full.toggled.connect(self._scope_changed)
         self.more_menu.addAction(self.act_formulas)
         self.more_menu.addSeparator()
         self.more_menu.addAction(self.act_manual_reg)
@@ -489,6 +507,8 @@ class WorksheetView(QWidget):
         self.next_btn = QPushButton()
         self.next_btn.clicked.connect(lambda: self._go_page(self._page_index + 1))
 
+        self.go_btn = QPushButton()
+        toolbar.addWidget(self.go_btn)
         toolbar.addWidget(self.region_combo)
         toolbar.addWidget(self.search_edit)
         toolbar.addWidget(self.search_next_btn)
@@ -497,6 +517,9 @@ class WorksheetView(QWidget):
         toolbar.addWidget(self.cols_btn)
         toolbar.addWidget(self.export_view_btn)
         toolbar.addWidget(self.more_btn)
+        g_lay.addLayout(toolbar)
+        toolbar = QHBoxLayout()
+        toolbar.addStretch(1)
         toolbar.addWidget(self.prev_btn)
         toolbar.addWidget(self.page_info_lbl)
         toolbar.addWidget(self.next_btn)
@@ -567,6 +590,10 @@ class WorksheetView(QWidget):
         self.xray_mini = XRayMiniPreviewWidget(lang)
         self.xray_mini.navigate_requested.connect(self.xray_navigate_requested.emit)
         g_lay.addWidget(self.xray_mini)
+        self.mini_action = self.more_menu.addAction("X-Ray")
+        self.mini_action.setCheckable(True)
+        self.mini_action.setChecked(True)
+        self.mini_action.toggled.connect(self.xray_mini.setVisible)
 
         self.stack.addWidget(grid_page)
 
@@ -585,6 +612,7 @@ class WorksheetView(QWidget):
         self.cols_btn.setIcon(make_icon("columns", pal["ink"]))
         self.export_view_btn.setIcon(make_icon("export", pal["accent"]))
         self.more_btn.setIcon(make_icon("more", pal["ink"]))
+        self._search_icon.setIcon(make_icon("search", pal["muted"]))
         self.model.set_theme(theme)
         self.xray_mini.set_theme(theme)
 
@@ -592,6 +620,11 @@ class WorksheetView(QWidget):
         self.xray_mini.set_map(xray_map)
 
     def retranslate(self, lang: str) -> None:
+        self.model._lang = lang
+        self.go_btn.setText("Git" if lang == "tr" else "Go to")
+        self.go_btn.setToolTip("Ctrl+G · A1 / 200000")
+        self.act_full.setText("Tüm kapsamda filtrele ve sırala" if lang == "tr" else "Filter and sort entire selected scope")
+        self.search_next_btn.setAccessibleName("Sonraki eşleşme" if lang == "tr" else "Next match")
         self._lang = lang
         self.prompt_lbl.setText(tr(lang, "ws_select_prompt"))
         self.restricted_title.setText(tr(lang, "ws_restricted_title"))
@@ -620,12 +653,25 @@ class WorksheetView(QWidget):
         self._page = None
         self._page_index = 0
         self._wv_state = None
+        self._sheet_views.clear()
         self.model.set_page(None)
         self.wv_bar.setVisible(False)
         self.stack.setCurrentIndex(0)
 
-    def set_sheet(self, sheet: SheetSummary) -> None:
+    def set_sheet(self, sheet: SheetSummary, *, restore=False) -> None:
+        if self._sheet and self._sheet.accessible and self._wv_state:
+            self._sheet_views[self._sheet.name] = (self._wv_state, self._page_index)
         self._sheet = sheet
+        self._page = None
+        self.model.set_page(None)
+        self._fitted = False
+        self._refresh_page_labels()
+        self.region_combo.blockSignals(True)
+        self.region_combo.clear()
+        self.region_combo.blockSignals(False)
+        self.act_full.blockSignals(True)
+        self.act_full.setChecked(False)
+        self.act_full.blockSignals(False)
         self._page_index = 0
         self._wv_state = WorkingViewState(sheet_name=sheet.name)
         self.wv_bar.setVisible(False)
@@ -634,6 +680,18 @@ class WorksheetView(QWidget):
             self.stack.setCurrentIndex(1)
             return
         self._refresh_region_combo()
+        if restore and sheet.name in self._sheet_views:
+            state, page = self._sheet_views[sheet.name]
+            index = next((i for i in range(self.region_combo.count())
+                          if self.region_combo.itemData(i) == state.region), -1)
+            if index >= 0:
+                self._wv_state, self._page_index = state, page
+                self.region_combo.blockSignals(True)
+                self.region_combo.setCurrentIndex(index)
+                self.region_combo.blockSignals(False)
+                self.act_full.blockSignals(True)
+                self.act_full.setChecked(state.full_scope)
+                self.act_full.blockSignals(False)
         self._rebuild_columns_menu()
         self.stack.setCurrentIndex(2)
 
@@ -713,6 +771,12 @@ class WorksheetView(QWidget):
         self._wv_inspected = self._wv_matched
         self._wv_truncated = False
         self.model.set_page(page)
+        if page.rows and not getattr(self, "_fitted", False):
+            self._fitted = True
+            fm = self.table.fontMetrics()
+            for c in range(min(self.model.columnCount(), 40)):
+                width = max((fm.horizontalAdvance(row[c].display[:70]) for row in page.rows[:20] if c < len(row)), default=0)
+                self.table.setColumnWidth(c, min(320, max(96, width + 30)))
         self.model.set_working_indicators(
             tuple(c.col for c in page.rows[0]) if page.rows else (),
             None,
@@ -788,6 +852,7 @@ class WorksheetView(QWidget):
         if self._sheet is None:
             return
         self._wv_state = WorkingViewState(
+            full_scope=self.act_full.isChecked(),
             sheet_name=self._sheet.name,
             region=self.region_combo.currentData(),
         )
@@ -835,6 +900,8 @@ class WorksheetView(QWidget):
             parts.append(f"-{len(self._wv_state.hidden_cols)} col(s)")
         if self._wv_truncated:
             parts.append(tr(self._lang, "wv_truncated_note", limit=fmt_int(self._lang, self._wv_inspected)))
+        if self.act_full.isChecked() and not is_orig:
+            parts.append("Tam kapsam" if self._lang == "tr" else "Full request")
         self.wv_summary_lbl.setText("  ·  ".join(parts))
 
     def on_distinct_values_ready(self, sample: DistinctValuesSample) -> None:
@@ -901,7 +968,7 @@ class WorksheetView(QWidget):
         if self._wv_state is not None and self._wv_state.has_transforms():
             self.working_view_requested.emit(
                 self._sheet.name,
-                self._wv_state,
+                deepcopy(self._wv_state),
                 page_index,
                 self.formulas_chk.isChecked(),
             )
@@ -928,6 +995,13 @@ class WorksheetView(QWidget):
                 total=total_txt,
             )
         )
+        # Honest coverage: the 256-column preview cap must be visible, not silent.
+        if p.truncated_note and p.rows and p.rows[0]:
+            capped = tr(self._lang, "ws_cols_capped", last=col_letter(max(c.col for c in p.rows[0])), limit=fmt_int(self._lang, len(p.rows[0])))
+            self.page_info_lbl.setText(self.page_info_lbl.text() + "  ·  ⚠ " + capped)
+            self.page_info_lbl.setToolTip(capped)
+        else:
+            self.page_info_lbl.setToolTip("")
         self.prev_btn.setEnabled(p.page_index > 0)
         has_more = (
             p.total_rows_exact is None and len(p.rows) >= p.page_size
@@ -947,6 +1021,12 @@ class WorksheetView(QWidget):
             return
         self._request_working_or_page(new_idx)
 
+    def _scope_changed(self, full: bool) -> None:
+        if self._wv_state is not None:
+            self._wv_state.full_scope = full
+            if self._wv_state.has_transforms():
+                self._request_working_or_page(0)
+
     def _on_region_changed(self) -> None:
         if self._sheet and self._sheet.accessible:
             self._request_working_or_page(0)
@@ -962,7 +1042,7 @@ class WorksheetView(QWidget):
         if self._sheet and self._sheet.accessible and self._wv_state is not None:
             self.export_view_requested.emit(
                 self._sheet.name,
-                self._wv_state,
+                deepcopy(self._wv_state),
                 self._wv_matched,
                 self._wv_inspected,
                 self._wv_truncated,

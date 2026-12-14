@@ -1,0 +1,166 @@
+ExcelLens 4.0.0 · Native Edition
+Windows x64 | Installation and workbook guide | English
+Türkçe için INSTALL_TR.txt dosyasını açın.
+
+Start here
+----------
+Use ExcelLens to inspect the structure, values and relationships of a local
+.xlsx or .xlsm file without starting Excel. Use both the Windows ZIP and the
+Preparation Kit ZIP. The Source TXT ZIP is for inspection only.
+Standard CPython 3.13 x64 with pip, venv and pyexpat is required. Ask IT for
+an authorized Windows VC++ runtime and UCRT. No Rust or compiler is required.
+
+1. Prepare once, then install offline
+-------------------------------------
+Use an authorized connected machine controlled by the same recipient.
+Compare the following ZIP hashes with the approved release page first.
+Run PowerShell in a fresh local folder. Stop on a mismatch or any error.
+
+  Get-FileHash .\ExcelLens-v4.0.0-Preparation-Kit.zip -Algorithm SHA256
+  Get-FileHash .\ExcelLens-v4.0.0-Windows.zip -Algorithm SHA256
+  Expand-Archive .\ExcelLens-v4.0.0-Preparation-Kit.zip .\Kit
+  python -I -B .\Kit\Prepare-Offline.py --output .\Transfer
+
+The script uses the Python standard library. It downloads about 648 MB
+from PyPI and Qt, verifies hashes and builds a private ZIP. Take the ZIP,
+its .sha256 file and the verified Windows ZIP to the offline machine.
+Keep the source archives in sources/ with the package. Never post this
+private ZIP or supply it to another recipient. No upstream code is run
+during preparation. If internet access or direct acquisition is disallowed,
+stop and ask IT. Do not use unverified substitutes.
+
+On the offline machine, work in a new local folder containing those three
+files. Compare the Windows ZIP hash again with the trusted release digest.
+The private hash should also match the value recorded on the preparation
+machine. A sidecar alone does not authenticate a transfer.
+
+  $zip = '.\ExcelLens-v4.0.0-Offline-PRIVATE.zip'
+  $expected = ((Get-Content "$zip.sha256" -Raw).Trim() -split '\s+')[0]
+  if ((Get-FileHash $zip).Hash -ne $expected) { throw 'SHA-256' }
+  Expand-Archive $zip .\Offline
+  Expand-Archive .\ExcelLens-v4.0.0-Windows.zip .\App
+  $wh = (Resolve-Path .\Offline\wheelhouse).Path
+  Set-Location .\App
+  .\Install.ps1 -Wheelhouse $wh
+
+Proceed only after installation succeeds. The installer checks the wheel
+manifest and pins, creates .venv and installs from local files only.
+
+Launch from the installation folder. Set the flag in each new shell.
+
+  $env:EXCELLENS_NATIVE = '1'
+  & .\.venv\Scripts\python.exe -B -X utf8 .\main.py --gui
+
+ExcelLens.cmd is also available. Check the workbook tooltip for the active
+backend. The product version is 4.0.0. The native module is 4.0.0.dev4,
+build 40516af3b888a726. These are separate version identifiers.
+
+2. Inspect a workbook
+---------------------
+Close any editor that may save the file. Drop an approved local workbook
+on the window, browse to it or paste its path. Allow verification, scanning
+and analysis to finish. Cancel stops the active work. Wait for Open to become
+available before trying again. A cancelled session is not a finished audit.
+
+Overview
+Check the file name, coverage and restricted sheets first. Compare sheet
+counts with the expected workbook. A large sheet with a short preview can
+still have many rows. Review findings as prompts for inspection.
+
+Explorer
+Select a worksheet from the sidebar. Use Ctrl+G and a coordinate such as B2
+to inspect a source cell. Compare the displayed value, formula and saved
+result. A missing formula cache differs from zero. Filter or sort a working
+view, then return to the original view to check the unmodified order.
+
+X-Ray
+Select the same sheet and zoom into the occupied regions. Use the map to
+spot distant cells, sparse blocks and repeated headings. Check boundaries
+in Explorer before treating a detected rectangle as a table. A blank-looking
+area may contain formatting or gaps.
+
+Dependencies
+Choose a relevant sheet and follow a precedent toward its dependent.
+For example, if Summary!B2 reads Sales!G2, start at Sales and verify the
+formula on Summary. Review unresolved, dynamic and external references
+separately. A missing edge cannot establish that two sheets are independent.
+
+Data Studio
+Choose a dataset and check its range, headers and row scope. Review nulls,
+distinct counts and unusual values in the profile. In Relations, investigate
+candidate keys and unmatched rows before accepting a proposed join. Results
+can survive tab changes in the same session. Changes to dataset scope may
+require recalculation. No cross-session persistence is promised. Preview
+transformations or query an approved dataset locally. Review output columns,
+row limits and sensitive fields before exporting to a separate destination.
+
+Example review
+Follow an unexpectedly high total from Overview to the relevant formula,
+check its source range in Dependencies, inspect its boundaries in X-Ray and
+compare the source rows in Explorer. In Data Studio check duplicates before
+exporting. Record the active filter, coverage and exclusions with your result.
+
+3. How to interpret the result
+-------------------------------
+Complete means exact reported analysis within the permitted scope. Restricted
+content remains excluded. A complete scan can still have a bounded profile
+or a sample of relationships. Partial means some analysis is missing or
+limited. Report the exclusions. Rejected means no usable workbook analysis
+was produced. Do not count a refusal as a fast open.
+
+The program reads stored workbook content. It does not recalculate Excel
+formulas, execute VBA, follow external links, refresh Power Query or evaluate
+a live data model. Cached values may be stale. A workbook's embedded model
+can contain records outside the visible worksheet rows. Password-encrypted
+packages, .xls, .xlsb and templates such as .xltx are unsupported. Do not
+assume hidden or protected contents are available for analysis.
+
+4. Architecture and resources
+------------------------------
+The Python application checks package structure, access policy and source
+identity. The Rust extension uses PyO3 and CPython's pyexpat to scan allowed
+worksheet streams with at most two scan workers. It publishes a shared
+snapshot for pages, structure, formula and dependency operations. Python
+coordinates Qt, display logic, analytical previews and relationship discovery.
+
+In Settings, use automatic RAM first. It chooses a tier from 512 to 4096 MiB
+based on total and available physical memory. Accounting includes caches,
+snapshots, native reservations, process working set and headroom. A budget
+is an estimate and cannot guarantee an operating-system memory ceiling.
+
+Temporary disk storage is optional. Choose only an approved writable local
+folder. Automatic sizing considers free space above an 8 GiB reserve, the
+RAM allowance and a 1024 MiB maximum. SQLite and working views share the
+quota. The native snapshot stays in memory. Low space or denied access may
+disable storage. Manual budgets do not remove parsing or security limits.
+
+5. Privacy, migration and troubleshooting
+-----------------------------------------
+The application operates offline. Source workbooks are opened read-only.
+Separate reports, exports and temporary data may contain sensitive content.
+Protect local folders, avoid shared or synchronized locations unless approved,
+and follow retention rules. Keep CSV formula escaping enabled when sharing.
+If the source changes, discard the result and reopen a stable copy.
+
+Keep previous installations and their virtual environments separate. Extract
+4.0.0 into a fresh folder. Reopen the original workbook and compare scope,
+formula caches and export columns before adopting the new installation.
+For rollback close 4.0.0 and launch the previous version from its own folder.
+
+Why did setup stop? Check Python architecture, hashes and write access.
+If policy blocks PowerShell or DLL loading, ask IT. Do not bypass controls.
+For a broken installation start with a fresh extraction.
+
+Why is the file rejected? Check the extension, encryption, integrity and
+diagnostic code. cell_budget may apply to the whole workbook before Explorer
+is available. Request a smaller authorized source export. Never raise security
+limits to force a successful open.
+
+Why is a large workbook slow? Size, formula density and available resources
+vary. The 30-second target was missed on W03 and W09. See CHANGELOG.md for
+measured results and the limits of comparison.
+
+May I redistribute the files? Check LICENSE and the three notice files
+THIRD_PARTY_NOTICES.txt, NATIVE_THIRD_PARTY_NOTICES.txt and
+CALAMINE_NOTICES.txt. Keep GPL-3.0.txt and LGPL-3.0.txt. Local possession
+or technical verification does not grant redistribution rights.

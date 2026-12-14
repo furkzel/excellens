@@ -37,6 +37,7 @@ from .xray import XRaySheetMap, XRayTile, choose_tile_step
 
 MAX_DEP_SAMPLES = 6
 MAX_FORMULA_INDEX = 40_000
+MAX_FORMULA_INDEX_UNIFIED = 200_000
 MAX_SAMPLE_ROWS_PER_COL = 2_000
 
 
@@ -170,6 +171,7 @@ def discover_regions(
     cell_formulas: set[tuple[int, int]],
     header_texts: dict[tuple[int, int], str],
     manual_regions: list[RegionInfo] | None = None,
+    native_blocks=None,
 ) -> list[RegionInfo]:
     """Adaptive deterministic segmentation combining connected components, gap/density/style/type transitions."""
     existing_tables = [r for r in sheet.regions if r.source == "excel_table"]
@@ -224,18 +226,25 @@ def discover_regions(
         row2_types: Counter[str] = Counter()
         col1_types: Counter[str] = Counter()
         f_cnt = 0
-        for r_cur, _, _, _ in blk:
-            for c_cur in range(first_c, min(last_c + 1, first_c + 64)):
-                tp = cell_types.get((r_cur, c_cur))
-                if tp:
-                    if r_cur == first_r:
-                        top_types[tp] += 1
-                    elif r_cur == first_r + 1:
-                        row2_types[tp] += 1
-                    if c_cur == first_c:
-                        col1_types[tp] += 1
-                if (r_cur, c_cur) in cell_formulas:
-                    f_cnt += 1
+        if native_blocks is not None:
+            counts, f_cnt = native_blocks[first_r]
+            labels = ("text", "number", "date", "boolean", "error", "other")
+            top_types, row2_types, col1_types = (
+                Counter({k: v for k, v in zip(labels, values) if v}) for values in counts
+            )
+        else:
+            for r_cur, _, _, _ in blk:
+                for c_cur in range(first_c, min(last_c + 1, first_c + 64)):
+                    tp = cell_types.get((r_cur, c_cur))
+                    if tp:
+                        if r_cur == first_r:
+                            top_types[tp] += 1
+                        elif r_cur == first_r + 1:
+                            row2_types[tp] += 1
+                        if c_cur == first_c:
+                            col1_types[tp] += 1
+                    if (r_cur, c_cur) in cell_formulas:
+                        f_cnt += 1
 
         merge_cnt = sum(
             1 for mr1, mc1, mr2, mc2 in sheet.merges
@@ -336,6 +345,8 @@ def scan_sheet_mechanical(
     session: WorkbookSession,
     sh_summary: SheetSummary,
     *,
+    formula_capacity: int = MAX_FORMULA_INDEX_UNIFIED,
+    report_cells: Callable[[int], None] | None = None,
     cell_budget: int,
     remaining_workbook_budget: int,
     scan_level: str,
@@ -384,8 +395,8 @@ def scan_sheet_mechanical(
 
     shared_anchors: dict[str, tuple[tuple[int, int], tuple[int, int, int, int] | None, str]] = {}
     formula_records: list[FormulaRecord] = []
+    index_cut = False
     col_formula_sigs: dict[int, list[tuple[int, str]]] = defaultdict(list)
-    row_formula_sigs: dict[int, list[tuple[int, str]]] = defaultdict(list)
 
     dep_counts: dict[tuple[str, str, str, str], int] = defaultdict(int)
     dep_samples: dict[tuple[str, str, str, str], list[str]] = defaultdict(list)
@@ -398,7 +409,7 @@ def scan_sheet_mechanical(
     pattern_coords: dict[str, list[str]] = defaultdict(list)
     pattern_funcs: dict[str, tuple[str, ...]] = {}
     max_depth = 0
-    sum_depth = 0
+    sum_depth = analyzed_count = 0
     internal_refs = 0
     cross_refs = 0
     ext_refs = 0
@@ -421,380 +432,513 @@ def scan_sheet_mechanical(
     col_widths: dict[int, float] = {}
     first_row_col_types: dict[int, str] = {}
     row_counter = 0
-    with session.borrow_reader("background") as reader:
-        target_sh = reader.sheets[sh_summary.index]
-        for path_nodes, elem in reader.spreadsheet(
-            target_sh.part,
-            "worksheet",
-            retain=("sheetData/row",),
-            track=("cols/col",),
-            conditional={"sheetData/row": lambda attrs: not hidden(attrs)},
-        ):
-            if cancel_event and cancel_event.is_set():
+    max_formula_cap = MAX_FORMULA_INDEX_UNIFIED if scan_level == "unified" else MAX_FORMULA_INDEX
+
+    max_formula_cap = min(max_formula_cap, formula_capacity)
+    facts = direct_shape = native_blocks = None
+    distinct_counts = {}
+    sheet_snap = session.snapshot.get_sheet(sh_summary.name) if session.snapshot is not None else None
+    if sheet_snap is not None and sheet_snap.accessible and scan_level != "legacy_xml":
+        if sheet_snap.col_widths:
+            col_widths.update(sheet_snap.col_widths)
+
+        if sheet_snap.native_rows and sheet_snap.cell_count <= min(cell_budget, remaining_workbook_budget):
+            def progress(done):
+                session._check_cancel(cancel_event)
+                if report_cells:
+                    report_cells(done)
+
+            facts = sheet_snap.native_rows.discover(
+                sheet_snap.sheet_alias, (tile_r_step, tile_c_step), session.style_map, progress)
+            native_blocks = {top: (counts, formulas) for top, counts, formulas in facts["blocks"]}
+            styles = []
+            for key, counts, style in facts.pop("tiles"):
+                xray_tiles[key] = XRayTile(*key, *counts)
+                if style:
+                    styles.append((*style, key))
+            for _, sid, key in sorted(styles):
+                signature = session.style_map[sid].signature
+                xray_tiles[key].style_bucket = style_bucket_map.setdefault(signature, len(style_bucket_map) + 1)
+            for c, counts, distinct, numbers, errors in facts.pop("columns"):
+                col_types[c].update(dict(counts))
+                col_non_empty[c] = sum(col_types[c].values())
+                col_errors[c] = errors
+                distinct_counts[c] = distinct
+                col_values_in_formula_col[c] = numbers
+
+        def _iter_rows_for_scan():
+            nonlocal direct_shape
+            if facts is not None:
+                stream = sheet_snap.native_rows(sheet_snap.sheet_alias, 1, sheet_snap.cell_count, formulas=True)
+                for seq, (sc, ordinal, direct_shape) in enumerate(stream):
+                    if seq % 512 == 0:
+                        if report_cells:
+                            report_cells(sheet_snap.cell_count - facts["formula_count"] + seq)
+                        if not session.resources.available_bytes():
+                            raise AuditError("memory_limit", 3)
+                    yield sc.row, ((sc.col, sc.style_id, sc.kind, sc.value, sc.raw_numeric,
+                                    sc.formula, sc.formula_kind, sc.shared_index, sc.formula_range,
+                                    sc.has_cached_value),)
+                return
+            for row_num, snap_cells in sheet_snap.iter_rows():
+                yield row_num, [
+                    (
+                        sc.col,
+                        sc.style_id,
+                        sc.kind,
+                        sc.value,
+                        sc.raw_numeric,
+                        sc.formula,
+                        sc.formula_kind,
+                        sc.shared_index,
+                        sc.formula_range,
+                        sc.has_cached_value,
+                    )
+                    for sc in snap_cells
+                ]
+    else:
+        def _iter_rows_for_scan():
+            nonlocal last_row
+            with session.borrow_reader("background") as reader:
+                t_sh = reader.sheets[sh_summary.index]
+                for path_nodes, elem in reader.spreadsheet(
+                    t_sh.part,
+                    "worksheet",
+                    retain=("sheetData/row",),
+                    track=("cols/col",),
+                    conditional={"sheetData/row": lambda attrs: not hidden(attrs)},
+                ):
+                    if cancel_event and cancel_event.is_set():
+                        raise AuditError("cancelled", 130)
+                    if local(path_nodes[-1]) == "col":
+                        c_min = integer(elem.get("min"), 1, MAX_COL)
+                        c_max = integer(elem.get("max"), 1, MAX_COL)
+                        raw_w = elem.get("width")
+                        if c_min is not None and c_max is not None and raw_w is not None:
+                            try:
+                                w_val = max(2.0, min(60.0, float(raw_w)))
+                                for ci in range(c_min, min(c_max, c_min + 64) + 1):
+                                    col_widths[ci] = w_val
+                            except ValueError:
+                                pass
+                        continue
+                    row_num = integer(elem.get("r"), 1, MAX_ROW) if "r" in elem.attrib else last_row + 1
+                    if row_num is None or not last_row < row_num <= MAX_ROW:
+                        raise AuditError("row_order", 2)
+                    last_row = row_num
+                    if hidden(elem.attrib):
+                        continue
+
+                    ns = path_nodes[-1][1:].split("}", 1)[0]
+                    tags = tags_by_ns.get(ns)
+                    if tags is None:
+                        tags = (q(ns, "c"), q(ns, "f"), q(ns, "v"), q(ns, "is"))
+                        tags_by_ns[ns] = tags
+                    c_tag, f_tag, v_tag, is_tag = tags
+
+                    parsed_cells: list[tuple[Any, ...]] = []
+                    prev_col = 0
+                    for child in elem:
+                        if child.tag != c_tag:
+                            continue
+                        loc = coord(child.get("r")) if "r" in child.attrib else (row_num, prev_col + 1)
+                        if not loc or loc[0] != row_num or not prev_col < loc[1] <= MAX_COL:
+                            raise AuditError("cell_order", 2)
+                        prev_col = loc[1]
+                        if prev_col in hidden_cols:
+                            continue
+                        style_id = integer(child.get("s"))
+                        c_obj = reader.cell(ns, child, row_num, prev_col, f_tag, v_tag, is_tag)
+                        has_formula = c_obj.formula is not None
+                        if c_obj.kind == "blank" and not has_formula:
+                            continue
+                        parsed_cells.append(
+                            (
+                                prev_col,
+                                style_id,
+                                c_obj.kind,
+                                c_obj.value,
+                                c_obj.raw_numeric,
+                                str(c_obj.formula) if has_formula else None,
+                                c_obj.formula_kind if has_formula else None,
+                                c_obj.shared_index if has_formula else None,
+                                c_obj.formula_range if has_formula else None,
+                                bool(c_obj.cached) if has_formula else True,
+                            )
+                        )
+                    yield row_num, parsed_cells
+
+    for row_num, row_items in _iter_rows_for_scan():
+        if cancel_event and cancel_event.is_set():
+            raise AuditError("cancelled", 130)
+        row_counter += 1
+        if facts is None and report_cells and row_counter % 512 == 0:
+            report_cells(pop_cells)
+        if row_counter % 200 == 0 and (facts is None or yield_event is not None and yield_event.is_set()):
+            if yield_event is not None and yield_event.is_set():
+                paused_until = time.monotonic() + 2.0
+                while yield_event.is_set() and time.monotonic() < paused_until:
+                    if cancel_event is not None and cancel_event.is_set():
+                        break
+                    time.sleep(0.01)
+            else:
+                time.sleep(0.001)
+
+        row_min_c = MAX_COL + 1
+        row_max_c = 0
+        row_pop = 0
+        row_sig_vals: list[str] = []
+        p0_row_map: dict[int, CellInfo] = {}
+
+        for (
+            prev_col,
+            style_id,
+            c_kind,
+            c_value,
+            c_raw_numeric,
+            c_formula,
+            c_formula_kind,
+            c_shared_index,
+            c_formula_range,
+            has_cache,
+        ) in row_items:
+            if pop_cells >= cell_budget or pop_cells >= remaining_workbook_budget:
                 budget_hit = True
                 page0_complete = False
                 break
-            if local(path_nodes[-1]) == "col":
-                c_min = integer(elem.get("min"), 1, MAX_COL)
-                c_max = integer(elem.get("max"), 1, MAX_COL)
-                raw_w = elem.get("width")
-                if c_min is not None and c_max is not None and raw_w is not None:
-                    try:
-                        w_val = max(2.0, min(60.0, float(raw_w)))
-                        for ci in range(c_min, min(c_max, c_min + 64) + 1):
-                            col_widths[ci] = w_val
-                    except ValueError:
-                        pass
-                continue
-            row_counter += 1
-            if row_counter % 200 == 0:
-                time.sleep(0.002 if (yield_event is not None and yield_event.is_set()) else 0.001)
 
-            row_num = integer(elem.get("r"), 1, MAX_ROW) if "r" in elem.attrib else last_row + 1
-            if row_num is None or not last_row < row_num <= MAX_ROW:
-                raise AuditError("row_order", 2)
-            last_row = row_num
-            if hidden(elem.attrib):
-                continue
+            has_formula = c_formula is not None
+            pop_cells += 1
+            row_pop += 1
+            if prev_col < row_min_c:
+                row_min_c = prev_col
+            if prev_col > row_max_c:
+                row_max_c = prev_col
+            if prev_col > obs_cols:
+                obs_cols = prev_col
+            if row_num > obs_rows:
+                obs_rows = row_num
 
-            ns = path_nodes[-1][1:].split("}", 1)[0]
-            tags = tags_by_ns.get(ns)
-            if tags is None:
-                tags = (q(ns, "c"), q(ns, "f"), q(ns, "v"), q(ns, "is"))
-                tags_by_ns[ns] = tags
-            c_tag, f_tag, v_tag, is_tag = tags
+            if prev_pop_row > 0 and (row_num - prev_pop_row) >= 50:
+                distant_region_detected = True
 
-            row_min_c = MAX_COL + 1
-            row_max_c = 0
-            row_pop = 0
-            row_sig_vals: list[str] = []
-            prev_col = 0
-            p0_row_map: dict[int, CellInfo] = {}
+            if first_pop_row is None:
+                first_pop_row = row_num
+            if facts is None and row_num <= first_pop_row + 3 and prev_col <= 64:
+                disp = format_cell_display(c_kind, c_value, c_raw_numeric)
+                if disp:
+                    header_texts[(row_num, prev_col)] = disp[:80]
 
-            for child in elem:
-                if child.tag != c_tag:
-                    continue
-                if pop_cells >= cell_budget or pop_cells >= remaining_workbook_budget:
-                    budget_hit = True
-                    page0_complete = False
-                    break
-                loc = coord(child.get("r")) if "r" in child.attrib else (row_num, prev_col + 1)
-                if not loc or loc[0] != row_num or not prev_col < loc[1] <= MAX_COL:
-                    raise AuditError("cell_order", 2)
-                prev_col = loc[1]
-                if prev_col in hidden_cols:
-                    continue
+            formula_txt: str | None = None
+            fam_id = 0
 
-                style_id = integer(child.get("s"))
-                c_obj = reader.cell(ns, child, row_num, prev_col, f_tag, v_tag, is_tag)
-                has_formula = c_obj.formula is not None
-                if c_obj.kind == "blank" and not has_formula:
-                    continue
-
-                pop_cells += 1
-                row_pop += 1
-                if prev_col < row_min_c:
-                    row_min_c = prev_col
-                if prev_col > row_max_c:
-                    row_max_c = prev_col
-                if prev_col > obs_cols:
-                    obs_cols = prev_col
-                if row_num > obs_rows:
-                    obs_rows = row_num
-
-                if prev_pop_row > 0 and (row_num - prev_pop_row) >= 50:
-                    distant_region_detected = True
-
-                if first_pop_row is None:
-                    first_pop_row = row_num
-                if row_num <= first_pop_row + 3 and prev_col <= 64:
-                    disp = format_cell_display(c_obj.kind, c_obj.value, c_obj.raw_numeric)
-                    if disp:
-                        header_texts[(row_num, prev_col)] = disp[:80]
-
-                has_cache = bool(c_obj.cached) if has_formula else True
-                formula_txt: str | None = None
-                fam_id = 0
-
-                if has_formula:
+            if has_formula:
+                if facts is None:
                     cell_formulas.add((row_num, prev_col))
-                    formula_cells += 1
-                    col_formulas[prev_col] += 1
-                    coord_str = cell_coord(row_num, prev_col)
-                    if not has_cache:
-                        missing_cache += 1
-                        if first_missing_cache_coord is None:
-                            first_missing_cache_coord = coord_str
+                formula_cells += 1
+                col_formulas[prev_col] += 1
+                coord_str = cell_coord(row_num, prev_col)
+                if not has_cache:
+                    missing_cache += 1
+                    if first_missing_cache_coord is None:
+                        first_missing_cache_coord = coord_str
 
-                    f_text = str(c_obj.formula or "")
-                    origin = (row_num, prev_col)
-                    shift = (0, 0)
-                    if c_obj.formula_kind == "shared" and c_obj.shared_index:
-                        si = c_obj.shared_index
-                        if f_text.strip():
-                            bounds = rectangle(c_obj.formula_range)
-                            if len(shared_anchors) < 4096:
-                                shared_anchors[si] = ((row_num, prev_col), bounds, f_text)
-                        elif si in shared_anchors:
-                            anc_origin, anc_bounds, anc_text = shared_anchors[si]
-                            if anc_bounds is None or (
-                                anc_bounds[0] <= row_num <= anc_bounds[2]
-                                and anc_bounds[1] <= prev_col <= anc_bounds[3]
-                            ):
-                                origin = anc_origin
-                                shift = (row_num - anc_origin[0], prev_col - anc_origin[1])
-                                f_text = anc_text
-
-                    formula_txt = session.resources.intern_text(
-                        f_text if (f_text.startswith("=") or f_text.startswith("[")) else ("=" + f_text)
-                    )
+                f_text = str(c_formula or "")
+                origin = (row_num, prev_col)
+                shift = (0, 0)
+                if c_formula_kind == "shared" and c_shared_index:
+                    si = c_shared_index
                     if f_text.strip():
-                        disp_val = (
-                            format_cell_display(c_obj.kind, c_obj.value, c_obj.raw_numeric)
-                            if has_cache and c_obj.value is not None
-                            else ""
-                        )
-                        rec = analyze_formula_cell(
-                            formula=f_text,
-                            sheet=sh_summary,
-                            row=row_num,
-                            col=prev_col,
-                            formula_kind=c_obj.formula_kind or "normal",
-                            origin=origin,
-                            shift=shift,
-                            cached_display=disp_val,
-                            has_cached_value=has_cache,
-                            cell_kind="error" if c_obj.kind == "error" else "formula",
-                            sheet_lookup=sheet_lookup,
-                            named_lookup=named_lookup,
-                            table_index=table_index,
-                            reader_sheet_obj=target_sh,
-                            ext_index_map=ext_index_map,
-                        )
-                        formula_records.append(rec)
-                        fn_counts.update(rec.functions)
-                        max_depth = max(max_depth, rec.depth)
-                        sum_depth += rec.depth
-                        if rec.signature_hex:
-                            pattern_counts[rec.signature_hex] += 1
-                            pattern_samples.setdefault(rec.signature_hex, rec.formula)
-                            pattern_funcs.setdefault(rec.signature_hex, rec.functions)
-                            if len(pattern_coords[rec.signature_hex]) < 6:
-                                pattern_coords[rec.signature_hex].append(coord_str)
-                            fam_id = fam_id_map.setdefault(rec.signature_hex, len(fam_id_map) + 1)
-                        if len(col_formula_sigs[prev_col]) < 1500:
-                            col_formula_sigs[prev_col].append((row_num, rec.signature_hex))
-                        if len(row_formula_sigs[row_num]) < 300:
-                            row_formula_sigs[row_num].append((prev_col, rec.signature_hex))
+                        bounds = rectangle(c_formula_range)
+                        if len(shared_anchors) < 4096:
+                            shared_anchors[si] = ((row_num, prev_col), bounds, f_text)
+                    elif si in shared_anchors:
+                        anc_origin, anc_bounds, anc_text = shared_anchors[si]
+                        if anc_bounds is None or (
+                            anc_bounds[0] <= row_num <= anc_bounds[2]
+                            and anc_bounds[1] <= prev_col <= anc_bounds[3]
+                        ):
+                            origin = anc_origin
+                            shift = (row_num - anc_origin[0], prev_col - anc_origin[1])
+                            f_text = anc_text
 
-                        # AST review indicators for complex/wide/redundant formulas (bounded sample)
-                        if len(review_candidates) < 250 and len(formula_records) <= 4000:
-                            ast_res = session.resources.ast_cache.get(rec.formula)
-                            if ast_res is None:
-                                ast_res = parse_formula_ast(rec.formula)
-                                session.resources.ast_cache.put(rec.formula, ast_res, 1024)
-                            if ast_res.has_wide_range:
-                                review_candidates.append(
-                                    FormulaReviewCandidate(
-                                        candidate_kind="wide_range_ref",
-                                        sheet_name=sh_summary.name,
-                                        coord=coord_str,
-                                        detail="Formula references full column/row or >=50k-row range",
-                                        evidence=rec.formula[:100],
-                                        coverage="exact",
-                                    )
-                                )
-                            if ast_res.redundant_subexpr_count > 0:
-                                review_candidates.append(
-                                    FormulaReviewCandidate(
-                                        candidate_kind="redundant_calc",
-                                        sheet_name=sh_summary.name,
-                                        coord=coord_str,
-                                        detail="Repeated identical function sub-expression inside formula",
-                                        evidence=rec.formula[:100],
-                                        coverage="exact",
-                                    )
-                                )
-                            if rec.depth >= 5:
-                                review_candidates.append(
-                                    FormulaReviewCandidate(
-                                        candidate_kind="deep_nesting",
-                                        sheet_name=sh_summary.name,
-                                        coord=coord_str,
-                                        detail=f"High formula nesting depth ({rec.depth})",
-                                        evidence=rec.formula[:100],
-                                        coverage="exact",
-                                    )
-                                )
-
-                        for ref in rec.refs:
-                            if ref.ref_kind in ("internal_cell", "internal_range"):
-                                internal_refs += 1
-                            elif ref.ref_kind in ("cross_sheet_cell", "cross_sheet_range"):
-                                cross_refs += 1
-                                key = (ref.source_sheet, sh_summary.name, "cross_sheet", ref.resolution_status)
-                                dep_counts[key] += 1
-                                if len(dep_samples[key]) < MAX_DEP_SAMPLES:
-                                    dep_samples[key].append(f"{sh_summary.name}!{coord_str} ← {ref.source_sheet}!{ref.target_ref}")
-                            elif ref.ref_kind == "named_range":
-                                if ref.source_sheet != sh_summary.name:
-                                    cross_refs += 1
-                                    key = (ref.source_sheet, sh_summary.name, "named_range", ref.resolution_status)
-                                    dep_counts[key] += 1
-                                    if len(dep_samples[key]) < MAX_DEP_SAMPLES:
-                                        dep_samples[key].append(f"{sh_summary.name}!{coord_str} ← {ref.raw_token}")
-                                else:
-                                    internal_refs += 1
-                            elif ref.ref_kind == "structured_table":
-                                if ref.source_sheet != sh_summary.name:
-                                    cross_refs += 1
-                                    key = (ref.source_sheet, sh_summary.name, "structured_table", ref.resolution_status)
-                                    dep_counts[key] += 1
-                                    if len(dep_samples[key]) < MAX_DEP_SAMPLES:
-                                        dep_samples[key].append(f"{sh_summary.name}!{coord_str} ← {ref.raw_token}")
-                                else:
-                                    internal_refs += 1
-                            elif ref.ref_kind == "external_ref":
-                                ext_refs += 1
-                                wb_id = ref.external_workbook or ref.source_sheet
-                                key = (wb_id, sh_summary.name, "external_ref", ref.resolution_status)
-                                dep_counts[key] += 1
-                                if len(dep_samples[key]) < MAX_DEP_SAMPLES:
-                                    dep_samples[key].append(f"{sh_summary.name}!{coord_str} ← {ref.target_ref}")
-                                ext_key = (wb_id, ref.resolution_status)
-                                ext_ref_counts[ext_key] += 1
-                                if len(ext_ref_samples[ext_key]) < MAX_DEP_SAMPLES:
-                                    ext_ref_samples[ext_key].append(coord_str)
-                            elif ref.ref_kind == "restricted_ref":
-                                dyn_unres_refs += 1
-                                key = (ref.source_sheet, sh_summary.name, "restricted_ref", "restricted")
-                                dep_counts[key] += 1
-                                if len(dep_samples[key]) < MAX_DEP_SAMPLES:
-                                    dep_samples[key].append(f"{sh_summary.name}!{coord_str} ← {ref.source_sheet}")
-                            else:
-                                dyn_unres_refs += 1
-                                src_lbl = f"Dynamic / Unresolved ({ref.target_ref[:32]})"
-                                key = (src_lbl, sh_summary.name, "unresolved_or_dynamic", ref.resolution_status)
-                                dep_counts[key] += 1
-                                if len(dep_samples[key]) < MAX_DEP_SAMPLES:
-                                    dep_samples[key].append(f"{sh_summary.name}!{coord_str}")
-                else:
-                    if row_num > (first_pop_row or 1) and len(col_values_in_formula_col[prev_col]) < 256:
-                        if c_obj.kind in ("number", "percent", "currency"):
-                            col_values_in_formula_col[prev_col].append(
-                                (row_num, format_cell_display(c_obj.kind, c_obj.value, c_obj.raw_numeric))
-                            )
-
-                if c_obj.kind == "error":
-                    error_cells += 1
-                    col_errors[prev_col] += 1
-                    if first_error_coord is None:
-                        first_error_coord = cell_coord(row_num, prev_col)
-
-                v_state = classify_value_state(c_obj.kind, c_obj.value, c_obj.raw_numeric, formula_txt, has_cache)
-                value_states[v_state] += 1
-
-                norm_type = (
-                    "error" if c_obj.kind == "error"
-                    else "boolean" if c_obj.kind == "boolean"
-                    else "date" if c_obj.kind in ("date", "date_serial", "date_fictitious")
-                    else "number" if c_obj.kind in ("number", "percent", "currency")
-                    else "text" if c_obj.kind == "text"
-                    else "other"
+                if not f_text.strip():
+                    index_cut = True
+                formula_txt = session.resources.intern_text(
+                    f_text if (f_text.startswith("=") or f_text.startswith("[")) else ("=" + f_text)
                 )
-                if len(cell_types) < 60_000:
-                    cell_types[(row_num, prev_col)] = norm_type
-                    cell_styles[(row_num, prev_col)] = style_id
-
-                if prev_col <= 64:
-                    if row_num == first_pop_row:
-                        first_row_col_types[prev_col] = norm_type
-                    col_non_empty[prev_col] += 1
-                    col_types[prev_col][norm_type] += 1
-                    if len(col_distinct[prev_col]) < 500:
-                        val_str = format_cell_display(c_obj.kind, c_obj.value, c_obj.raw_numeric)
-                        if val_str:
-                            col_distinct[prev_col].add(val_str[:80])
-                    if len(row_sig_vals) < 8:
-                        row_sig_vals.append(format_cell_display(c_obj.kind, c_obj.value, c_obj.raw_numeric)[:40])
-
-                # Feed sparse X-Ray tile
-                tr_idx = (row_num - 1) // tile_r_step
-                tc_idx = (prev_col - 1) // tile_c_step
-                t_key = (tr_idx, tc_idx)
-                tile = xray_tiles.get(t_key)
-                if tile is None:
-                    tile = XRayTile(tile_r=tr_idx, tile_c=tc_idx)
-                    xray_tiles[t_key] = tile
-                tile.count += 1
-                if norm_type == "text":
-                    tile.text_count += 1
-                elif norm_type == "number":
-                    tile.number_count += 1
-                elif norm_type == "date":
-                    tile.date_count += 1
-                elif norm_type == "boolean":
-                    tile.bool_count += 1
-                if has_formula:
-                    tile.formula_count += 1
-                    if not has_cache:
-                        tile.missing_cache_count += 1
-                    if fam_id and tile.family_id == 0:
-                        tile.family_id = fam_id
-                if c_obj.kind == "error":
-                    tile.error_count += 1
-                if v_state == "placeholder_text":
-                    tile.placeholder_count += 1
-                elif v_state == "numeric_zero":
-                    tile.zero_count += 1
-                if style_id is not None and tile.style_bucket == 0:
-                    s_desc = session.style_map.get(style_id)
-                    if s_desc:
-                        tile.style_bucket = style_bucket_map.setdefault(s_desc.signature, len(style_bucket_map) + 1)
-
-                # Seed Page 0 cache during rows 1..DEFAULT_PAGE_SIZE
-                if row_num <= DEFAULT_PAGE_SIZE:
-                    if prev_col > page0_max_col:
-                        page0_max_col = prev_col
-                    s_desc = session.style_map.get(style_id) if style_id is not None else None
-                    if has_formula:
-                        if has_cache and c_obj.value is not None:
-                            p_disp = format_cell_display(c_obj.kind, c_obj.value, c_obj.raw_numeric)
-                        elif has_cache and c_obj.kind == "text":
-                            p_disp = str(c_obj.value or "")
-                        else:
-                            p_disp = f"[no cache] {formula_txt}"
-                        p_kind = "error" if c_obj.kind == "error" else "formula"
-                    else:
-                        p_disp = format_cell_display(c_obj.kind, c_obj.value, c_obj.raw_numeric)
-                        p_kind = c_obj.kind
-                    p0_row_map[prev_col] = CellInfo(
+                if f_text.strip():
+                    disp_val = (
+                        format_cell_display(c_kind, c_value, c_raw_numeric)
+                        if has_cache and c_value is not None
+                        else ""
+                    )
+                    rec = analyze_formula_cell(
+                        direct_shape=direct_shape,
+                        formula=f_text,
+                        sheet=sh_summary,
                         row=row_num,
                         col=prev_col,
-                        coord=cell_coord(row_num, prev_col),
-                        display=p_disp,
-                        value=c_obj.value,
-                        raw_value=c_obj.raw_numeric,
-                        formula=formula_txt,
+                        formula_kind=c_formula_kind or "normal",
+                        origin=origin,
+                        shift=shift,
+                        cached_display=disp_val,
                         has_cached_value=has_cache,
-                        kind=p_kind,
-                        value_state=v_state,
-                        style_id=style_id,
-                        number_format=s_desc.format_code if s_desc else "",
+                        cell_kind="error" if c_kind == "error" else "formula",
+                        sheet_lookup=sheet_lookup,
+                        named_lookup=named_lookup,
+                        table_index=table_index,
+                        reader_sheet_obj=target_sh,
+                        ext_index_map=ext_index_map,
                     )
+                    if len(formula_records) < max_formula_cap:
+                        formula_records.append(rec)
+                    else:
+                        index_cut = True
+                    fn_counts.update(rec.functions)
+                    max_depth = max(max_depth, rec.depth)
+                    analyzed_count += 1
+                    sum_depth += rec.depth
+                    if rec.signature_hex:
+                        pattern_counts[rec.signature_hex] += 1
+                        pattern_samples.setdefault(rec.signature_hex, rec.formula)
+                        pattern_funcs.setdefault(rec.signature_hex, rec.functions)
+                        if len(pattern_coords[rec.signature_hex]) < 6:
+                            pattern_coords[rec.signature_hex].append(coord_str)
+                        fam_id = fam_id_map.setdefault(rec.signature_hex, len(fam_id_map) + 1)
+                    if len(col_formula_sigs[prev_col]) < 1500:
+                        col_formula_sigs[prev_col].append((row_num, rec.signature_hex))
 
-            if p0_row_map and row_num <= DEFAULT_PAGE_SIZE:
-                page0_rows[row_num] = p0_row_map
-            if row_pop > 0:
-                prev_pop_row = row_num
-                if len(row_spans) < 8000:
-                    row_spans.append((row_num, row_min_c, row_max_c, row_pop))
-                if len(row_signatures) < MAX_SAMPLE_ROWS_PER_COL and len(row_sig_vals) >= 2:
-                    row_signatures[tuple(row_sig_vals)] += 1
+                    if len(review_candidates) < 250 and len(formula_records) <= 4000:
+                        ast_res = session.resources.ast_cache.get(rec.formula)
+                        if ast_res is None:
+                            ast_res = parse_formula_ast(rec.formula)
+                            session.resources.ast_cache.put(rec.formula, ast_res, 1024)
+                        if ast_res.has_wide_range:
+                            review_candidates.append(
+                                FormulaReviewCandidate(
+                                    candidate_kind="wide_range_ref",
+                                    sheet_name=sh_summary.name,
+                                    coord=coord_str,
+                                    detail="Formula references full column/row or >=50k-row range",
+                                    evidence=rec.formula[:100],
+                                    coverage="exact",
+                                )
+                            )
+                        if ast_res.redundant_subexpr_count > 0:
+                            review_candidates.append(
+                                FormulaReviewCandidate(
+                                    candidate_kind="redundant_calc",
+                                    sheet_name=sh_summary.name,
+                                    coord=coord_str,
+                                    detail="Repeated identical function sub-expression inside formula",
+                                    evidence=rec.formula[:100],
+                                    coverage="exact",
+                                )
+                            )
+                        if rec.depth >= 5:
+                            review_candidates.append(
+                                FormulaReviewCandidate(
+                                    candidate_kind="deep_nesting",
+                                    sheet_name=sh_summary.name,
+                                    coord=coord_str,
+                                    detail=f"High formula nesting depth ({rec.depth})",
+                                    evidence=rec.formula[:100],
+                                    coverage="exact",
+                                )
+                            )
 
-            if budget_hit:
-                break
+                    for ref in rec.refs:
+                        if ref.resolution_status != "resolved" and ref.ref_kind in (
+                            "internal_cell", "internal_range", "cross_sheet_cell", "cross_sheet_range",
+                            "named_range", "structured_table",
+                        ):
+                            dyn_unres_refs += 1
+                        if ref.ref_kind in ("internal_cell", "internal_range"):
+                            internal_refs += 1
+                        elif ref.ref_kind in ("cross_sheet_cell", "cross_sheet_range"):
+                            cross_refs += 1
+                            key = (ref.source_sheet, sh_summary.name, "cross_sheet", ref.resolution_status)
+                            dep_counts[key] += 1
+                            if len(dep_samples[key]) < MAX_DEP_SAMPLES:
+                                dep_samples[key].append(f"{sh_summary.name}!{coord_str} ← {ref.source_sheet}!{ref.target_ref}")
+                        elif ref.ref_kind == "named_range":
+                            if ref.source_sheet != sh_summary.name:
+                                cross_refs += 1
+                                key = (ref.source_sheet, sh_summary.name, "named_range", ref.resolution_status)
+                                dep_counts[key] += 1
+                                if len(dep_samples[key]) < MAX_DEP_SAMPLES:
+                                    dep_samples[key].append(f"{sh_summary.name}!{coord_str} ← {ref.raw_token}")
+                            else:
+                                internal_refs += 1
+                        elif ref.ref_kind == "structured_table":
+                            if ref.source_sheet != sh_summary.name:
+                                cross_refs += 1
+                                key = (ref.source_sheet, sh_summary.name, "structured_table", ref.resolution_status)
+                                dep_counts[key] += 1
+                                if len(dep_samples[key]) < MAX_DEP_SAMPLES:
+                                    dep_samples[key].append(f"{sh_summary.name}!{coord_str} ← {ref.raw_token}")
+                            else:
+                                internal_refs += 1
+                        elif ref.ref_kind == "external_ref":
+                            ext_refs += 1
+                            wb_id = ref.external_workbook or ref.source_sheet
+                            key = (wb_id, sh_summary.name, "external_ref", ref.resolution_status)
+                            dep_counts[key] += 1
+                            if len(dep_samples[key]) < MAX_DEP_SAMPLES:
+                                dep_samples[key].append(f"{sh_summary.name}!{coord_str} ← {ref.target_ref}")
+                            ext_key = (wb_id, ref.resolution_status)
+                            ext_ref_counts[ext_key] += 1
+                            if len(ext_ref_samples[ext_key]) < MAX_DEP_SAMPLES:
+                                ext_ref_samples[ext_key].append(coord_str)
+                        elif ref.ref_kind == "restricted_ref":
+                            dyn_unres_refs += 1
+                            key = (ref.source_sheet, sh_summary.name, "restricted_ref", "restricted")
+                            dep_counts[key] += 1
+                            if len(dep_samples[key]) < MAX_DEP_SAMPLES:
+                                dep_samples[key].append(f"{sh_summary.name}!{coord_str} ← {ref.source_sheet}")
+                        else:
+                            dyn_unres_refs += 1
+                            src_lbl = f"Dynamic / Unresolved ({ref.target_ref[:32]})"
+                            key = (src_lbl, sh_summary.name, "unresolved_or_dynamic", ref.resolution_status)
+                            dep_counts[key] += 1
+                            if len(dep_samples[key]) < MAX_DEP_SAMPLES:
+                                dep_samples[key].append(f"{sh_summary.name}!{coord_str}")
+            else:
+                if row_num > (first_pop_row or 1) and len(col_values_in_formula_col[prev_col]) < 256:
+                    if c_kind in ("number", "percent", "currency"):
+                        col_values_in_formula_col[prev_col].append(
+                            (row_num, format_cell_display(c_kind, c_value, c_raw_numeric))
+                        )
 
+            if facts is not None:
+                tile = xray_tiles[((row_num - 1) // tile_r_step, (prev_col - 1) // tile_c_step)]
+                if fam_id and not tile.family_id:
+                    tile.family_id = fam_id
+                continue
+
+            if c_kind == "error":
+                error_cells += 1
+                col_errors[prev_col] += 1
+                if first_error_coord is None:
+                    first_error_coord = cell_coord(row_num, prev_col)
+
+            v_state = classify_value_state(c_kind, c_value, c_raw_numeric, formula_txt, has_cache)
+            value_states[v_state] += 1
+
+            norm_type = (
+                "error" if c_kind == "error"
+                else "boolean" if c_kind == "boolean"
+                else "date" if c_kind in ("date", "date_serial", "date_fictitious")
+                else "number" if c_kind in ("number", "percent", "currency")
+                else "text" if c_kind == "text"
+                else "other"
+            )
+            if len(cell_types) < 60_000:
+                cell_types[(row_num, prev_col)] = norm_type
+                cell_styles[(row_num, prev_col)] = style_id
+
+            if prev_col <= 64:
+                if row_num == first_pop_row:
+                    first_row_col_types[prev_col] = norm_type
+                col_non_empty[prev_col] += 1
+                col_types[prev_col][norm_type] += 1
+                if len(col_distinct[prev_col]) < 500:
+                    val_str = format_cell_display(c_kind, c_value, c_raw_numeric)
+                    if val_str:
+                        col_distinct[prev_col].add(val_str[:80])
+                if len(row_sig_vals) < 8:
+                    row_sig_vals.append(format_cell_display(c_kind, c_value, c_raw_numeric)[:40])
+
+            # Feed sparse X-Ray tile
+            tr_idx = (row_num - 1) // tile_r_step
+            tc_idx = (prev_col - 1) // tile_c_step
+            t_key = (tr_idx, tc_idx)
+            tile = xray_tiles.get(t_key)
+            if tile is None:
+                tile = XRayTile(tile_r=tr_idx, tile_c=tc_idx)
+                xray_tiles[t_key] = tile
+            tile.count += 1
+            if norm_type == "text":
+                tile.text_count += 1
+            elif norm_type == "number":
+                tile.number_count += 1
+            elif norm_type == "date":
+                tile.date_count += 1
+            elif norm_type == "boolean":
+                tile.bool_count += 1
+            if has_formula:
+                tile.formula_count += 1
+                if not has_cache:
+                    tile.missing_cache_count += 1
+                if fam_id and tile.family_id == 0:
+                    tile.family_id = fam_id
+            if c_kind == "error":
+                tile.error_count += 1
+            if v_state == "placeholder_text":
+                tile.placeholder_count += 1
+            elif v_state == "numeric_zero":
+                tile.zero_count += 1
+            if style_id is not None and tile.style_bucket == 0:
+                s_desc = session.style_map.get(style_id)
+                if s_desc:
+                    tile.style_bucket = style_bucket_map.setdefault(s_desc.signature, len(style_bucket_map) + 1)
+
+            # Seed Page 0 cache during rows 1..DEFAULT_PAGE_SIZE
+            if row_num <= DEFAULT_PAGE_SIZE:
+                if prev_col > page0_max_col:
+                    page0_max_col = prev_col
+                s_desc = session.style_map.get(style_id) if style_id is not None else None
+                if has_formula:
+                    if has_cache and c_value is not None:
+                        p_disp = format_cell_display(c_kind, c_value, c_raw_numeric)
+                    elif has_cache and c_kind == "text":
+                        p_disp = str(c_value or "")
+                    else:
+                        p_disp = f"[no cache] {formula_txt}"
+                    p_kind = "error" if c_kind == "error" else "formula"
+                else:
+                    p_disp = format_cell_display(c_kind, c_value, c_raw_numeric)
+                    p_kind = c_kind
+                p0_row_map[prev_col] = CellInfo(
+                    row=row_num,
+                    col=prev_col,
+                    coord=cell_coord(row_num, prev_col),
+                    display=p_disp,
+                    value=c_value,
+                    raw_value=c_raw_numeric,
+                    formula=formula_txt,
+                    has_cached_value=has_cache,
+                    kind=p_kind,
+                    value_state=v_state,
+                    style_id=style_id,
+                    number_format=s_desc.format_code if s_desc else "",
+                )
+
+        if p0_row_map and row_num <= DEFAULT_PAGE_SIZE:
+            page0_rows[row_num] = p0_row_map
+        if facts is None and row_pop > 0:
+            prev_pop_row = row_num
+            if len(row_spans) < 8000:
+                row_spans.append((row_num, row_min_c, row_max_c, row_pop))
+            if len(row_signatures) < MAX_SAMPLE_ROWS_PER_COL and len(row_sig_vals) >= 2:
+                row_signatures[tuple(row_sig_vals)] += 1
+
+        if budget_hit:
+            break
+
+    if facts is not None:
+        obs_rows, obs_cols, pop_cells, first, distant_region_detected, err, error_cells = facts["summary"]
+        first_pop_row = first or None
+        first_error_coord = cell_coord(*err) if err else None
+        first_row_col_types = facts["first_types"]
+        header_texts = facts["headers"]
+        row_spans = facts["spans"]
+        value_states.update(facts["states"])
+        if formula_cells != facts["formula_count"]:
+            raise AuditError("stale_snapshot", 2)
+        if report_cells:
+            report_cells(pop_cells)
     cov = "leading_region" if budget_hit else "exact"
     sh_summary.observed_rows = obs_rows
     sh_summary.observed_cols = obs_cols
@@ -820,6 +964,7 @@ def scan_sheet_mechanical(
         cell_types=cell_types,
         cell_styles=cell_styles,
         cell_formulas=cell_formulas,
+        native_blocks=native_blocks,
         header_texts=header_texts,
         manual_regions=manual_regs,
     )
@@ -839,7 +984,7 @@ def scan_sheet_mechanical(
             max_col=page0_max_col,
             total_rows_estimate=obs_rows,
             total_rows_exact=obs_rows if not budget_hit else None,
-            reader_used="ooxml_stream",
+            reader_used=f"{session.backend_name}_snapshot" if sheet_snap is not None else "ooxml_stream",
             formulas_loaded=True,
             region=None,
         )
@@ -868,7 +1013,7 @@ def scan_sheet_mechanical(
         total_errors=error_cells,
         total_missing_cache=missing_cache,
     )
-    session.resources.xray_cache.put(sh_summary.name, xray_map, 2048 + len(xray_tiles) * 96)
+    session.resources.xray_cache.put(sh_summary.name, xray_map, 2048 + len(xray_tiles) * 448)
 
     # Column profiles (exclude detected header row from column type checks so text headers never trigger mixed-type false positives)
     hdr_row = sh_summary.regions[0].header_row if sh_summary.regions else first_pop_row
@@ -903,7 +1048,7 @@ def scan_sheet_mechanical(
                 empty=emp_cnt,
                 formula_count=col_formulas[c_idx],
                 error_count=col_errors[c_idx],
-                sample_distinct=len(col_distinct[c_idx]),
+                sample_distinct=distinct_counts[c_idx] if facts is not None else len(col_distinct[c_idx]),
                 coverage=cov,
             )
         )
@@ -1064,7 +1209,7 @@ def scan_sheet_mechanical(
                 is_heuristic=False,
             )
         )
-    if sh_summary.declared_rows > max(1000, obs_rows * 4) and obs_rows > 0:
+    if not budget_hit and sh_summary.declared_rows > max(1000, obs_rows * 4) and obs_rows > 0:
         sheet_findings.append(
             FindingItem(
                 severity="info",
@@ -1081,6 +1226,7 @@ def scan_sheet_mechanical(
         "pop_cells": pop_cells,
         "budget_hit": budget_hit,
         "formula_records": formula_records,
+        "index_cut": index_cut,
         "dep_counts": dep_counts,
         "dep_samples": dep_samples,
         "ext_ref_counts": ext_ref_counts,
@@ -1091,6 +1237,7 @@ def scan_sheet_mechanical(
         "pattern_coords": pattern_coords,
         "pattern_funcs": pattern_funcs,
         "max_depth": max_depth,
+        "analyzed_count": analyzed_count,
         "sum_depth": sum_depth,
         "internal_refs": internal_refs,
         "cross_refs": cross_refs,
@@ -1100,6 +1247,8 @@ def scan_sheet_mechanical(
         "review_candidates": review_candidates,
         "findings": sheet_findings,
     }
+    session._check_cancel(cancel_event)
+    session.verify_source_unchanged()
     session.scan_outputs[sh_summary.name] = out
     return out
 
@@ -1107,38 +1256,54 @@ def scan_sheet_mechanical(
 def discover_workbook_session(
     session: WorkbookSession,
     *,
-    scan_level: str = "adaptive",
+    scan_level: str = "unified",
     target_sheet_name: str | None = None,
     cancel_event: threading.Event | None = None,
     yield_event: threading.Event | None = None,
     on_sheet_discovered: Callable[[SheetSummary], None] | None = None,
+    progress_cb: Callable[[int, int, str], None] | None = None,
+    isolated: bool = False,
+    cell_progress: Callable[[int, int, str], None] | None = None,
 ) -> WorkbookIntelligence:
-    """Run progressive Adaptive or Deep discovery on an open WorkbookSession without reopening ZIP."""
+    """Run unified, adaptive, or deep discovery on an open WorkbookSession without reopening ZIP."""
     from .discovery import _aggregate_intelligence, _workbook_metadata_findings
     from .intelligence import extract_ooxml_external_metadata
 
     assert session.overview is not None and session.reader is not None and session.package is not None
     session.verify_source_unchanged()
-    overview = session.overview
+    if isolated:
+        from copy import deepcopy
+        overview = deepcopy(session.overview)
+    else:
+        overview = session.overview
+
+    session.resources.ensure_xray_capacity(len(overview.sheets))
 
     with session.borrow_reader("background") as bg_reader:
         assert session.package is not None
         ext_index_map, base_ext_links = extract_ooxml_external_metadata(session.package, bg_reader, overview)
         sheet_lookup, named_lookup, table_index = _build_indexes(session)
-        objects, pivots, footprints = extract_universal_objects(session)
+        if not hasattr(session, "_object_inventory"):
+            inventory = extract_universal_objects(session)
+            session._check_cancel(cancel_event)
+            session._object_inventory = inventory
+        objects, pivots, footprints = session._object_inventory
 
     wb_findings = _workbook_metadata_findings(overview)
 
-    # Order sheets: accessible sheets sorted smaller-XML-first during adaptive scan for fast UX feedback
     cfg = session.resources.config
-    wb_budget = cfg.adaptive_workbook_budget
-    default_sheet_budget = (
-        cfg.deep_scan_cells_per_sheet
-        if scan_level == "deep"
-        else cfg.quick_scan_cells_per_sheet
-        if scan_level == "quick"
-        else cfg.adaptive_cells_per_sheet
-    )
+    if scan_level == "unified":
+        wb_budget = session.limits.cells
+        default_sheet_budget = session.limits.cells
+    else:
+        wb_budget = cfg.adaptive_workbook_budget
+        default_sheet_budget = (
+            cfg.deep_scan_cells_per_sheet
+            if scan_level == "deep"
+            else cfg.quick_scan_cells_per_sheet
+            if scan_level == "quick"
+            else cfg.adaptive_cells_per_sheet
+        )
 
     sheet_results: dict[str, dict[str, Any]] = dict(session.scan_outputs)
     workbook_scanned = sum(res.get("pop_cells", 0) for res in sheet_results.values())
@@ -1150,9 +1315,21 @@ def discover_workbook_session(
     if scan_level == "adaptive" and target_sheet_name is None:
         sheets_to_scan.sort(key=lambda s: (0 if s.accessible else 1, s.xml_size_bytes))
 
-    for sh_summary in sheets_to_scan:
-        if cancel_event and cancel_event.is_set():
-            break
+    total_sheets = max(1, len(sheets_to_scan))
+    total_cells = session.snapshot.total_cells if session.snapshot else 0
+    last_update = 0.0
+
+    def report_cells(current):
+        nonlocal last_update
+        now = time.monotonic()
+        if cell_progress and (not current or now - last_update >= .25):
+            last_update = now
+            cell_progress(workbook_scanned + current, total_cells, sh_summary.name)
+
+    for seq, sh_summary in enumerate(sheets_to_scan, start=1):
+        session._check_cancel(cancel_event)
+        if progress_cb is not None:
+            progress_cb(seq - 1, total_sheets, sh_summary.name)
         if not sh_summary.accessible or not sh_summary.part:
             sh_summary.role = "restricted"
             sh_summary.role_evidence = [sh_summary.restriction_reason]
@@ -1163,16 +1340,15 @@ def discover_workbook_session(
                 on_sheet_discovered(sh_summary)
             continue
 
-        # Skip already exact/deep scanned sheets unless user explicitly requested deep scan
         if (
-            scan_level != "deep"
+            scan_level not in ("deep", "unified")
             and sh_summary.name in sheet_results
             and sh_summary.coverage == "exact"
         ):
             continue
 
-        if scan_level == "deep":
-            rem = cfg.deep_scan_cells_per_sheet
+        if scan_level in ("deep", "unified"):
+            rem = default_sheet_budget if scan_level == "deep" else max(0, wb_budget - workbook_scanned)
         else:
             rem = max(0, wb_budget - workbook_scanned)
             if rem <= 0:
@@ -1182,10 +1358,16 @@ def discover_workbook_session(
                     on_sheet_discovered(sh_summary)
                 continue
 
+        sheet_results.pop(sh_summary.name, None)
+        if cell_progress:
+            report_cells(0)
+        available = max(0, MAX_FORMULA_INDEX_UNIFIED - sum(len(r["formula_records"]) for r in sheet_results.values()))
         res = scan_sheet_mechanical(
             session,
             sh_summary,
             cell_budget=default_sheet_budget,
+            formula_capacity=available,
+            report_cells=report_cells if cell_progress else None,
             remaining_workbook_budget=rem,
             scan_level=scan_level,
             sheet_lookup=sheet_lookup,
@@ -1205,8 +1387,7 @@ def discover_workbook_session(
         if on_sheet_discovered:
             on_sheet_discovered(sh_summary)
 
-    # Restore original sheet order in overview
-    overview.sheets.sort(key=lambda s: s.index)
+    session.verify_source_unchanged()
 
     intel = _aggregate_intelligence(
         overview,
@@ -1217,7 +1398,43 @@ def discover_workbook_session(
         objects=objects,
         pivots=pivots,
         footprints=footprints,
+        native_snapshot=session.snapshot,
     )
+
+    # Pre-attach pivot & named-range overlays onto every cached X-Ray map before Ready
+    for sh_summary in overview.sheets:
+        if not sh_summary.accessible:
+            continue
+        xmap = session.resources.xray_cache.get(sh_summary.name)
+        if xmap is None:
+            if intel.coverage_status == "exact":
+                intel.coverage_status = "partial"
+            note = " Some X-Ray maps were evicted under the cache budget."
+            if note not in intel.coverage_note:
+                intel.coverage_note += note
+            continue
+        if not xmap.pivot_bounds:
+            for pv in pivots:
+                if pv.sheet_name == sh_summary.name and pv.location_ref:
+                    b = rectangle(pv.location_ref)
+                    if b:
+                        xmap.pivot_bounds.append((pv.name, *b))
+        if not xmap.named_bounds:
+            for nr in overview.named_ranges:
+                tgt = nr.target.lstrip("=")
+                if "!" in tgt:
+                    sh_part, _, ref_part = tgt.partition("!")
+                    if sh_part.strip("'").casefold() == sh_summary.name.casefold():
+                        b = rectangle(ref_part)
+                        if b:
+                            xmap.named_bounds.append((nr.name, *b))
+        xmap.regions = list(sh_summary.regions)
+
+    if progress_cb is not None:
+        progress_cb(total_sheets, total_sheets, "")
+
+    if cell_progress:
+        cell_progress(workbook_scanned, total_cells, "")
     intel._sheet_cache = sheet_results
     intel._base_ext_links = base_ext_links
     return intel

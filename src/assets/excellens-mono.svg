@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>ExcelLens</title>
+  <g fill="none" stroke="#102D52" stroke-width="5">
+    <path d="M44 44L58 58" stroke-width="10" stroke-linecap="round"/>
+    <circle cx="27" cy="27" r="24"/>
+    <path d="M25 17H14V37H25M14 27H24M32 14.5V37H42M37 27H42"/>
+  </g>
+</svg>
