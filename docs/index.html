@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ExcelLens 4.0.0 Native Edition — Offline Workbook Inspection &amp; Data Intelligence</title>
-  <meta name="description" content="ExcelLens 4.0.0 Native Edition: offline, read-only Windows x64 application powered by a frozen Rust native engine across five workspaces — Overview, Explorer, X-Ray, Dependencies, and Data Studio.">
+  <title>ExcelLens — Excel shows you the cells. ExcelLens reveals the system behind them.</title>
+  <meta name="description" content="ExcelLens v4.0.0 Native Edition: inspect complex .xlsx and .xlsm workbooks structurally, visually, and completely offline on Windows x64.">
   <link rel="icon" href="excellens.svg" type="image/svg+xml">
   <link rel="stylesheet" href="site.css">
 </head>
@@ -14,229 +14,330 @@
 <header>
   <div class="container nav">
     <a class="brand" href="#top">
-      <img src="excellens.svg" alt="" width="28" height="28">
+      <span class="brand-mark"><img src="excellens.svg" alt="" width="28" height="28"></span>
       <span>ExcelLens</span>
-      <span class="pill">v4.0.0 Native</span>
+      <span class="edition-tag">v4.0.0 Native</span>
     </a>
     <nav class="nav-links" aria-label="Primary">
+      <a class="hide-sm" href="#problem">Why ExcelLens</a>
       <a class="hide-sm" href="#workspaces">Workspaces</a>
       <a class="hide-sm" href="#architecture">Architecture</a>
-      <a class="hide-sm" href="#screenshots">Screenshots</a>
-      <a href="#download">Download</a>
+      <a class="nav-cta" href="#download">Download</a>
       <a class="hide-sm" href="https://github.com/furkzel/excellens" target="_blank" rel="noopener">GitHub</a>
-      <a class="lang-link" href="tr.html" lang="tr">Türkçe</a>
+      <a class="lang-pill" href="tr.html" lang="tr">Türkçe</a>
     </nav>
   </div>
 </header>
 
 <main id="main">
   <section class="hero">
-    <div class="container hero-grid">
-      <div>
-        <span class="pill">v4.0.0 Native Edition · Rust Engine 4.0.0.dev4</span>
-        <h1>Inspect complex Excel workbooks structurally, visually, and completely offline.</h1>
+    <div class="container">
+      <div class="hero-inner">
+        <span class="eyebrow">ExcelLens v4.0.0 Native Edition · Windows x64</span>
+        <h1>Excel shows you the cells. ExcelLens reveals the system behind them.</h1>
         <p class="lead">
-          ExcelLens reads <code>.xlsx</code> and <code>.xlsm</code> packages without starting Excel, recalculating formulas, or executing macros. A shared snapshot powered by the frozen Dev5 Rust native engine drives five analytical workspaces on Windows x64.
+          Auditing an unfamiliar workbook shouldn’t require clicking through dozens of hidden sheets or risking live macros. ExcelLens opens <code>.xlsx</code> and <code>.xlsm</code> files read-only and completely offline—mapping structure, formulas, data quality, and relationships in one shared workspace.
         </p>
         <div class="cta-row">
           <a class="btn btn-primary" href="#download">Download v4.0.0 Native Edition</a>
-          <a class="btn btn-secondary" href="#workspaces">Explore 5 Workspaces</a>
-          <a class="btn btn-secondary" href="https://github.com/furkzel/excellens/releases/tag/v4.0.0" target="_blank" rel="noopener">Release Notes</a>
+          <a class="btn btn-ghost" href="#workspaces">Explore the Five Workspaces</a>
         </div>
-        <div class="trust-strip">
+        <div class="trust-bar">
           <span>100% Offline &amp; Local</span>
-          <span>Read-Only OOXML Inspection</span>
-          <span>No Macro or External Link Execution</span>
-          <span>Rust Native Engine (4.0.0.dev4)</span>
-          <span>SHA-256 Verified · EN / TR</span>
+          <span>Never Executes Macros or External Links</span>
+          <span>Read-Only Workbook Inspection</span>
+          <span>SHA-256 Verified Packages</span>
         </div>
       </div>
-      <div class="hero-preview">
-        <img src="screenshots/v321_overview_glacier.png" alt="ExcelLens Overview workspace in Glacier Light theme">
-        <div class="caption">Single-screen Precision Bento Overview (Glacier Light) — synthetic multi-sheet workbook</div>
+
+      <figure class="hero-frame">
+        <img src="screenshots/v321_overview_glacier.png" alt="ExcelLens Overview workspace showing structural health, composition, and priority findings in Glacier Light theme">
+        <figcaption class="frame-caption">
+          <span>Precision Bento Overview (Glacier Light) — synthetic multi-sheet workbook</span>
+          <span class="prov-pill">Historical UI · v3.2.1</span>
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="problem" class="section">
+    <div class="container">
+      <div class="section-header">
+        <span class="section-eyebrow">The Hidden Cost of Inherited Workbooks</span>
+        <h2>Spreadsheets grow into critical systems—without a blueprint.</h2>
+        <p class="section-lead">
+          Financial models, operational trackers, and regulatory templates often pass through years of edits. When you inherit one, the grid only shows isolated cells—never the architecture holding them together.
+        </p>
+      </div>
+
+      <div class="contrast-grid">
+        <div class="contrast-col">
+          <h3>What a spreadsheet grid hides</h3>
+          <p>Opening a complex workbook directly in Excel forces you to inspect one tab at a time while risking unintended recalculation or side effects.</p>
+          <ul>
+            <li>Sparsely scattered tables, hidden sheets, and formatting remnants that distort used ranges.</li>
+            <li>Cross-sheet formula chains, hardcoded overrides, and missing cached results.</li>
+            <li>Broken or ambiguous table joins across sheets with no schema diagram.</li>
+          </ul>
+        </div>
+        <div class="contrast-col accent-rule">
+          <h3>What ExcelLens brings into focus</h3>
+          <p>ExcelLens reads the underlying workbook package statically and presents a unified, read-only model across five specialized views.</p>
+          <ul>
+            <li>A structural map of every sheet, region, formula family, and priority finding.</li>
+            <li>Interactive precedent-to-dependent lineage without modifying or recalculating a single cell.</li>
+            <li>Statistical profiling, key discovery, and local read-only SQL over clean extracted tables.</li>
+          </ul>
+        </div>
       </div>
     </div>
   </section>
 
-  <section id="workspaces">
+  <section id="workspaces" class="section glacier">
     <div class="container">
-      <h2>Five Focused Workspaces</h2>
-      <p class="section-sub">
-        A shared workbook snapshot powers every view so switching tabs reuses parsed structure and cached observations without re-opening or modifying the source file.
-      </p>
-      <div class="grid">
-        <div class="card">
-          <span class="ws-badge">Workspace 1</span>
-          <h3>Overview</h3>
-          <p>Single-screen Precision Bento summary with file coverage, restricted-sheet indicators, workbook composition, and an advisory Structural Health Score (0–100) with Provisional/Withheld honesty.</p>
-        </div>
-        <div class="card">
-          <span class="ws-badge">Workspace 2</span>
-          <h3>Explorer</h3>
-          <p>Inspect source cells (displayed value, formula, saved cache) with Ctrl+G navigation, non-destructive Working View sort/filter preserving original row numbers, static AST explanations, and Values-Only XLSX export.</p>
-        </div>
-        <div class="card">
-          <span class="ws-badge">Workspace 3</span>
-          <h3>X-Ray</h3>
-          <p>Sparse-tile structural anatomy across actual worksheet coordinates with 12 visualization layers, detected table regions, uninspected hatched bounds, adaptive rulers, and PNG/SVG export.</p>
-        </div>
-        <div class="card">
-          <span class="ws-badge">Workspace 4</span>
-          <h3>Dependencies</h3>
-          <p>Precedent-to-dependent lineage graph with Shortest Path Finder, Brandes bottleneck scoring, SCC cycle detection, region/object edges, and separate tracking for unresolved or external references.</p>
-        </div>
-        <div class="card">
-          <span class="ws-badge">Workspace 5</span>
-          <h3>Data Studio</h3>
-          <p>Adaptive statistical profiling, interactive Relational ERD with candidate-key and inclusion discovery, non-destructive transforms, 4-mode export, and a local read-only SQL Explorer.</p>
-        </div>
+      <div class="section-header">
+        <span class="section-eyebrow">Five Integrated Workspaces</span>
+        <h2>One shared workbook snapshot. Five ways to understand it.</h2>
+        <p class="section-lead">
+          Open a workbook once. Every workspace draws from the same verified, read-only snapshot—so moving from a high-level health summary to a single cell or a relational diagram is instantaneous.
+        </p>
+      </div>
+
+      <div class="provenance-note">
+        <strong>Screenshot Provenance:</strong> The application screenshots below are authentic captures from ExcelLens v3.2.1 and v3.3.0 running on synthetic multi-sheet workbooks. v4.0.0 Native Edition preserves this five-workspace desktop interface on top of the new Rust parsing engine; separate v4.0.0 GUI screenshots are not published yet.
+      </div>
+
+      <div class="spreads">
+        <!-- 01 Overview -->
+        <article class="spread">
+          <div class="spread-copy">
+            <span class="ws-num">01 · Overview</span>
+            <h3>See workbook health, scope, and priorities on a single screen.</h3>
+            <p>
+              Before diving into raw rows, Overview tells you what is inside the file, what was covered, and where attention is needed first.
+            </p>
+            <ul class="spread-list">
+              <li>Advisory Structural Health Score (0–100) with transparent Provisional or Withheld states when coverage is restricted.</li>
+              <li>Workbook composition breakdown across data tables, formula sheets, pivots, and restricted tabs.</li>
+              <li>Priority Findings drawer linking directly to the affected sheet or region.</li>
+            </ul>
+          </div>
+          <div class="spread-media">
+            <figure class="shot-frame">
+              <img src="screenshots/v321_overview_glacier.png" alt="ExcelLens Overview workspace in Glacier Light theme" loading="lazy">
+              <figcaption>
+                <span>Overview · Glacier Light theme</span>
+                <span class="prov-pill light">Historical UI · v3.2.1</span>
+              </figcaption>
+            </figure>
+          </div>
+        </article>
+
+        <!-- 02 Explorer -->
+        <article class="spread reverse">
+          <div class="spread-copy">
+            <span class="ws-num">02 · Explorer</span>
+            <h3>Inspect values, formulas, and cached results without altering the file.</h3>
+            <p>
+              Jump straight to any coordinate, compare what a cell displays against its underlying formula and saved cache, and filter safely.
+            </p>
+            <ul class="spread-list">
+              <li>Non-destructive Working View lets you sort and filter while preserving original Excel row numbers.</li>
+              <li>Distinguishes true zero, blank cells, empty strings, errors, and missing formula caches.</li>
+              <li>Plain-language formula explanations alongside a synchronized sheet minimap and Values-Only XLSX export.</li>
+            </ul>
+          </div>
+          <div class="spread-media">
+            <figure class="shot-frame">
+              <img src="screenshots/v321_explorer_working_view.png" alt="ExcelLens Explorer Working View with minimap and Cell Inspector" loading="lazy">
+              <figcaption>
+                <span>Explorer · Working View, Minimap &amp; Cell Inspector</span>
+                <span class="prov-pill light">Historical UI · v3.2.1</span>
+              </figcaption>
+            </figure>
+          </div>
+        </article>
+
+        <!-- 03 X-Ray -->
+        <article class="spread">
+          <div class="spread-copy">
+            <span class="ws-num">03 · X-Ray</span>
+            <h3>Reveal the spatial anatomy of sprawling worksheets.</h3>
+            <p>
+              Instead of scrolling across thousands of empty columns, X-Ray maps occupied regions, formula blocks, and anomalies onto true worksheet coordinates.
+            </p>
+            <ul class="spread-list">
+              <li>Twelve visual layers highlight tables, headers, parameter blocks, formulas, errors, and missing caches.</li>
+              <li>Adaptive Excel column and row rulers with Focus Region zoom and uninspected bound indicators.</li>
+              <li>One-click PNG and SVG export for documentation and review sign-off.</li>
+            </ul>
+          </div>
+          <div class="spread-media">
+            <figure class="shot-frame">
+              <img src="screenshots/v321_xray_architecture.png" alt="ExcelLens Architecture X-Ray showing worksheet regions and rulers" loading="lazy">
+              <figcaption>
+                <span>X-Ray · Composite Architecture Map</span>
+                <span class="prov-pill light">Historical UI · v3.2.1</span>
+              </figcaption>
+            </figure>
+          </div>
+        </article>
+
+        <!-- 04 Dependencies -->
+        <article class="spread reverse">
+          <div class="spread-copy">
+            <span class="ws-num">04 · Dependencies</span>
+            <h3>Trace how numbers flow across sheets—and spot where they break.</h3>
+            <p>
+              Follow any summary metric back to its input tables or forward to downstream reports without manually auditing cell-by-cell references.
+            </p>
+            <ul class="spread-list">
+              <li>Clear Precedent → Dependent directionality with shortest-path tracing between any two sheets.</li>
+              <li>Highlights circular chains, central bottleneck sheets, and pivot or object links.</li>
+              <li>Separates unresolved, dynamic, and external workbook references for targeted audit.</li>
+            </ul>
+          </div>
+          <div class="spread-media">
+            <figure class="shot-frame">
+              <img src="screenshots/v32_dependencies.png" alt="ExcelLens Dependencies graph workspace" loading="lazy">
+              <figcaption>
+                <span>Dependencies · Sheet &amp; Lineage Graph</span>
+                <span class="prov-pill light">Historical UI · v3.2</span>
+              </figcaption>
+            </figure>
+          </div>
+        </article>
+
+        <!-- 05 Data Studio -->
+        <article class="spread">
+          <div class="spread-copy">
+            <span class="ws-num">05 · Data Studio</span>
+            <h3>Profile columns, discover table keys, and query locally with SQL.</h3>
+            <p>
+              Turn detected workbook regions into structured datasets you can profile, join, transform non-destructively, and query offline.
+            </p>
+            <ul class="spread-list">
+              <li>Statistical profiling with histograms, box plots, quantiles, and explicit value-state counts.</li>
+              <li>Interactive Relational Entity-Relationship Diagram (ERD) with candidate-key and join-coverage evidence.</li>
+              <li>Non-destructive transform previews, 4-mode export (SQLite, XLSX, CSV, JSON), and a local read-only SQL Explorer.</li>
+            </ul>
+          </div>
+          <div class="spread-media">
+            <div class="media-stack">
+              <figure class="shot-frame">
+                <img src="screenshots/v330_data_studio_profile.png" alt="ExcelLens Data Studio statistical profile with histogram and box plot" loading="lazy">
+                <figcaption>
+                  <span>Data Studio · Statistical Profile</span>
+                  <span class="prov-pill light">Historical UI · v3.3.0</span>
+                </figcaption>
+              </figure>
+              <figure class="shot-frame">
+                <img src="screenshots/v330_data_studio_relations.png" alt="ExcelLens Data Studio Interactive Relational ERD" loading="lazy">
+                <figcaption>
+                  <span>Data Studio · Interactive Relational ERD</span>
+                  <span class="prov-pill light">Historical UI · v3.3.0</span>
+                </figcaption>
+              </figure>
+            </div>
+          </div>
+        </article>
+
+        <!-- Bilingual & Midnight Theme -->
+        <article class="spread reverse">
+          <div class="spread-copy">
+            <span class="ws-num">Glacier &amp; Midnight · EN / TR</span>
+            <h3>Designed for long review sessions in English and Turkish.</h3>
+            <p>
+              Switch cleanly between Glacier Light and high-contrast Midnight Dark themes, with complete English and Turkish localization across workspaces, findings, and guides.
+            </p>
+          </div>
+          <div class="spread-media">
+            <figure class="shot-frame">
+              <img src="screenshots/v321_overview_midnight_tr.png" alt="ExcelLens Midnight Dark theme with Turkish localization" loading="lazy">
+              <figcaption>
+                <span>Midnight Dark · Complete Turkish Localization</span>
+                <span class="prov-pill light">Historical UI · v3.2.1</span>
+              </figcaption>
+            </figure>
+          </div>
+        </article>
       </div>
     </div>
   </section>
 
-  <section id="architecture" class="alt">
+  <section id="architecture" class="section midnight">
     <div class="container">
-      <h2>Native Engine &amp; Local-First Architecture</h2>
-      <p class="section-sub">
-        Designed for regulated, air-gapped, and security-conscious Windows x64 environments running standard CPython 3.13 x64.
-      </p>
-      <div class="grid-3">
-        <div class="card">
-          <h3>Frozen Rust Native Engine</h3>
-          <p><code>excellens_native</code> (<code>4.0.0.dev4</code>, build <code>40516af3b888a726</code>) accelerates OOXML parsing and shared snapshot construction while preserving strict Python policy and access checks.</p>
+      <div class="section-header">
+        <span class="section-eyebrow">Built for Regulated &amp; Air-Gapped Environments</span>
+        <h2>Native speed. Honest boundaries. Zero outbound traffic.</h2>
+        <p class="section-lead">
+          ExcelLens v4.0.0 Native Edition pairs a compiled Rust parsing engine with a local-first Python desktop shell for Windows x64.
+        </p>
+      </div>
+
+      <div class="pillar-grid">
+        <div class="pillar">
+          <h3>Rust Native Engine</h3>
+          <p>A frozen Rust native module accelerates workbook package parsing and shared snapshot construction while keeping strict Python access and policy checks intact.</p>
         </div>
-        <div class="card">
+        <div class="pillar">
           <h3>Adaptive Resource Management</h3>
-          <p>Bounded cell and memory budgets keep analysis responsive and predictable. Workbooks or scopes that exceed limits report explicit Partial results or policy refusals rather than silent truncation.</p>
+          <p>Bounded cell and memory budgets protect workstation stability. When a workbook exceeds safe limits, ExcelLens reports explicit partial coverage or refuses rather than truncating silently.</p>
         </div>
-        <div class="card">
+        <div class="pillar">
           <h3>Offline &amp; Read-Only by Design</h3>
-          <p>No telemetry, no cloud uploads, and no VBA, Power Query, or external-link execution. Installed dependencies are pinned by SHA-256 and verified locally from an offline wheelhouse.</p>
+          <p>No cloud uploads, no telemetry, and no macro, Power Query, or external-link execution. All dependencies are SHA-256 pinned and installed from a verified local wheelhouse.</p>
         </div>
       </div>
     </div>
   </section>
 
-  <section id="screenshots">
+  <section id="download" class="section glacier">
     <div class="container">
-      <h2>Application Screenshot Gallery</h2>
-      <p class="section-sub">
-        Captured directly from ExcelLens running on synthetic multi-sheet workbooks without modifying or recalculating source data.
-      </p>
-      <div class="shots">
-        <figure class="shot">
-          <img src="screenshots/v321_overview_glacier.png" alt="ExcelLens Overview workspace in Glacier Light theme" loading="lazy">
-          <figcaption>
-            <strong>Overview — Precision Bento (Glacier Light)</strong>
-            <span>Structural Health Score, compact KPIs, workbook composition, Formula/Architecture summary, and Priority Findings drawer.</span>
-          </figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="screenshots/v321_xray_architecture.png" alt="ExcelLens Architecture X-Ray with Excel column and row rulers" loading="lazy">
-          <figcaption>
-            <strong>X-Ray — Automatic Composite Architecture</strong>
-            <span>Immediate structural anatomy showing regions, header accents, formula/missing-cache/error tiles, adaptive rulers, and PNG/SVG export.</span>
-          </figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="screenshots/v321_explorer_working_view.png" alt="ExcelLens Explorer Working View with minimap and Cell Inspector" loading="lazy">
-          <figcaption>
-            <strong>Explorer — Working View, Minimap &amp; Inspector</strong>
-            <span>Non-destructive sort/filter preserving original Excel row numbers, Values-Only XLSX export, synced minimap, and static AST formula explanation.</span>
-          </figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="screenshots/v32_dependencies.png" alt="ExcelLens Dependencies graph workspace" loading="lazy">
-          <figcaption>
-            <strong>Dependencies — Precedent &amp; Lineage Graph</strong>
-            <span>Traces Precedent → Dependent relationships, shortest paths, cycles, and external or unresolved formula references.</span>
-          </figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="screenshots/v330_data_studio_profile.png" alt="ExcelLens Data Studio statistical profile" loading="lazy">
-          <figcaption>
-            <strong>Data Studio — Adaptive Statistical Profile</strong>
-            <span>Explicit value-state semantics, histograms, box plots, quantiles, categorical distributions, and on-demand correlation heatmaps.</span>
-          </figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="screenshots/v330_data_studio_relations.png" alt="ExcelLens Data Studio Interactive Relational ERD" loading="lazy">
-          <figcaption>
-            <strong>Data Studio — Interactive Relational ERD</strong>
-            <span>Discovers single and composite candidate keys, inclusion dependencies, cardinality warnings, and functional dependencies with PNG/SVG export.</span>
-          </figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="screenshots/v321_overview_midnight_tr.png" alt="ExcelLens Midnight Dark theme with Turkish localization" loading="lazy">
-          <figcaption>
-            <strong>Midnight Dark Theme &amp; Bilingual UI (EN / TR)</strong>
-            <span>High-contrast Midnight tokens alongside full Turkish and English localization across cards, findings, and recommendations.</span>
-          </figcaption>
-        </figure>
-      </div>
-    </div>
-  </section>
-
-  <section id="download" class="alt">
-    <div class="container">
-      <h2>Download v4.0.0 Native Edition</h2>
-      <p class="section-sub">
-        Windows x64 and standard CPython 3.13 x64 required. Download both the Windows application ZIP and Preparation Kit Text ZIP.
-      </p>
-
-      <div class="dist-grid">
-        <div class="dist-card featured">
-          <div>
-            <span class="pill">Primary · Application</span>
-            <h3 style="margin-top:8px;">ExcelLens-v4.0.0-Windows.zip</h3>
-            <p>Application source, offline installer (<code>Install.ps1</code>), launcher (<code>ExcelLens.cmd</code>), and EN/TR guides.</p>
-            <div class="file-meta">0.80 MB · SHA-256 verified</div>
-          </div>
-          <div class="card-actions">
-            <a class="btn btn-primary" href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Windows.zip">Download Windows ZIP</a>
-            <a href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Windows.zip.sha256">.sha256</a>
-          </div>
-        </div>
-
-        <div class="dist-card featured">
-          <div>
-            <span class="pill">Primary · Preparation Kit</span>
-            <h3 style="margin-top:8px;">ExcelLens-v4.0.0-Preparation-Kit-Text.zip</h3>
-            <p>Exclusively genuine UTF-8 text files with single <code>.txt</code> extensions. Fetches and verifies pinned PyPI wheels, the native wheel from GitHub Releases, and Qt sources.</p>
-            <div class="file-meta">0.13 MB · SHA-256 verified</div>
-          </div>
-          <div class="card-actions">
-            <a class="btn btn-primary" href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Preparation-Kit-Text.zip">Download Preparation Kit Text</a>
-            <a href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Preparation-Kit-Text.zip.sha256">.sha256</a>
-          </div>
-        </div>
-
-        <div class="dist-card">
-          <div>
-            <span class="pill">Inspection Only</span>
-            <h3 style="margin-top:8px;">ExcelLens-v4.0.0-Source-TXT.zip</h3>
-            <p>Full source package exported as deterministic <code>.txt</code> files for security review and offline audit.</p>
-            <div class="file-meta">0.84 MB · SHA-256 verified</div>
-          </div>
-          <div class="card-actions">
-            <a class="btn btn-secondary" href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Source-TXT.zip">Download Source TXT</a>
-            <a href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Source-TXT.zip.sha256">.sha256</a>
-          </div>
-        </div>
+      <div class="section-header">
+        <span class="section-eyebrow">Get ExcelLens v4.0.0 Native Edition</span>
+        <h2>Simple offline deployment for Windows x64.</h2>
+        <p class="section-lead">
+          Requires Windows x64 and standard CPython 3.13 x64. Download the Windows application package and the text-only Preparation Kit below.
+        </p>
       </div>
 
-      <div class="install-box">
-        <h3>Compact Two-Step Installation (PowerShell)</h3>
-        <div class="install-steps">
-          <div class="step-panel">
-            <h4>1. Connected machine (single command)</h4>
-            <p>Verify both ZIPs, extract <code>Preparation-Kit-Text</code> into <code>.\Kit</code>, and build the private transfer archive (~648 MB):</p>
+      <div class="download-panel">
+        <div class="download-primary">
+          <div class="dl-item">
+            <h3>1. Windows Application Package</h3>
+            <p>Application code, offline installer (<code>Install.ps1</code>), launcher (<code>ExcelLens.cmd</code>), and bilingual guides (0.80 MB).</p>
+            <div class="dl-actions">
+              <a class="btn btn-primary" href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Windows.zip">Download Windows ZIP</a>
+              <a href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Windows.zip.sha256">SHA-256</a>
+            </div>
+          </div>
+
+          <div class="dl-item">
+            <h3>2. Preparation Kit (Text-Only)</h3>
+            <p>Exclusively genuine UTF-8 text files with single <code>.txt</code> extensions. Fetches and verifies pinned wheels, the native wheel, and Qt sources (0.13 MB).</p>
+            <div class="dl-actions">
+              <a class="btn btn-primary" href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Preparation-Kit-Text.zip">Download Preparation Kit Text</a>
+              <a href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Preparation-Kit-Text.zip.sha256">SHA-256</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="dl-secondary-bar">
+          <span>For security inspection only: <a href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Source-TXT.zip">ExcelLens-v4.0.0-Source-TXT.zip</a> (0.84 MB · <a href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Source-TXT.zip.sha256">.sha256</a>)</span>
+          <span>Full guides: <a href="INSTALL_EN.txt">INSTALL_EN.txt</a> · <a href="INSTALL_TR.txt">INSTALL_TR.txt</a></span>
+        </div>
+
+        <div class="setup-grid">
+          <div class="setup-step">
+            <h4>Step 1 — Prepare once on an authorized connected machine</h4>
+            <p>Verify both ZIP hashes, extract <code>Preparation-Kit-Text</code> into <code>.\Kit</code>, and build the verified offline transfer archive (~648 MB):</p>
             <pre><code>Expand-Archive .\ExcelLens-v4.0.0-Preparation-Kit-Text.zip .\Kit
 python -I -B .\Kit\Prepare-Offline_py.txt --output .\Transfer</code></pre>
           </div>
-          <div class="step-panel">
-            <h4>2. Offline machine (single command)</h4>
-            <p>Verify <code>ExcelLens-v4.0.0-Offline-PRIVATE.zip</code> and <code>Windows.zip</code>, extract both, and install locally:</p>
+          <div class="setup-step">
+            <h4>Step 2 — Install on your offline Windows machine</h4>
+            <p>Verify <code>ExcelLens-v4.0.0-Offline-PRIVATE.zip</code> and <code>Windows.zip</code>, extract both, and run the local installer:</p>
             <pre><code>Expand-Archive .\ExcelLens-v4.0.0-Offline-PRIVATE.zip .\Offline
 Expand-Archive .\ExcelLens-v4.0.0-Windows.zip .\App
 Set-Location .\App
@@ -244,92 +345,86 @@ Set-Location .\App
 .\ExcelLens.cmd</code></pre>
           </div>
         </div>
-        <p style="margin:12px 0 0;font-size:13.5px;color:var(--muted);">
-          Full instructions and hash-verification commands: <a href="INSTALL_EN.txt">INSTALL_EN.txt</a> · <a href="INSTALL_TR.txt">INSTALL_TR.txt</a>
-        </p>
       </div>
 
-      <details class="secondary">
-        <summary>v4.0.0 SHA-256 Checksums, Release Scope &amp; Changelog</summary>
-        <div class="details-body">
-          <div class="notice-box" style="margin-top:0;">
-            <strong>Release Scope (v4.0.0 Native Edition):</strong> Technical acceptance remained <code>HOLD</code>. Partial results and policy refusals are possible. W07 and W08 exceeded the cell budget. In the offscreen trial W03 took 35.81 s and W09 took 164.32 s; a separate manual W09 observation was 45 s under unmatched conditions. Formulas are never recalculated, and VBA macros or external links are never executed. See <a href="CHANGELOG.md.txt">CHANGELOG.md.txt</a>.
+      <div class="disclosures">
+        <details class="disclosure">
+          <summary>Release Limitations, Technical Details &amp; v4.0.0 SHA-256 Checksums</summary>
+          <div class="disclosure-body">
+            <div class="warn-note">
+              <strong>v4.0.0 Native Edition Release Scope:</strong> Technical acceptance remained <code>HOLD</code>. Partial results and policy refusals are possible. W07 and W08 exceeded the cell budget. In the offscreen trial, W03 took 35.81 s and W09 took 164.32 s; a separate manual W09 observation was 45 s under unmatched conditions. ExcelLens reads stored OOXML content only—it does not recalculate Excel formulas, execute VBA, follow external links, refresh Power Query, or support encrypted files, <code>.xls</code>, <code>.xlsb</code>, or templates. Native module identifier: <code>4.0.0.dev4</code> (build <code>40516af3b888a726</code>). See <a href="CHANGELOG.md.txt">CHANGELOG.md.txt</a>.
+            </div>
+            <div class="sha-table">
+              <div class="sha-row"><strong>ExcelLens-v4.0.0-Preparation-Kit-Text.zip</strong><code>c6deecad26df9d18343c8e1afaa4c5567cb8dd59744c3b917367ea6ef11b8228</code></div>
+              <div class="sha-row"><strong>excellens_native-4.0.0.dev4-cp313-cp313-win_amd64.whl</strong><code>09093b1e344a87836e344de503e98a5d2f3a779973ee780bfe6c337c1e70cec8</code></div>
+              <div class="sha-row"><strong>ExcelLens-v4.0.0-Windows.zip</strong><code>265e314bdbebd19bb384c4e80e297123393621af7a91a2653bec4b14a3fd0ed5</code></div>
+              <div class="sha-row"><strong>ExcelLens-v4.0.0-Source-TXT.zip</strong><code>c1b1415f419b49f2a96a2c94fb9797bc2f51e0d7b6131994bd2bb08afe93c734</code></div>
+              <div class="sha-row"><strong>ExcelLens-v4.0.0-Preparation-Kit-TXT.zip (archival)</strong><code>2343eb1bffb74729a3c056cf6862b2570b6312fe3b7752089fa8aa7d2c8d765f</code></div>
+              <div class="sha-row"><strong>ExcelLens-v4.0.0-Preparation-Kit.zip (archival)</strong><code>c6ce053f50ea40fd57559c6c9f2adcc58213ec7f0d37d78edadcbf412c8162fe</code></div>
+            </div>
           </div>
-          <div class="sha-list">
-            <div class="sha-row"><strong>ExcelLens-v4.0.0-Preparation-Kit-Text.zip</strong><code>c6deecad26df9d18343c8e1afaa4c5567cb8dd59744c3b917367ea6ef11b8228</code></div>
-            <div class="sha-row"><strong>excellens_native-4.0.0.dev4-cp313-cp313-win_amd64.whl</strong><code>09093b1e344a87836e344de503e98a5d2f3a779973ee780bfe6c337c1e70cec8</code></div>
-            <div class="sha-row"><strong>ExcelLens-v4.0.0-Windows.zip</strong><code>265e314bdbebd19bb384c4e80e297123393621af7a91a2653bec4b14a3fd0ed5</code></div>
-            <div class="sha-row"><strong>ExcelLens-v4.0.0-Source-TXT.zip</strong><code>c1b1415f419b49f2a96a2c94fb9797bc2f51e0d7b6131994bd2bb08afe93c734</code></div>
-            <div class="sha-row"><strong>ExcelLens-v4.0.0-Preparation-Kit-TXT.zip (archival)</strong><code>2343eb1bffb74729a3c056cf6862b2570b6312fe3b7752089fa8aa7d2c8d765f</code></div>
-            <div class="sha-row"><strong>ExcelLens-v4.0.0-Preparation-Kit.zip (archival)</strong><code>c6ce053f50ea40fd57559c6c9f2adcc58213ec7f0d37d78edadcbf412c8162fe</code></div>
-          </div>
-        </div>
-      </details>
+        </details>
 
-      <details class="secondary">
-        <summary>Classic (v3.3.0) &amp; Legacy Editions (v3.1.0, v3.0.0, v2.0.0)</summary>
-        <div class="details-body">
-          <p style="margin-top:0;color:var(--muted);">Previous self-contained Python editions remain available for archival verification and compatibility.</p>
-          <h4>Classic Edition — v3.3.0</h4>
-          <div class="sha-list">
-            <div class="sha-row">
-              <span><a href="https://github.com/furkzel/excellens/releases/download/v3.3.0/ExcelLens-v3.3.0-Windows.zip">ExcelLens-v3.3.0-Windows.zip</a> (83.98 MB · <a href="https://github.com/furkzel/excellens/releases/download/v3.3.0/ExcelLens-v3.3.0-Windows.zip.sha256">.sha256</a>)</span>
-              <code>c07f807041e025f69b4c0ba24757fcbf897e3fb420d1b32e606eb043778c3587</code>
+        <details class="disclosure">
+          <summary>Classic (v3.3.0) &amp; Legacy Editions (v3.1.0, v3.0.0, v2.0.0)</summary>
+          <div class="disclosure-body">
+            <p style="margin-top:0;color:var(--muted);">Previous self-contained Python editions remain available for archival verification and compatibility.</p>
+            <div class="sha-table">
+              <div class="sha-row">
+                <span><a href="https://github.com/furkzel/excellens/releases/download/v3.3.0/ExcelLens-v3.3.0-Windows.zip">ExcelLens-v3.3.0-Windows.zip</a> (Classic · 83.98 MB · <a href="https://github.com/furkzel/excellens/releases/download/v3.3.0/ExcelLens-v3.3.0-Windows.zip.sha256">.sha256</a>)</span>
+                <code>c07f807041e025f69b4c0ba24757fcbf897e3fb420d1b32e606eb043778c3587</code>
+              </div>
+              <div class="sha-row">
+                <span><a href="https://github.com/furkzel/excellens/releases/download/v3.3.0/ExcelLens-v3.3.0-Source-TXT.zip">ExcelLens-v3.3.0-Source-TXT.zip</a> (0.57 MB · <a href="https://github.com/furkzel/excellens/releases/download/v3.3.0/ExcelLens-v3.3.0-Source-TXT.zip.sha256">.sha256</a>)</span>
+                <code>0b4bf6d58ba136054edd594ee77424d7a0810c8acbc93ea7f6de0227d76bbbbf</code>
+              </div>
+              <div class="sha-row">
+                <span><a href="https://github.com/furkzel/excellens/releases/download/v3.3.0/ExcelLens-v3.3.0-Wheelhouse-Windows-x64.zip">ExcelLens-v3.3.0-Wheelhouse-Windows-x64.zip</a> (83.40 MB · <a href="https://github.com/furkzel/excellens/releases/download/v3.3.0/ExcelLens-v3.3.0-Wheelhouse-Windows-x64.zip.sha256">.sha256</a>)</span>
+                <code>43e31f3b6b1917f0bac70df3081d0301f19bb8f4616a09f9a39b9e442f9fc3b2</code>
+              </div>
+              <div class="sha-row">
+                <span><a href="https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Windows.zip">ExcelLens-v3.1.0-Windows.zip</a> (Legacy · 83.95 MB · <a href="https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Windows.zip.sha256">.sha256</a>)</span>
+                <code>38cc2608611ad2f798b0393e6777b1f22810b3d9d15ec98ce93ae0136211d5ed</code>
+              </div>
+              <div class="sha-row">
+                <span><a href="https://github.com/furkzel/excellens/releases/download/v3.0.0/ExcelLens-v3.0.0-Windows.zip">ExcelLens-v3.0.0-Windows.zip</a> (Legacy · 83.91 MB · <a href="https://github.com/furkzel/excellens/releases/download/v3.0.0/ExcelLens-v3.0.0-Windows.zip.sha256">.sha256</a>)</span>
+                <code>c1fe65a3639f19408714a4a8c861ed47ec5233e57bc3bf84ce73deb2a72d6270</code>
+              </div>
+              <div class="sha-row">
+                <span><a href="https://github.com/furkzel/excellens/releases/download/v2.0.0/ExcelLens-v2.0.0-Windows.zip">ExcelLens-v2.0.0-Windows.zip</a> (Legacy · 101.66 MB · <a href="https://github.com/furkzel/excellens/releases/download/v2.0.0/ExcelLens-v2.0.0-Windows.zip.sha256">.sha256</a>)</span>
+                <code>6f5980789577b3b190d1f421e4af2f61547b618a1ffe983d44c51a01fdb690ef</code>
+              </div>
             </div>
-            <div class="sha-row">
-              <span><a href="https://github.com/furkzel/excellens/releases/download/v3.3.0/ExcelLens-v3.3.0-Source-TXT.zip">ExcelLens-v3.3.0-Source-TXT.zip</a> (0.57 MB · <a href="https://github.com/furkzel/excellens/releases/download/v3.3.0/ExcelLens-v3.3.0-Source-TXT.zip.sha256">.sha256</a>)</span>
-              <code>0b4bf6d58ba136054edd594ee77424d7a0810c8acbc93ea7f6de0227d76bbbbf</code>
-            </div>
-            <div class="sha-row">
-              <span><a href="https://github.com/furkzel/excellens/releases/download/v3.3.0/ExcelLens-v3.3.0-Wheelhouse-Windows-x64.zip">ExcelLens-v3.3.0-Wheelhouse-Windows-x64.zip</a> (83.40 MB · <a href="https://github.com/furkzel/excellens/releases/download/v3.3.0/ExcelLens-v3.3.0-Wheelhouse-Windows-x64.zip.sha256">.sha256</a>)</span>
-              <code>43e31f3b6b1917f0bac70df3081d0301f19bb8f4616a09f9a39b9e442f9fc3b2</code>
-            </div>
+            <p style="margin:12px 0 0;font-size:13.5px;">
+              <a href="https://github.com/furkzel/excellens/releases" target="_blank" rel="noopener">Browse all releases on GitHub →</a>
+            </p>
           </div>
+        </details>
 
-          <h4 style="margin-top:16px;">Legacy Editions — v3.1.0, v3.0.0, v2.0.0</h4>
-          <div class="sha-list">
-            <div class="sha-row">
-              <span><a href="https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Windows.zip">ExcelLens-v3.1.0-Windows.zip</a> (83.95 MB · <a href="https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Windows.zip.sha256">.sha256</a>)</span>
-              <code>38cc2608611ad2f798b0393e6777b1f22810b3d9d15ec98ce93ae0136211d5ed</code>
-            </div>
-            <div class="sha-row">
-              <span><a href="https://github.com/furkzel/excellens/releases/download/v3.0.0/ExcelLens-v3.0.0-Windows.zip">ExcelLens-v3.0.0-Windows.zip</a> (83.91 MB · <a href="https://github.com/furkzel/excellens/releases/download/v3.0.0/ExcelLens-v3.0.0-Windows.zip.sha256">.sha256</a>)</span>
-              <code>c1fe65a3639f19408714a4a8c861ed47ec5233e57bc3bf84ce73deb2a72d6270</code>
-            </div>
-            <div class="sha-row">
-              <span><a href="https://github.com/furkzel/excellens/releases/download/v2.0.0/ExcelLens-v2.0.0-Windows.zip">ExcelLens-v2.0.0-Windows.zip</a> (101.66 MB · <a href="https://github.com/furkzel/excellens/releases/download/v2.0.0/ExcelLens-v2.0.0-Windows.zip.sha256">.sha256</a>)</span>
-              <code>6f5980789577b3b190d1f421e4af2f61547b618a1ffe983d44c51a01fdb690ef</code>
+        <details class="disclosure">
+          <summary>Licensing &amp; Third-Party Notices</summary>
+          <div class="disclosure-body">
+            <p style="margin-top:0;">ExcelLens uses PySide6 and Shiboken under LGPLv3 (retain the matching Qt and PySide source archives in <code>sources/</code> alongside offline distributions) and includes Rust/Calamine third-party notices.</p>
+            <div class="notice-links">
+              <a href="LICENSE.txt">LICENSE.txt</a>
+              <a href="THIRD_PARTY_NOTICES.txt">THIRD_PARTY_NOTICES.txt</a>
+              <a href="NATIVE_THIRD_PARTY_NOTICES.txt">NATIVE_THIRD_PARTY_NOTICES.txt</a>
+              <a href="RUST_LIBRARY_NOTICES.txt">RUST_LIBRARY_NOTICES.txt</a>
+              <a href="CALAMINE_NOTICES.txt">CALAMINE_NOTICES.txt</a>
+              <a href="LGPL-3.0.txt">LGPL-3.0.txt</a>
+              <a href="GPL-3.0.txt">GPL-3.0.txt</a>
+              <a href="CHANGELOG.md.txt">CHANGELOG.md.txt</a>
             </div>
           </div>
-          <p style="margin:12px 0 0;font-size:13px;">
-            <a href="https://github.com/furkzel/excellens/releases" target="_blank" rel="noopener">Browse all releases on GitHub →</a>
-          </p>
-        </div>
-      </details>
-
-      <details class="secondary">
-        <summary>Licensing &amp; Third-Party Notices</summary>
-        <div class="details-body">
-          <p style="margin-top:0;">ExcelLens uses PySide6 and Shiboken under LGPLv3 (retain the matching Qt and PySide source archives in <code>sources/</code> alongside offline distributions) and includes Rust/Calamine third-party notices.</p>
-          <div class="notice-links">
-            <a href="LICENSE.txt">LICENSE.txt</a>
-            <a href="THIRD_PARTY_NOTICES.txt">THIRD_PARTY_NOTICES.txt</a>
-            <a href="NATIVE_THIRD_PARTY_NOTICES.txt">NATIVE_THIRD_PARTY_NOTICES.txt</a>
-            <a href="RUST_LIBRARY_NOTICES.txt">RUST_LIBRARY_NOTICES.txt</a>
-            <a href="CALAMINE_NOTICES.txt">CALAMINE_NOTICES.txt</a>
-            <a href="LGPL-3.0.txt">LGPL-3.0.txt</a>
-            <a href="GPL-3.0.txt">GPL-3.0.txt</a>
-            <a href="CHANGELOG.md.txt">CHANGELOG.md.txt</a>
-          </div>
-        </div>
-      </details>
+        </details>
+      </div>
     </div>
   </section>
 </main>
 
 <footer>
   <div class="container footer-row">
-    <span>ExcelLens 4.0.0 Native Edition · Offline Read-Only Workbook Inspection</span>
+    <span>ExcelLens · Offline Read-Only Workbook Inspection for Windows x64</span>
     <span>
       <a href="https://github.com/furkzel/excellens" target="_blank" rel="noopener">GitHub</a> ·
       <a href="tr.html" lang="tr">Türkçe</a> ·

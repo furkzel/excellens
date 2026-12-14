@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ExcelLens 4.0.0 Native Edition — Çevrimdışı Çalışma Kitabı İnceleme ve Veri Zekası</title>
-  <meta name="description" content="ExcelLens 4.0.0 Native Edition: Dondurulmuş Rust yerel motoruyla beş çalışma alanında (Genel Bakış, Gezgin, X-Ray, Bağımlılıklar, Veri Stüdyosu) çalışan çevrimdışı, salt okunur Windows x64 uygulaması.">
+  <title>ExcelLens — Excel hücreleri gösterir. ExcelLens arkalarındaki sistemi ortaya çıkarır.</title>
+  <meta name="description" content="ExcelLens v4.0.0 Native Edition: Karmaşık .xlsx ve .xlsm çalışma kitaplarını Windows x64 üzerinde yapısal, görsel ve tamamen çevrimdışı inceleyin.">
   <link rel="icon" href="excellens.svg" type="image/svg+xml">
   <link rel="stylesheet" href="site.css">
 </head>
@@ -14,229 +14,330 @@
 <header>
   <div class="container nav">
     <a class="brand" href="#top">
-      <img src="excellens.svg" alt="" width="28" height="28">
+      <span class="brand-mark"><img src="excellens.svg" alt="" width="28" height="28"></span>
       <span>ExcelLens</span>
-      <span class="pill">v4.0.0 Native</span>
+      <span class="edition-tag">v4.0.0 Native</span>
     </a>
     <nav class="nav-links" aria-label="Birincil">
+      <a class="hide-sm" href="#problem">Neden ExcelLens</a>
       <a class="hide-sm" href="#workspaces">Çalışma Alanları</a>
       <a class="hide-sm" href="#architecture">Mimari</a>
-      <a class="hide-sm" href="#screenshots">Ekran Görüntüleri</a>
-      <a href="#download">İndir</a>
+      <a class="nav-cta" href="#download">İndir</a>
       <a class="hide-sm" href="https://github.com/furkzel/excellens" target="_blank" rel="noopener">GitHub</a>
-      <a class="lang-link" href="index.html" lang="en">English</a>
+      <a class="lang-pill" href="index.html" lang="en">English</a>
     </nav>
   </div>
 </header>
 
 <main id="main">
   <section class="hero">
-    <div class="container hero-grid">
-      <div>
-        <span class="pill">v4.0.0 Native Edition · Rust Motoru 4.0.0.dev4</span>
-        <h1>Karmaşık Excel çalışma kitaplarını yapısal, görsel ve tamamen çevrimdışı inceleyin.</h1>
+    <div class="container">
+      <div class="hero-inner">
+        <span class="eyebrow">ExcelLens v4.0.0 Native Edition · Windows x64</span>
+        <h1>Excel hücreleri gösterir. ExcelLens arkalarındaki sistemi ortaya çıkarır.</h1>
         <p class="lead">
-          ExcelLens; Excel'i açmadan, formülleri yeniden hesaplamadan ve makro çalıştırmadan <code>.xlsx</code> ve <code>.xlsm</code> paketlerini okur. Dondurulmuş Dev5 Rust yerel motoruyla üretilen ortak anlık görüntü, Windows x64 üzerinde beş analiz çalışma alanını besler.
+          Tanımadığınız bir çalışma kitabını denetlemek için onlarca gizli sekmeyi tek tek gezmeniz veya makroları çalıştırma riskini almanız gerekmez. ExcelLens <code>.xlsx</code> ve <code>.xlsm</code> dosyalarını salt okunur ve tamamen çevrimdışı açarak yapıyı, formülleri, veri kalitesini ve ilişkileri tek bir paylaşılan ortamda haritalar.
         </p>
         <div class="cta-row">
           <a class="btn btn-primary" href="#download">v4.0.0 Native Edition İndir</a>
-          <a class="btn btn-secondary" href="#workspaces">5 Çalışma Alanını Keşfet</a>
-          <a class="btn btn-secondary" href="https://github.com/furkzel/excellens/releases/tag/v4.0.0" target="_blank" rel="noopener">Sürüm Notları</a>
+          <a class="btn btn-ghost" href="#workspaces">Beş Çalışma Alanını Keşfet</a>
         </div>
-        <div class="trust-strip">
+        <div class="trust-bar">
           <span>%100 Çevrimdışı ve Yerel</span>
-          <span>Salt Okunur OOXML İncelemesi</span>
           <span>Makro veya Dış Bağlantı Çalıştırmaz</span>
-          <span>Rust Yerel Motor (4.0.0.dev4)</span>
-          <span>SHA-256 Doğrulamalı · EN / TR</span>
+          <span>Salt Okunur Çalışma Kitabı İncelemesi</span>
+          <span>SHA-256 Doğrulamalı Paketler</span>
         </div>
       </div>
-      <div class="hero-preview">
-        <img src="screenshots/v321_overview_midnight_tr.png" alt="Midnight Koyu tema ve Türkçe arayüzde ExcelLens Genel Bakış">
-        <div class="caption">Tek ekranlı Precision Bento Genel Bakış (Midnight Koyu) — sentetik çok sayfalı çalışma kitabı</div>
+
+      <figure class="hero-frame">
+        <img src="screenshots/v321_overview_midnight_tr.png" alt="Midnight Koyu tema ve Türkçe arayüzde yapısal sağlık, bileşim ve öncelikli bulguları gösteren ExcelLens Genel Bakış">
+        <figcaption class="frame-caption">
+          <span>Precision Bento Genel Bakış (Midnight Koyu) — sentetik çok sayfalı çalışma kitabı</span>
+          <span class="prov-pill">Geçmiş Arayüz · v3.2.1</span>
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="problem" class="section">
+    <div class="container">
+      <div class="section-header">
+        <span class="section-eyebrow">Devralınan Çalışma Kitaplarının Gizli Maliyeti</span>
+        <h2>Elektronik tablolar kritik sistemlere dönüşür—ama bir mimari planı olmadan.</h2>
+        <p class="section-lead">
+          Finansal modeller, operasyon takip tabloları ve düzenleyici şablonlar yıllar içinde onlarca düzenlemeden geçer. Böyle bir dosyayı devraldığınızda ızgara yalnızca tekil hücreleri gösterir; onları bir arada tutan yapıyı göstermez.
+        </p>
+      </div>
+
+      <div class="contrast-grid">
+        <div class="contrast-col">
+          <h3>Bir elektronik tablo ızgarasının gizledikleri</h3>
+          <p>Karmaşık bir çalışma kitabını doğrudan Excel'de açmak sizi sekmeleri tek tek incelemeye zorlar ve istemeden yeniden hesaplama riskini doğurur.</p>
+          <ul>
+            <li>Dağınık tablolar, gizli sayfalar ve kullanılan aralığı bozan eski biçimlendirme kalıntıları.</li>
+            <li>Sayfalar arası formül zincirleri, elle yazılmış sabit değerler ve eksik önbellek sonuçları.</li>
+            <li>Şema diyagramı olmadan sayfalara dağılmış kırık veya belirsiz tablo birleşimleri.</li>
+          </ul>
+        </div>
+        <div class="contrast-col accent-rule">
+          <h3>ExcelLens'in netleştirdikleri</h3>
+          <p>ExcelLens çalışma kitabının altındaki paketi statik olarak okur ve beş uzman görünümde birleşik, salt okunur bir model sunar.</p>
+          <ul>
+            <li>Her sayfanın, bölgenin, formül ailesinin ve öncelikli bulgunun yapısal haritası.</li>
+            <li>Tek bir hücreyi değiştirmeden veya yeniden hesaplamadan etkileşimli öncül-bağımlı soy ağacı.</li>
+            <li>Çıkarılan temiz tablolar üzerinde istatistiksel profilleme, anahtar keşfi ve yerel salt okunur SQL.</li>
+          </ul>
+        </div>
       </div>
     </div>
   </section>
 
-  <section id="workspaces">
+  <section id="workspaces" class="section glacier">
     <div class="container">
-      <h2>Beş Odaklı Çalışma Alanı</h2>
-      <p class="section-sub">
-        Ortak bir anlık görüntü tüm görünümleri besler; böylece sekmeler arasında geçerken kaynak dosya yeniden açılmadan veya değiştirilmeden ayrıştırılmış yapı ve gözlemler yeniden kullanılır.
-      </p>
-      <div class="grid">
-        <div class="card">
-          <span class="ws-badge">Çalışma Alanı 1</span>
-          <h3>Genel Bakış (Overview)</h3>
-          <p>Dosya kapsamı, kısıtlı sayfa göstergeleri, kitap bileşimi ve Geçici/Gizli dürüstlüğüne sahip danışmanlık amaçlı Yapısal Sağlık Puanı (0–100) sunan tek ekranlı Precision Bento özeti.</p>
-        </div>
-        <div class="card">
-          <span class="ws-badge">Çalışma Alanı 2</span>
-          <h3>Gezgin (Explorer)</h3>
-          <p>Ctrl+G ile hücrelerdeki görünen değer, formül ve kayıtlı önbelleği inceleyin; özgün satır numaralarını koruyan tahribatsız sıralama/süzme, statik AST açıklaması ve Yalnızca Değer XLSX dışa aktarımı kullanın.</p>
-        </div>
-        <div class="card">
-          <span class="ws-badge">Çalışma Alanı 3</span>
-          <h3>X-Ray</h3>
-          <p>Gerçek sayfa koordinatlarında 12 görselleştirme katmanı, algılanan tablo bölgeleri, incelenmemiş taralı sınırlar, uyarlanabilir cetveller ve PNG/SVG dışa aktarım ile seyrek-karo yapısal anatomi.</p>
-        </div>
-        <div class="card">
-          <span class="ws-badge">Çalışma Alanı 4</span>
-          <h3>Bağımlılıklar (Dependencies)</h3>
-          <p>En Kısa Yol Bulucu, Brandes darboğaz puanı, SCC döngü algılama, bölge/nesne kenarları ve çözümlenemeyen veya dış başvuruların ayrı takibi ile Öncül → Bağımlı bağımlılık grafiği.</p>
-        </div>
-        <div class="card">
-          <span class="ws-badge">Çalışma Alanı 5</span>
-          <h3>Veri Stüdyosu (Data Studio)</h3>
-          <p>Uyarlanabilir istatistiksel profilleme, aday anahtar ve kapsama keşifli etkileşimli ilişkisel ERD, tahribatsız dönüşümler, 4 modlu dışa aktarım ve yerel salt okunur SQL Gezgini.</p>
-        </div>
+      <div class="section-header">
+        <span class="section-eyebrow">Beş Bütünleşik Çalışma Alanı</span>
+        <h2>Tek paylaşılan anlık görüntü. Onu anlamanın beş yolu.</h2>
+        <p class="section-lead">
+          Çalışma kitabını bir kez açın. Her çalışma alanı aynı doğrulanmış, salt okunur anlık görüntüden beslenir; böylece genel sağlık özetinden tek bir hücreye veya ilişkisel diyagrama geçmek anlıktır.
+        </p>
+      </div>
+
+      <div class="provenance-note">
+        <strong>Ekran Görüntüsü Kaynağı:</strong> Aşağıdaki uygulama ekran görüntüleri, sentetik çok sayfalı çalışma kitapları üzerinde çalışan ExcelLens v3.2.1 ve v3.3.0 sürümlerinden alınmış gerçek görüntülerdir. v4.0.0 Native Edition, bu beş çalışma alanlı masaüstü arayüzünü yeni Rust ayrıştırma motoru üzerinde korur; henüz ayrı v4.0.0 arayüz ekran görüntüsü yayımlanmamıştır.
+      </div>
+
+      <div class="spreads">
+        <!-- 01 Overview -->
+        <article class="spread">
+          <div class="spread-copy">
+            <span class="ws-num">01 · Genel Bakış</span>
+            <h3>Çalışma kitabı sağlığını, kapsamını ve öncelikleri tek ekranda görün.</h3>
+            <p>
+              Ham satırlara dalmadan önce Genel Bakış dosyanın içinde ne olduğunu, nelerin incelendiğini ve dikkatin ilk nereye verilmesi gerektiğini gösterir.
+            </p>
+            <ul class="spread-list">
+              <li>Kapsam kısıtlı olduğunda şeffaf Geçici veya Gizli durumlarıyla birlikte danışmanlık amaçlı Yapısal Sağlık Puanı (0–100).</li>
+              <li>Veri tabloları, formül sayfaları, pivotlar ve kısıtlı sekmeler arasında kitap bileşimi dağılımı.</li>
+              <li>Doğrudan ilgili sayfaya veya bölgeye bağlanan Öncelikli Bulgular çekmecesi.</li>
+            </ul>
+          </div>
+          <div class="spread-media">
+            <figure class="shot-frame">
+              <img src="screenshots/v321_overview_glacier.png" alt="Glacier Açık temada ExcelLens Genel Bakış çalışma alanı" loading="lazy">
+              <figcaption>
+                <span>Genel Bakış · Glacier Açık tema</span>
+                <span class="prov-pill light">Geçmiş Arayüz · v3.2.1</span>
+              </figcaption>
+            </figure>
+          </div>
+        </article>
+
+        <!-- 02 Explorer -->
+        <article class="spread reverse">
+          <div class="spread-copy">
+            <span class="ws-num">02 · Gezgin</span>
+            <h3>Değerleri, formülleri ve kayıtlı sonuçları dosyayı değiştirmeden inceleyin.</h3>
+            <p>
+              Herhangi bir koordinata doğrudan atlayın, hücrenin gösterdiği değeri altındaki formül ve kayıtlı önbellekle karşılaştırın ve güvenle süzün.
+            </p>
+            <ul class="spread-list">
+              <li>Tahribatsız Çalışma Görünümü, özgün Excel satır numaralarını koruyarak sıralama ve süzme yapmanızı sağlar.</li>
+              <li>Gerçek sıfır, boş hücre, boş metin, hata ve eksik formül önbelleğini birbirinden ayırır.</li>
+              <li>Eşzamanlı sayfa mini haritası ve Yalnızca Değer XLSX dışa aktarımıyla birlikte anlaşılır formül açıklamaları sunar.</li>
+            </ul>
+          </div>
+          <div class="spread-media">
+            <figure class="shot-frame">
+              <img src="screenshots/v321_explorer_working_view.png" alt="Mini harita ve Hücre Denetçisi ile ExcelLens Gezgin Çalışma Görünümü" loading="lazy">
+              <figcaption>
+                <span>Gezgin · Çalışma Görünümü, Mini Harita ve Hücre Denetçisi</span>
+                <span class="prov-pill light">Geçmiş Arayüz · v3.2.1</span>
+              </figcaption>
+            </figure>
+          </div>
+        </article>
+
+        <!-- 03 X-Ray -->
+        <article class="spread">
+          <div class="spread-copy">
+            <span class="ws-num">03 · X-Ray</span>
+            <h3>Geniş çalışma sayfalarının mekânsal anatomisini ortaya çıkarın.</h3>
+            <p>
+              Binlerce boş sütun arasında kaydırmak yerine X-Ray, dolu bölgeleri, formül bloklarını ve aykırılıkları gerçek sayfa koordinatlarına eşler.
+            </p>
+            <ul class="spread-list">
+              <li>On iki görsel katman; tabloları, başlıkları, parametre bloklarını, formülleri, hataları ve eksik önbellekleri vurgular.</li>
+              <li>Bölgeye Odaklan yakınlaştırması ve incelenmemiş sınır göstergeleriyle uyarlanabilir Excel sütun/satır cetvelleri.</li>
+              <li>Dokümantasyon ve inceleme onayı için tek tıkla PNG ve SVG dışa aktarım.</li>
+            </ul>
+          </div>
+          <div class="spread-media">
+            <figure class="shot-frame">
+              <img src="screenshots/v321_xray_architecture.png" alt="Sayfa bölgelerini ve cetvelleri gösteren ExcelLens Mimari X-Ray" loading="lazy">
+              <figcaption>
+                <span>X-Ray · Bileşik Mimari Haritası</span>
+                <span class="prov-pill light">Geçmiş Arayüz · v3.2.1</span>
+              </figcaption>
+            </figure>
+          </div>
+        </article>
+
+        <!-- 04 Dependencies -->
+        <article class="spread reverse">
+          <div class="spread-copy">
+            <span class="ws-num">04 · Bağımlılıklar</span>
+            <h3>Sayıların sayfalar arasında nasıl aktığını izleyin—ve nerede koptuğunu görün.</h3>
+            <p>
+              Hücre referanslarını tek tek elle denetlemeden herhangi bir özet metriği girdi tablolarına kadar geriye veya hedef raporlara doğru ileriye izleyin.
+            </p>
+            <ul class="spread-list">
+              <li>Herhangi iki sayfa arasında en kısa yol bulucu ile net Öncül → Bağımlı yönlendirmesi.</li>
+              <li>Döngüsel zincirleri, merkezi darboğaz sayfalarını ve pivot veya nesne bağlantılarını öne çıkarır.</li>
+              <li>Hedefli denetim için çözümlenemeyen, dinamik ve dış çalışma kitabı başvurularını ayrı izler.</li>
+            </ul>
+          </div>
+          <div class="spread-media">
+            <figure class="shot-frame">
+              <img src="screenshots/v32_dependencies.png" alt="ExcelLens Bağımlılıklar grafiği çalışma alanı" loading="lazy">
+              <figcaption>
+                <span>Bağımlılıklar · Sayfa ve Soy Ağacı Grafiği</span>
+                <span class="prov-pill light">Geçmiş Arayüz · v3.2</span>
+              </figcaption>
+            </figure>
+          </div>
+        </article>
+
+        <!-- 05 Data Studio -->
+        <article class="spread">
+          <div class="spread-copy">
+            <span class="ws-num">05 · Veri Stüdyosu</span>
+            <h3>Sütunları profilleyin, tablo anahtarlarını keşfedin ve yerel SQL ile sorgulayın.</h3>
+            <p>
+              Algılanan çalışma kitabı bölgelerini profilleyebileceğiniz, birleştirebileceğiniz, tahribatsız dönüştürebileceğiniz ve çevrimdışı sorgulayabileceğiniz yapılandırılmış veri kümelerine dönüştürün.
+            </p>
+            <ul class="spread-list">
+              <li>Histogramlar, kutu grafikleri, çeyreklikler ve açık değer durumu sayımlarıyla istatistiksel profilleme.</li>
+              <li>Aday anahtar ve birleşim kapsamı kanıtlarıyla etkileşimli İlişkisel Varlık-İlişki Diyagramı (ERD).</li>
+              <li>Tahribatsız dönüşüm önizlemeleri, 4 modlu dışa aktarım (SQLite, XLSX, CSV, JSON) ve yerel salt okunur SQL Gezgini.</li>
+            </ul>
+          </div>
+          <div class="spread-media">
+            <div class="media-stack">
+              <figure class="shot-frame">
+                <img src="screenshots/v330_data_studio_profile.png" alt="Histogram ve kutu grafiği ile ExcelLens Veri Stüdyosu istatistiksel profili" loading="lazy">
+                <figcaption>
+                  <span>Veri Stüdyosu · İstatistiksel Profil</span>
+                  <span class="prov-pill light">Geçmiş Arayüz · v3.3.0</span>
+                </figcaption>
+              </figure>
+              <figure class="shot-frame">
+                <img src="screenshots/v330_data_studio_relations.png" alt="ExcelLens Veri Stüdyosu Etkileşimli İlişkisel ERD" loading="lazy">
+                <figcaption>
+                  <span>Veri Stüdyosu · Etkileşimli İlişkisel ERD</span>
+                  <span class="prov-pill light">Geçmiş Arayüz · v3.3.0</span>
+                </figcaption>
+              </figure>
+            </div>
+          </div>
+        </article>
+
+        <!-- Bilingual & Midnight Theme -->
+        <article class="spread reverse">
+          <div class="spread-copy">
+            <span class="ws-num">Glacier ve Midnight · EN / TR</span>
+            <h3>İngilizce ve Türkçe uzun inceleme oturumları için tasarlandı.</h3>
+            <p>
+              Glacier Açık ve yüksek kontrastlı Midnight Koyu temaları arasında geçiş yapın; çalışma alanları, bulgular ve kılavuzlarda eksiksiz Türkçe ve İngilizce yerelleştirmeden yararlanın.
+            </p>
+          </div>
+          <div class="spread-media">
+            <figure class="shot-frame">
+              <img src="screenshots/v321_overview_midnight_tr.png" alt="Türkçe yerelleştirmeli ExcelLens Midnight Koyu tema" loading="lazy">
+              <figcaption>
+                <span>Midnight Koyu · Eksiksiz Türkçe Yerelleştirme</span>
+                <span class="prov-pill light">Geçmiş Arayüz · v3.2.1</span>
+              </figcaption>
+            </figure>
+          </div>
+        </article>
       </div>
     </div>
   </section>
 
-  <section id="architecture" class="alt">
+  <section id="architecture" class="section midnight">
     <div class="container">
-      <h2>Yerel Motor ve Yerel-Öncelikli Mimari</h2>
-      <p class="section-sub">
-        Standart CPython 3.13 x64 çalıştıran düzenlenmiş, hava boşluklu ve güvenlik odaklı Windows x64 ortamları için tasarlandı.
-      </p>
-      <div class="grid-3">
-        <div class="card">
-          <h3>Dondurulmuş Rust Yerel Motoru</h3>
-          <p><code>excellens_native</code> (<code>4.0.0.dev4</code>, derleme <code>40516af3b888a726</code>), sıkı Python politika ve erişim denetimlerini korurken OOXML ayrıştırmasını ve ortak anlık görüntü oluşturmayı hızlandırır.</p>
+      <div class="section-header">
+        <span class="section-eyebrow">Düzenlenmiş ve Hava Boşluklu Ortamlar İçin</span>
+        <h2>Yerel hız. Dürüst sınırlar. Sıfır dışa giden trafik.</h2>
+        <p class="section-lead">
+          ExcelLens v4.0.0 Native Edition, Windows x64 için derlenmiş bir Rust ayrıştırma motorunu yerel-öncelikli bir Python masaüstü kabuğuyla birleştirir.
+        </p>
+      </div>
+
+      <div class="pillar-grid">
+        <div class="pillar">
+          <h3>Rust Yerel Motoru</h3>
+          <p>Dondurulmuş Rust yerel modülü, sıkı Python erişim ve politika denetimlerini korurken çalışma kitabı paketi ayrıştırmasını ve ortak anlık görüntü oluşturmayı hızlandırır.</p>
         </div>
-        <div class="card">
+        <div class="pillar">
           <h3>Uyarlanabilir Kaynak Yönetimi</h3>
-          <p>Sınırlı hücre ve bellek bütçeleri analizi öngörülebilir tutar. Sınırları aşan çalışma kitapları veya kapsamlar sessiz kırpma yerine açık Kısmi sonuç veya ret bildirir.</p>
+          <p>Sınırlı hücre ve bellek bütçeleri iş istasyonu kararlılığını korur. Bir çalışma kitabı güvenli sınırları aştığında sessizce kırpmak yerine açık kısmi kapsam veya ret bildirir.</p>
         </div>
-        <div class="card">
+        <div class="pillar">
           <h3>Tasarımdan Çevrimdışı ve Salt Okunur</h3>
-          <p>Telemetri yok, bulut yüklemesi yok; VBA, Power Query veya dış bağlantı çalıştırmaz. Kurulan bağımlılıklar SHA-256 ile sabitlenir ve çevrimdışı wheelhouse üzerinden yerel olarak doğrulanır.</p>
+          <p>Bulut yüklemesi yok, telemetri yok; makro, Power Query veya dış bağlantı çalıştırmaz. Tüm bağımlılıklar SHA-256 ile sabitlenir ve doğrulanmış yerel wheelhouse üzerinden kurulur.</p>
         </div>
       </div>
     </div>
   </section>
 
-  <section id="screenshots">
+  <section id="download" class="section glacier">
     <div class="container">
-      <h2>Uygulama Ekran Görüntüleri</h2>
-      <p class="section-sub">
-        Kaynak veriyi değiştirmeden veya yeniden hesaplamadan sentetik çok sayfalı çalışma kitapları üzerinde çalışan ExcelLens'ten doğrudan alınmıştır.
-      </p>
-      <div class="shots">
-        <figure class="shot">
-          <img src="screenshots/v321_overview_glacier.png" alt="Glacier Açık temada ExcelLens Genel Bakış" loading="lazy">
-          <figcaption>
-            <strong>Genel Bakış — Precision Bento (Glacier Açık)</strong>
-            <span>Yapısal Sağlık Puanı, kompakt göstergeler, kitap bileşimi, Formül/Mimari özeti ve Öncelikli Bulgular çekmecesi.</span>
-          </figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="screenshots/v321_xray_architecture.png" alt="Excel sütun ve satır cetvelli ExcelLens Mimari X-Ray" loading="lazy">
-          <figcaption>
-            <strong>X-Ray — Otomatik Bileşik Mimari</strong>
-            <span>Bölgeleri, başlık vurgularını, formül/önbelleksiz/hata karolarını, uyarlanabilir cetvelleri ve PNG/SVG dışa aktarımını gösterir.</span>
-          </figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="screenshots/v321_explorer_working_view.png" alt="Mini harita ve Hücre Denetçisi ile ExcelLens Gezgin Çalışma Görünümü" loading="lazy">
-          <figcaption>
-            <strong>Gezgin — Çalışma Görünümü, Mini Harita ve Denetçi</strong>
-            <span>Özgün Excel satır numaralarını koruyan sıralama/süzme, Yalnızca Değer XLSX dışa aktarımı, senkron mini harita ve statik AST formül açıklaması.</span>
-          </figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="screenshots/v32_dependencies.png" alt="ExcelLens Bağımlılıklar grafiği çalışma alanı" loading="lazy">
-          <figcaption>
-            <strong>Bağımlılıklar — Öncül ve Soy Ağacı Grafiği</strong>
-            <span>Öncül → Bağımlı ilişkilerini, en kısa yolları, döngüleri ve dış veya çözümlenemeyen formül başvurularını izler.</span>
-          </figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="screenshots/v330_data_studio_profile.png" alt="ExcelLens Veri Stüdyosu istatistiksel profili" loading="lazy">
-          <figcaption>
-            <strong>Veri Stüdyosu — Uyarlanabilir İstatistiksel Profil</strong>
-            <span>Açık değer durumu semantiği, histogramlar, kutu grafikleri, çeyreklikler, kategorik dağılımlar ve isteğe bağlı korelasyon ısı haritaları.</span>
-          </figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="screenshots/v330_data_studio_relations.png" alt="ExcelLens Veri Stüdyosu Etkileşimli İlişkisel ERD" loading="lazy">
-          <figcaption>
-            <strong>Veri Stüdyosu — Etkileşimli İlişkisel ERD</strong>
-            <span>Tekil ve bileşik aday anahtarları, kapsama bağımlılıklarını, kardinalite uyarılarını ve fonksiyonel bağımlılıkları PNG/SVG dışa aktarımla sunar.</span>
-          </figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="screenshots/v321_overview_midnight_tr.png" alt="Türkçe yerelleştirmeli ExcelLens Midnight Koyu tema" loading="lazy">
-          <figcaption>
-            <strong>Midnight Koyu Tema ve İki Dilli Arayüz (EN / TR)</strong>
-            <span>Tüm kartlarda, bulgularda ve önerilerde yüksek kontrastlı Midnight renkleri ile tam Türkçe ve İngilizce yerelleştirme.</span>
-          </figcaption>
-        </figure>
-      </div>
-    </div>
-  </section>
-
-  <section id="download" class="alt">
-    <div class="container">
-      <h2>v4.0.0 Native Edition İndir</h2>
-      <p class="section-sub">
-        Windows x64 ve standart CPython 3.13 x64 gerekir. Hem Windows uygulama ZIP dosyasını hem de Preparation Kit Text ZIP dosyasını indirin.
-      </p>
-
-      <div class="dist-grid">
-        <div class="dist-card featured">
-          <div>
-            <span class="pill">Birincil · Uygulama</span>
-            <h3 style="margin-top:8px;">ExcelLens-v4.0.0-Windows.zip</h3>
-            <p>Uygulama kaynağı, çevrimdışı kurucu (<code>Install.ps1</code>), başlatıcı (<code>ExcelLens.cmd</code>) ve EN/TR kılavuzlar.</p>
-            <div class="file-meta">0.80 MB · SHA-256 doğrulamalı</div>
-          </div>
-          <div class="card-actions">
-            <a class="btn btn-primary" href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Windows.zip">Windows ZIP İndir</a>
-            <a href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Windows.zip.sha256">.sha256</a>
-          </div>
-        </div>
-
-        <div class="dist-card featured">
-          <div>
-            <span class="pill">Birincil · Hazırlık Paketi</span>
-            <h3 style="margin-top:8px;">ExcelLens-v4.0.0-Preparation-Kit-Text.zip</h3>
-            <p>Yalnızca tek <code>.txt</code> uzantılı gerçek UTF-8 metin dosyaları içerir. Sabitlenmiş PyPI paketlerini, GitHub sürümünden yerel wheel paketini ve Qt kaynaklarını indirip doğrular.</p>
-            <div class="file-meta">0.13 MB · SHA-256 doğrulamalı</div>
-          </div>
-          <div class="card-actions">
-            <a class="btn btn-primary" href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Preparation-Kit-Text.zip">Preparation Kit Text İndir</a>
-            <a href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Preparation-Kit-Text.zip.sha256">.sha256</a>
-          </div>
-        </div>
-
-        <div class="dist-card">
-          <div>
-            <span class="pill">Yalnızca İnceleme</span>
-            <h3 style="margin-top:8px;">ExcelLens-v4.0.0-Source-TXT.zip</h3>
-            <p>Güvenlik incelemesi ve çevrimdışı denetim için deterministik <code>.txt</code> dosyaları olarak dışa aktarılmış tam kaynak paketi.</p>
-            <div class="file-meta">0.84 MB · SHA-256 doğrulamalı</div>
-          </div>
-          <div class="card-actions">
-            <a class="btn btn-secondary" href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Source-TXT.zip">Source TXT İndir</a>
-            <a href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Source-TXT.zip.sha256">.sha256</a>
-          </div>
-        </div>
+      <div class="section-header">
+        <span class="section-eyebrow">ExcelLens v4.0.0 Native Edition Edinin</span>
+        <h2>Windows x64 için basit çevrimdışı kurulum.</h2>
+        <p class="section-lead">
+          Windows x64 ve standart CPython 3.13 x64 gerekir. Aşağıdan Windows uygulama paketini ve yalnızca metin dosyaları içeren Preparation Kit paketini indirin.
+        </p>
       </div>
 
-      <div class="install-box">
-        <h3>Kompakt İki Adımlı Kurulum (PowerShell)</h3>
-        <div class="install-steps">
-          <div class="step-panel">
-            <h4>1. İnternete bağlı bilgisayar (tek komut)</h4>
-            <p>İki ZIP'i doğrulayın, <code>Preparation-Kit-Text</code> arşivini <code>.\Kit</code> klasörüne açın ve özel aktarım arşivini (~648 MB) oluşturun:</p>
+      <div class="download-panel">
+        <div class="download-primary">
+          <div class="dl-item">
+            <h3>1. Windows Uygulama Paketi</h3>
+            <p>Uygulama kodu, çevrimdışı kurucu (<code>Install.ps1</code>), başlatıcı (<code>ExcelLens.cmd</code>) ve iki dilli kılavuzlar (0.80 MB).</p>
+            <div class="dl-actions">
+              <a class="btn btn-primary" href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Windows.zip">Windows ZIP İndir</a>
+              <a href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Windows.zip.sha256">SHA-256</a>
+            </div>
+          </div>
+
+          <div class="dl-item">
+            <h3>2. Preparation Kit (Yalnızca Metin)</h3>
+            <p>Yalnızca tek <code>.txt</code> uzantılı gerçek UTF-8 metin dosyaları içerir. Sabitlenmiş paketleri, yerel wheel paketini ve Qt kaynaklarını indirip doğrular (0.13 MB).</p>
+            <div class="dl-actions">
+              <a class="btn btn-primary" href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Preparation-Kit-Text.zip">Preparation Kit Text İndir</a>
+              <a href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Preparation-Kit-Text.zip.sha256">SHA-256</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="dl-secondary-bar">
+          <span>Yalnızca güvenlik incelemesi için: <a href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Source-TXT.zip">ExcelLens-v4.0.0-Source-TXT.zip</a> (0.84 MB · <a href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Source-TXT.zip.sha256">.sha256</a>)</span>
+          <span>Tam kılavuzlar: <a href="INSTALL_TR.txt">INSTALL_TR.txt</a> · <a href="INSTALL_EN.txt">INSTALL_EN.txt</a></span>
+        </div>
+
+        <div class="setup-grid">
+          <div class="setup-step">
+            <h4>Adım 1 — İnternete bağlı yetkili bilgisayarda bir kez hazırlayın</h4>
+            <p>İki ZIP özetini doğrulayın, <code>Preparation-Kit-Text</code> arşivini <code>.\Kit</code> klasörüne açın ve doğrulanmış çevrimdışı aktarım arşivini (~648 MB) oluşturun:</p>
             <pre><code>Expand-Archive .\ExcelLens-v4.0.0-Preparation-Kit-Text.zip .\Kit
 python -I -B .\Kit\Prepare-Offline_py.txt --output .\Transfer</code></pre>
           </div>
-          <div class="step-panel">
-            <h4>2. Çevrimdışı bilgisayar (tek komut)</h4>
-            <p><code>ExcelLens-v4.0.0-Offline-PRIVATE.zip</code> ve <code>Windows.zip</code> özetlerini doğrulayın, ikisini de açın ve yerel olarak kurun:</p>
+          <div class="setup-step">
+            <h4>Adım 2 — Çevrimdışı Windows bilgisayarınıza kurun</h4>
+            <p><code>ExcelLens-v4.0.0-Offline-PRIVATE.zip</code> ve <code>Windows.zip</code> özetlerini doğrulayın, ikisini de açın ve yerel kurucuyu çalıştırın:</p>
             <pre><code>Expand-Archive .\ExcelLens-v4.0.0-Offline-PRIVATE.zip .\Offline
 Expand-Archive .\ExcelLens-v4.0.0-Windows.zip .\App
 Set-Location .\App
@@ -244,92 +345,86 @@ Set-Location .\App
 .\ExcelLens.cmd</code></pre>
           </div>
         </div>
-        <p style="margin:12px 0 0;font-size:13.5px;color:var(--muted);">
-          Tam kılavuz ve özet doğrulama komutları: <a href="INSTALL_TR.txt">INSTALL_TR.txt</a> · <a href="INSTALL_EN.txt">INSTALL_EN.txt</a>
-        </p>
       </div>
 
-      <details class="secondary">
-        <summary>v4.0.0 SHA-256 Özetleri, Sürüm Kapsamı ve Değişiklik Günlüğü</summary>
-        <div class="details-body">
-          <div class="notice-box" style="margin-top:0;">
-            <strong>Sürüm Kapsamı (v4.0.0 Native Edition):</strong> Teknik kabul <code>HOLD</code> durumunda kaldı. Kısmi sonuç ve politika reddi mümkündür. W07 ve W08 hücre sınırına takıldı. Ekran dışı ölçümde W03 35,81 sn, W09 164,32 sn sürdü; W09 için ayrı elle gözlem eşleşmeyen koşullarda 45 sn idi. Formüller yeniden hesaplanmaz; VBA makroları veya dış bağlantılar çalıştırılmaz. Bkz. <a href="CHANGELOG.md.txt">CHANGELOG.md.txt</a>.
+      <div class="disclosures">
+        <details class="disclosure">
+          <summary>Sürüm Sınırları, Teknik Ayrıntılar ve v4.0.0 SHA-256 Özetleri</summary>
+          <div class="disclosure-body">
+            <div class="warn-note">
+              <strong>v4.0.0 Native Edition Sürüm Kapsamı:</strong> Teknik kabul <code>HOLD</code> durumunda kaldı. Kısmi sonuç ve politika reddi mümkündür. W07 ve W08 hücre sınırına takıldı. Ekran dışı denemede W03 35,81 sn, W09 164,32 sn sürdü; W09 için ayrı bir elle gözlem eşleşmeyen koşullarda 45 sn idi. ExcelLens yalnızca kayıtlı OOXML içeriğini okur; Excel formüllerini yeniden hesaplamaz, VBA çalıştırmaz, dış bağlantıları izlemez, Power Query'yi yenilemez ve şifreli dosyaları, <code>.xls</code>, <code>.xlsb</code> veya şablonları desteklemez. Yerel modül kimliği: <code>4.0.0.dev4</code> (derleme <code>40516af3b888a726</code>). Bkz. <a href="CHANGELOG.md.txt">CHANGELOG.md.txt</a>.
+            </div>
+            <div class="sha-table">
+              <div class="sha-row"><strong>ExcelLens-v4.0.0-Preparation-Kit-Text.zip</strong><code>c6deecad26df9d18343c8e1afaa4c5567cb8dd59744c3b917367ea6ef11b8228</code></div>
+              <div class="sha-row"><strong>excellens_native-4.0.0.dev4-cp313-cp313-win_amd64.whl</strong><code>09093b1e344a87836e344de503e98a5d2f3a779973ee780bfe6c337c1e70cec8</code></div>
+              <div class="sha-row"><strong>ExcelLens-v4.0.0-Windows.zip</strong><code>265e314bdbebd19bb384c4e80e297123393621af7a91a2653bec4b14a3fd0ed5</code></div>
+              <div class="sha-row"><strong>ExcelLens-v4.0.0-Source-TXT.zip</strong><code>c1b1415f419b49f2a96a2c94fb9797bc2f51e0d7b6131994bd2bb08afe93c734</code></div>
+              <div class="sha-row"><strong>ExcelLens-v4.0.0-Preparation-Kit-TXT.zip (arşiv)</strong><code>2343eb1bffb74729a3c056cf6862b2570b6312fe3b7752089fa8aa7d2c8d765f</code></div>
+              <div class="sha-row"><strong>ExcelLens-v4.0.0-Preparation-Kit.zip (arşiv)</strong><code>c6ce053f50ea40fd57559c6c9f2adcc58213ec7f0d37d78edadcbf412c8162fe</code></div>
+            </div>
           </div>
-          <div class="sha-list">
-            <div class="sha-row"><strong>ExcelLens-v4.0.0-Preparation-Kit-Text.zip</strong><code>c6deecad26df9d18343c8e1afaa4c5567cb8dd59744c3b917367ea6ef11b8228</code></div>
-            <div class="sha-row"><strong>excellens_native-4.0.0.dev4-cp313-cp313-win_amd64.whl</strong><code>09093b1e344a87836e344de503e98a5d2f3a779973ee780bfe6c337c1e70cec8</code></div>
-            <div class="sha-row"><strong>ExcelLens-v4.0.0-Windows.zip</strong><code>265e314bdbebd19bb384c4e80e297123393621af7a91a2653bec4b14a3fd0ed5</code></div>
-            <div class="sha-row"><strong>ExcelLens-v4.0.0-Source-TXT.zip</strong><code>c1b1415f419b49f2a96a2c94fb9797bc2f51e0d7b6131994bd2bb08afe93c734</code></div>
-            <div class="sha-row"><strong>ExcelLens-v4.0.0-Preparation-Kit-TXT.zip (arşiv)</strong><code>2343eb1bffb74729a3c056cf6862b2570b6312fe3b7752089fa8aa7d2c8d765f</code></div>
-            <div class="sha-row"><strong>ExcelLens-v4.0.0-Preparation-Kit.zip (arşiv)</strong><code>c6ce053f50ea40fd57559c6c9f2adcc58213ec7f0d37d78edadcbf412c8162fe</code></div>
-          </div>
-        </div>
-      </details>
+        </details>
 
-      <details class="secondary">
-        <summary>Classic (v3.3.0) ve Eski Sürümler (v3.1.0, v3.0.0, v2.0.0)</summary>
-        <div class="details-body">
-          <p style="margin-top:0;color:var(--muted);">Önceki kendi içinde tam Python sürümleri arşiv doğrulaması ve uyumluluk için erişilebilir tutulmaktadır.</p>
-          <h4>Classic Edition — v3.3.0</h4>
-          <div class="sha-list">
-            <div class="sha-row">
-              <span><a href="https://github.com/furkzel/excellens/releases/download/v3.3.0/ExcelLens-v3.3.0-Windows.zip">ExcelLens-v3.3.0-Windows.zip</a> (83.98 MB · <a href="https://github.com/furkzel/excellens/releases/download/v3.3.0/ExcelLens-v3.3.0-Windows.zip.sha256">.sha256</a>)</span>
-              <code>c07f807041e025f69b4c0ba24757fcbf897e3fb420d1b32e606eb043778c3587</code>
+        <details class="disclosure">
+          <summary>Classic (v3.3.0) ve Eski Sürümler (v3.1.0, v3.0.0, v2.0.0)</summary>
+          <div class="disclosure-body">
+            <p style="margin-top:0;color:var(--muted);">Önceki kendi içinde tam Python sürümleri arşiv doğrulaması ve uyumluluk için erişilebilir tutulmaktadır.</p>
+            <div class="sha-table">
+              <div class="sha-row">
+                <span><a href="https://github.com/furkzel/excellens/releases/download/v3.3.0/ExcelLens-v3.3.0-Windows.zip">ExcelLens-v3.3.0-Windows.zip</a> (Classic · 83.98 MB · <a href="https://github.com/furkzel/excellens/releases/download/v3.3.0/ExcelLens-v3.3.0-Windows.zip.sha256">.sha256</a>)</span>
+                <code>c07f807041e025f69b4c0ba24757fcbf897e3fb420d1b32e606eb043778c3587</code>
+              </div>
+              <div class="sha-row">
+                <span><a href="https://github.com/furkzel/excellens/releases/download/v3.3.0/ExcelLens-v3.3.0-Source-TXT.zip">ExcelLens-v3.3.0-Source-TXT.zip</a> (0.57 MB · <a href="https://github.com/furkzel/excellens/releases/download/v3.3.0/ExcelLens-v3.3.0-Source-TXT.zip.sha256">.sha256</a>)</span>
+                <code>0b4bf6d58ba136054edd594ee77424d7a0810c8acbc93ea7f6de0227d76bbbbf</code>
+              </div>
+              <div class="sha-row">
+                <span><a href="https://github.com/furkzel/excellens/releases/download/v3.3.0/ExcelLens-v3.3.0-Wheelhouse-Windows-x64.zip">ExcelLens-v3.3.0-Wheelhouse-Windows-x64.zip</a> (83.40 MB · <a href="https://github.com/furkzel/excellens/releases/download/v3.3.0/ExcelLens-v3.3.0-Wheelhouse-Windows-x64.zip.sha256">.sha256</a>)</span>
+                <code>43e31f3b6b1917f0bac70df3081d0301f19bb8f4616a09f9a39b9e442f9fc3b2</code>
+              </div>
+              <div class="sha-row">
+                <span><a href="https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Windows.zip">ExcelLens-v3.1.0-Windows.zip</a> (Eski · 83.95 MB · <a href="https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Windows.zip.sha256">.sha256</a>)</span>
+                <code>38cc2608611ad2f798b0393e6777b1f22810b3d9d15ec98ce93ae0136211d5ed</code>
+              </div>
+              <div class="sha-row">
+                <span><a href="https://github.com/furkzel/excellens/releases/download/v3.0.0/ExcelLens-v3.0.0-Windows.zip">ExcelLens-v3.0.0-Windows.zip</a> (Eski · 83.91 MB · <a href="https://github.com/furkzel/excellens/releases/download/v3.0.0/ExcelLens-v3.0.0-Windows.zip.sha256">.sha256</a>)</span>
+                <code>c1fe65a3639f19408714a4a8c861ed47ec5233e57bc3bf84ce73deb2a72d6270</code>
+              </div>
+              <div class="sha-row">
+                <span><a href="https://github.com/furkzel/excellens/releases/download/v2.0.0/ExcelLens-v2.0.0-Windows.zip">ExcelLens-v2.0.0-Windows.zip</a> (Eski · 101.66 MB · <a href="https://github.com/furkzel/excellens/releases/download/v2.0.0/ExcelLens-v2.0.0-Windows.zip.sha256">.sha256</a>)</span>
+                <code>6f5980789577b3b190d1f421e4af2f61547b618a1ffe983d44c51a01fdb690ef</code>
+              </div>
             </div>
-            <div class="sha-row">
-              <span><a href="https://github.com/furkzel/excellens/releases/download/v3.3.0/ExcelLens-v3.3.0-Source-TXT.zip">ExcelLens-v3.3.0-Source-TXT.zip</a> (0.57 MB · <a href="https://github.com/furkzel/excellens/releases/download/v3.3.0/ExcelLens-v3.3.0-Source-TXT.zip.sha256">.sha256</a>)</span>
-              <code>0b4bf6d58ba136054edd594ee77424d7a0810c8acbc93ea7f6de0227d76bbbbf</code>
-            </div>
-            <div class="sha-row">
-              <span><a href="https://github.com/furkzel/excellens/releases/download/v3.3.0/ExcelLens-v3.3.0-Wheelhouse-Windows-x64.zip">ExcelLens-v3.3.0-Wheelhouse-Windows-x64.zip</a> (83.40 MB · <a href="https://github.com/furkzel/excellens/releases/download/v3.3.0/ExcelLens-v3.3.0-Wheelhouse-Windows-x64.zip.sha256">.sha256</a>)</span>
-              <code>43e31f3b6b1917f0bac70df3081d0301f19bb8f4616a09f9a39b9e442f9fc3b2</code>
-            </div>
+            <p style="margin:12px 0 0;font-size:13.5px;">
+              <a href="https://github.com/furkzel/excellens/releases" target="_blank" rel="noopener">GitHub'daki tüm sürümleri görüntüle →</a>
+            </p>
           </div>
+        </details>
 
-          <h4 style="margin-top:16px;">Eski Sürümler — v3.1.0, v3.0.0, v2.0.0</h4>
-          <div class="sha-list">
-            <div class="sha-row">
-              <span><a href="https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Windows.zip">ExcelLens-v3.1.0-Windows.zip</a> (83.95 MB · <a href="https://github.com/furkzel/excellens/releases/download/v3.1.0/ExcelLens-v3.1.0-Windows.zip.sha256">.sha256</a>)</span>
-              <code>38cc2608611ad2f798b0393e6777b1f22810b3d9d15ec98ce93ae0136211d5ed</code>
-            </div>
-            <div class="sha-row">
-              <span><a href="https://github.com/furkzel/excellens/releases/download/v3.0.0/ExcelLens-v3.0.0-Windows.zip">ExcelLens-v3.0.0-Windows.zip</a> (83.91 MB · <a href="https://github.com/furkzel/excellens/releases/download/v3.0.0/ExcelLens-v3.0.0-Windows.zip.sha256">.sha256</a>)</span>
-              <code>c1fe65a3639f19408714a4a8c861ed47ec5233e57bc3bf84ce73deb2a72d6270</code>
-            </div>
-            <div class="sha-row">
-              <span><a href="https://github.com/furkzel/excellens/releases/download/v2.0.0/ExcelLens-v2.0.0-Windows.zip">ExcelLens-v2.0.0-Windows.zip</a> (101.66 MB · <a href="https://github.com/furkzel/excellens/releases/download/v2.0.0/ExcelLens-v2.0.0-Windows.zip.sha256">.sha256</a>)</span>
-              <code>6f5980789577b3b190d1f421e4af2f61547b618a1ffe983d44c51a01fdb690ef</code>
+        <details class="disclosure">
+          <summary>Lisanslama ve Üçüncü Taraf Bildirimleri</summary>
+          <div class="disclosure-body">
+            <p style="margin-top:0;">ExcelLens, PySide6 ve Shiboken bileşenlerini LGPLv3 kapsamında kullanır (çevrimdışı dağıtımların yanında <code>sources/</code> içinde eşleşen Qt ve PySide kaynak arşivlerini koruyun) ve Rust/Calamine üçüncü taraf bildirimlerini içerir.</p>
+            <div class="notice-links">
+              <a href="LICENSE.txt">LICENSE.txt</a>
+              <a href="THIRD_PARTY_NOTICES.txt">THIRD_PARTY_NOTICES.txt</a>
+              <a href="NATIVE_THIRD_PARTY_NOTICES.txt">NATIVE_THIRD_PARTY_NOTICES.txt</a>
+              <a href="RUST_LIBRARY_NOTICES.txt">RUST_LIBRARY_NOTICES.txt</a>
+              <a href="CALAMINE_NOTICES.txt">CALAMINE_NOTICES.txt</a>
+              <a href="LGPL-3.0.txt">LGPL-3.0.txt</a>
+              <a href="GPL-3.0.txt">GPL-3.0.txt</a>
+              <a href="CHANGELOG.md.txt">CHANGELOG.md.txt</a>
             </div>
           </div>
-          <p style="margin:12px 0 0;font-size:13px;">
-            <a href="https://github.com/furkzel/excellens/releases" target="_blank" rel="noopener">GitHub'daki tüm sürümleri görüntüle →</a>
-          </p>
-        </div>
-      </details>
-
-      <details class="secondary">
-        <summary>Lisanslama ve Üçüncü Taraf Bildirimleri</summary>
-        <div class="details-body">
-          <p style="margin-top:0;">ExcelLens, PySide6 ve Shiboken bileşenlerini LGPLv3 kapsamında kullanır (çevrimdışı dağıtımların yanında <code>sources/</code> içinde eşleşen Qt ve PySide kaynak arşivlerini koruyun) ve Rust/Calamine üçüncü taraf bildirimlerini içerir.</p>
-          <div class="notice-links">
-            <a href="LICENSE.txt">LICENSE.txt</a>
-            <a href="THIRD_PARTY_NOTICES.txt">THIRD_PARTY_NOTICES.txt</a>
-            <a href="NATIVE_THIRD_PARTY_NOTICES.txt">NATIVE_THIRD_PARTY_NOTICES.txt</a>
-            <a href="RUST_LIBRARY_NOTICES.txt">RUST_LIBRARY_NOTICES.txt</a>
-            <a href="CALAMINE_NOTICES.txt">CALAMINE_NOTICES.txt</a>
-            <a href="LGPL-3.0.txt">LGPL-3.0.txt</a>
-            <a href="GPL-3.0.txt">GPL-3.0.txt</a>
-            <a href="CHANGELOG.md.txt">CHANGELOG.md.txt</a>
-          </div>
-        </div>
-      </details>
+        </details>
+      </div>
     </div>
   </section>
 </main>
 
 <footer>
   <div class="container footer-row">
-    <span>ExcelLens 4.0.0 Native Edition · Çevrimdışı Salt Okunur Çalışma Kitabı İnceleme</span>
+    <span>ExcelLens · Windows x64 İçin Çevrimdışı Salt Okunur Çalışma Kitabı İnceleme</span>
     <span>
       <a href="https://github.com/furkzel/excellens" target="_blank" rel="noopener">GitHub</a> ·
       <a href="index.html" lang="en">English</a> ·
