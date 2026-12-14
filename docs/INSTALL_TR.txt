@@ -6,7 +6,7 @@ Başlarken
 ---------
 ExcelLens, yerel .xlsx ve .xlsm dosyalarındaki yapıyı, değerleri ve ilişkileri
 Excel'i açmadan incelemenizi sağlar. Windows ZIP dosyası ve
-Hazırlık Paketi TXT (Preparation-Kit-TXT) birlikte kullanılır. TXT kaynak paketi inceleme içindir.
+Hazırlık Paketi Text (Preparation-Kit-Text) birlikte kullanılır. TXT kaynak paketi inceleme içindir.
 Standart 64 bit CPython 3.13, pip, venv ve pyexpat gerekir. Onaylı Visual C++
 çalışma zamanı ve UCRT için bilgi işlem birimine başvurun. Derleyici gerekmez.
 
@@ -16,19 +16,17 @@ Standart 64 bit CPython 3.13, pip, venv ve pyexpat gerekir. Onaylı Visual C++
 bir klasör açın. Aşağıdaki iki özeti güvenilir sürüm bilgileri ile
 karşılaştırın. Uyuşmazlık veya hata varsa işleme devam etmeyin.
 
-  Get-FileHash .\ExcelLens-v4.0.0-Preparation-Kit-TXT.zip -Algorithm SHA256
+  Get-FileHash .\ExcelLens-v4.0.0-Preparation-Kit-Text.zip -Algorithm SHA256
   Get-FileHash .\ExcelLens-v4.0.0-Windows.zip -Algorithm SHA256
-  Expand-Archive .\ExcelLens-v4.0.0-Preparation-Kit-TXT.zip .\Kit
-  Set-Location .\Kit
-  python -I -B -c "import hashlib,pathlib,runpy,shutil,sys,tempfile; s=pathlib.Path('.'); td=tempfile.TemporaryDirectory(); t=pathlib.Path(td.name); [((p:=s/(n if n.endswith('.txt') else n+'.txt')), shutil.copyfile(p,t/n) if hashlib.sha256(p.read_bytes()).hexdigest()==h else sys.exit('SHA-256 mismatch: '+n)) for h,n in (l.split(None,1) for l in (s/'MANIFEST.sha256.txt').read_text().splitlines() if l)]; sys.argv=[str(t/'Prepare-Offline.py'),'--output',str(pathlib.Path('Transfer').resolve())]; runpy.run_path(str(t/'Prepare-Offline.py'),run_name='__main__'); td.cleanup()"
-  Set-Location ..
+  Expand-Archive .\ExcelLens-v4.0.0-Preparation-Kit-Text.zip .\Kit
+  python -I -B .\Kit\Prepare-Offline_py.txt --output .\Transfer
 
-Preparation-Kit-TXT içindeki her dosya .txt ile biter; özgün uzantılar
-(ör. .whl.txt, .json.txt), içerikler ve SHA-256 değerleri korunur. Yukarıdaki
-tek komut MANIFEST.sha256.txt dosyasını doğrular, özgün dosya adlarını geçici
-bir klasörde hazırlar ve .\Kit\Transfer altında özel ZIP oluşturmak için
-Prepare-Offline.py betiğini çalıştırır. Özgün Preparation-Kit.zip sürüm
-sayfasında arşiv varlığı olarak korunmaktadır.
+Preparation-Kit-Text yalnızca tek .txt uzantılı gerçek UTF-8 metin dosyaları
+içerir. Prepare-Offline_py.txt betiği upstream_json.txt, manifest_json.txt ve
+SHA256SUMS.txt dosyalarını doğrular; PyPI üzerinden on iki paketi, GitHub
+sürümünden mevcut yerel wheel paketini ve Qt üzerinden iki kaynak arşivini
+indirip doğrulayarak .\Transfer altında özel ZIP oluşturur. Önceki hazırlık
+paketi arşivleri sürüm sayfasında arşiv varlığı olarak korunmaktadır.
 
 Betik PyPI ve Qt üzerinden yaklaşık 648 MB indirir, özetleri doğrular ve
 özel bir ZIP oluşturur. Bu ZIP dosyasını, .sha256 dosyasını ve doğrulanmış
