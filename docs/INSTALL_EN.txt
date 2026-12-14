@@ -6,7 +6,7 @@ Start here
 ----------
 Use ExcelLens to inspect the structure, values and relationships of a local
 .xlsx or .xlsm file without starting Excel. Use both the Windows ZIP and the
-Preparation Kit ZIP. The Source TXT ZIP is for inspection only.
+Preparation Kit TXT ZIP. The Source TXT ZIP is for inspection only.
 Standard CPython 3.13 x64 with pip, venv and pyexpat is required. Ask IT for
 an authorized Windows VC++ runtime and UCRT. No Rust or compiler is required.
 
@@ -16,10 +16,19 @@ Use an authorized connected machine controlled by the same recipient.
 Compare the following ZIP hashes with the approved release page first.
 Run PowerShell in a fresh local folder. Stop on a mismatch or any error.
 
-  Get-FileHash .\ExcelLens-v4.0.0-Preparation-Kit.zip -Algorithm SHA256
+  Get-FileHash .\ExcelLens-v4.0.0-Preparation-Kit-TXT.zip -Algorithm SHA256
   Get-FileHash .\ExcelLens-v4.0.0-Windows.zip -Algorithm SHA256
-  Expand-Archive .\ExcelLens-v4.0.0-Preparation-Kit.zip .\Kit
-  python -I -B .\Kit\Prepare-Offline.py --output .\Transfer
+  Expand-Archive .\ExcelLens-v4.0.0-Preparation-Kit-TXT.zip .\Kit
+  Set-Location .\Kit
+  python -I -B -c "import hashlib,pathlib,runpy,shutil,sys,tempfile; s=pathlib.Path('.'); td=tempfile.TemporaryDirectory(); t=pathlib.Path(td.name); [((p:=s/(n if n.endswith('.txt') else n+'.txt')), shutil.copyfile(p,t/n) if hashlib.sha256(p.read_bytes()).hexdigest()==h else sys.exit('SHA-256 mismatch: '+n)) for h,n in (l.split(None,1) for l in (s/'MANIFEST.sha256.txt').read_text().splitlines() if l)]; sys.argv=[str(t/'Prepare-Offline.py'),'--output',str(pathlib.Path('Transfer').resolve())]; runpy.run_path(str(t/'Prepare-Offline.py'),run_name='__main__'); td.cleanup()"
+  Set-Location ..
+
+Every file in Preparation-Kit-TXT ends in .txt while retaining original
+extensions (such as .whl.txt and .json.txt) and preserving original contents
+and SHA-256 values. The command above validates MANIFEST.sha256.txt, stages the
+original filenames in a temporary directory, and runs Prepare-Offline.py to
+build the private ZIP in .\Kit\Transfer. The original Preparation-Kit.zip
+remains on the release page as an archival asset.
 
 The script uses the Python standard library. It downloads about 648 MB
 from PyPI and Qt, verifies hashes and builds a private ZIP. Take the ZIP,
