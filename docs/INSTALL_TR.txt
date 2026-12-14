@@ -1,64 +1,78 @@
-ExcelLens 4.0.0 · Native Edition
+ExcelLens 4.0.1 · Native Edition
 Windows x64 | Kurulum ve çalışma kitabı kılavuzu | Türkçe
 For English, see INSTALL_EN.txt.
 
 Başlarken
 ---------
 ExcelLens, yerel .xlsx ve .xlsm dosyalarındaki yapıyı, değerleri ve ilişkileri
-Excel'i açmadan incelemenizi sağlar. Windows ZIP dosyası ve
-Hazırlık Paketi Text (Preparation-Kit-Text) birlikte kullanılır. TXT kaynak paketi inceleme içindir.
-Standart 64 bit CPython 3.13, pip, venv ve pyexpat gerekir. Onaylı Visual C++
-çalışma zamanı ve UCRT için bilgi işlem birimine başvurun. Derleyici gerekmez.
+Excel'i açmadan incelemenizi sağlar. Windows ZIP dosyası ve yalnızca metin
+dosyaları içeren Hazırlık Paketi (Preparation-Kit-Text) birlikte kullanılır.
+TXT kaynak paketi inceleme içindir. Standart 64 bit CPython 3.15 veya 3.13
+(GIL etkin), pip, venv ve pyexpat gerekir. Free-threaded veya 32 bit kurulumlar
+desteklenmez. Onaylı Visual C++ çalışma zamanı ve UCRT için bilgi işlem
+birimine başvurun. Derleyici gerekmez.
 
-1. Ön hazırlık ve çevrimdışı kurulum
-------------------------------------
+1. Ön hazırlık ve çevrimdışı kurulum (veya bağlantılı tek komut kurulumu)
+-------------------------------------------------------------------------
 İnternete bağlı ve aynı alıcının denetimindeki yetkili bilgisayarda boş
 bir klasör açın. Aşağıdaki iki özeti güvenilir sürüm bilgileri ile
 karşılaştırın. Uyuşmazlık veya hata varsa işleme devam etmeyin.
 
-  Get-FileHash .\ExcelLens-v4.0.0-Preparation-Kit-Text.zip -Algorithm SHA256
-  Get-FileHash .\ExcelLens-v4.0.0-Windows.zip -Algorithm SHA256
-  Expand-Archive .\ExcelLens-v4.0.0-Preparation-Kit-Text.zip .\Kit
+  Get-FileHash .\ExcelLens-v4.0.1-Preparation-Kit-Text.zip -Algorithm SHA256
+  Get-FileHash .\ExcelLens-v4.0.1-Windows.zip -Algorithm SHA256
+  Expand-Archive .\ExcelLens-v4.0.1-Preparation-Kit-Text.zip .\Kit
   python -I -B .\Kit\Prepare-Offline_py.txt --output .\Transfer
 
 Preparation-Kit-Text yalnızca tek .txt uzantılı gerçek UTF-8 metin dosyaları
-içerir. Prepare-Offline_py.txt betiği upstream_json.txt, manifest_json.txt ve
-SHA256SUMS.txt dosyalarını doğrular; PyPI üzerinden on iki paketi, GitHub
-sürümünden mevcut yerel wheel paketini ve Qt üzerinden iki kaynak arşivini
-indirip doğrulayarak .\Transfer altında özel ZIP oluşturur. Önceki hazırlık
-paketi arşivleri sürüm sayfasında arşiv varlığı olarak korunmaktadır.
+içerir. Prepare-Offline_py.txt varsayılan olarak hem CPython 3.15 hem 3.13
+destekli evrensel özel ZIP (~678 MB) oluşturur. Yalnızca tek sürüm için
+--python 3.15 veya --python 3.13 parametresi verebilirsiniz (~648 MB).
+Betik PyPI üzerinden sabitlenmiş paketleri, GitHub sürümünden yerel wheel
+paketlerini ve Qt kaynak arşivlerini indirip her SHA-256 özetini doğrular.
+Oluşan özel ZIP dosyasını, .sha256 dosyasını ve doğrulanmış Windows ZIP
+dosyasını çevrimdışı bilgisayara taşıyın. sources/ klasöründeki kaynakları
+koruyun. Özel arşivi yayımlamayın ve başka bir alıcıya vermeyin.
 
-Betik PyPI ve Qt üzerinden yaklaşık 648 MB indirir, özetleri doğrular ve
-özel bir ZIP oluşturur. Bu ZIP dosyasını, .sha256 dosyasını ve doğrulanmış
-Windows ZIP dosyasını çevrimdışı bilgisayara taşıyın. sources/ klasöründeki
-kaynakları koruyun. Özel arşivi yayımlamayın ve başka bir alıcıya vermeyin.
-Doğrudan indirmeye izin yoksa bilgi işlem birimine başvurun.
+Doğrudan yetkili ve internete bağlı bilgisayarda tek komutla kurulum için:
+
+  Expand-Archive .\ExcelLens-v4.0.1-Windows.zip .\App
+  Expand-Archive .\ExcelLens-v4.0.1-Preparation-Kit-Text.zip .\Kit
+  Set-Location .\App
+  .\Install.ps1 -PreparationKit ..\Kit
 
 Çevrimdışı bilgisayarda üç dosyayı yeni bir yerel klasöre alın. Windows
 arşivinin özetini ve hazırlık makinesinde kaydettiğiniz özel ZIP özetini
 yeniden doğrulayın. PowerShell ile bu klasörde çalışın.
 
-  $zip = '.\ExcelLens-v4.0.0-Offline-PRIVATE.zip'
+  $zip = '.\ExcelLens-v4.0.1-Offline-PRIVATE.zip'
   $expected = ((Get-Content "$zip.sha256" -Raw).Trim() -split '\s+')[0]
   if ((Get-FileHash $zip).Hash -ne $expected) { throw 'SHA-256' }
   Expand-Archive $zip .\Offline
-  Expand-Archive .\ExcelLens-v4.0.0-Windows.zip .\App
+  Expand-Archive .\ExcelLens-v4.0.1-Windows.zip .\App
   $wh = (Resolve-Path .\Offline\wheelhouse).Path
   Set-Location .\App
   .\Install.ps1 -Wheelhouse $wh
 
-Kurulum betiği özetleri doğrular ve .venv ortamına yalnızca yerel dosyaları
-kurar. Kurulum başarıyla tamamlandıktan sonra devam edin.
+Install.ps1 hem CPython 3.15 hem 3.13 kuruluysa 3.15'i tercih eder. Belirli
+bir yorumlayıcı seçmek için -Python 3.15, -Python 3.13 veya
+-Python 'C:\Yol\python.exe' parametresi verebilirsiniz.
 
-Kurulum klasöründen başlatın. Her yeni PowerShell oturumunda değişkeni
-yeniden ayarlayın.
+Kurulum betiği yorumlayıcıya özel manifestoyu ve özetleri doğrular, .venv
+ortamına yalnızca yerel dosyaları kurar. Kurulum başarıyla tamamlandıktan
+sonra devam edin.
+
+Kurulum klasöründen başlatın:
+
+  .\ExcelLens.cmd
+
+Veya PowerShell üzerinden doğrudan çalıştırın:
 
   $env:EXCELLENS_NATIVE = '1'
   & .\.venv\Scripts\python.exe -B -X utf8 .\main.py --gui
 
-ExcelLens.cmd dosyasını da kullanabilirsiniz. Etkin motoru görmek için
-imleci çalışma kitabının adının üzerine getirin. Ürün sürümü 4.0.0, yerel
-motor sürümü 4.0.0.dev4 ve motor derleme kimliği 40516af3b888a726'dır.
+Etkin motoru görmek için imleci çalışma kitabının adının üzerine getirin.
+Ürün sürümü 4.0.1'dir. Yerel modüller: CPython 3.15 üzerinde 4.0.1 (derleme
+01ab2ff5d10321c5), CPython 3.13 üzerinde 4.0.0.dev4 (derleme 40516af3b888a726).
 
 2. Çalışma kitabını inceleme
 -----------------------------

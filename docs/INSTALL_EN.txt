@@ -1,4 +1,4 @@
-ExcelLens 4.0.0 · Native Edition
+ExcelLens 4.0.1 · Native Edition
 Windows x64 | Installation and workbook guide | English
 Türkçe için INSTALL_TR.txt dosyasını açın.
 
@@ -7,60 +7,76 @@ Start here
 Use ExcelLens to inspect the structure, values and relationships of a local
 .xlsx or .xlsm file without starting Excel. Use both the Windows ZIP and the
 Preparation Kit Text ZIP. The Source TXT ZIP is for inspection only.
-Standard CPython 3.13 x64 with pip, venv and pyexpat is required. Ask IT for
-an authorized Windows VC++ runtime and UCRT. No Rust or compiler is required.
+Standard Windows x64 CPython 3.15 or 3.13 (GIL-enabled) with pip, venv and
+pyexpat is required. Free-threaded builds and 32-bit interpreters are not
+supported. Ask IT for an authorized Windows VC++ runtime and UCRT. No Rust
+or compiler is required.
 
-1. Prepare once, then install offline
--------------------------------------
+1. Prepare once, then install offline (or single-command connected install)
+---------------------------------------------------------------------------
 Use an authorized connected machine controlled by the same recipient.
 Compare the following ZIP hashes with the approved release page first.
 Run PowerShell in a fresh local folder. Stop on a mismatch or any error.
 
-  Get-FileHash .\ExcelLens-v4.0.0-Preparation-Kit-Text.zip -Algorithm SHA256
-  Get-FileHash .\ExcelLens-v4.0.0-Windows.zip -Algorithm SHA256
-  Expand-Archive .\ExcelLens-v4.0.0-Preparation-Kit-Text.zip .\Kit
+  Get-FileHash .\ExcelLens-v4.0.1-Preparation-Kit-Text.zip -Algorithm SHA256
+  Get-FileHash .\ExcelLens-v4.0.1-Windows.zip -Algorithm SHA256
+  Expand-Archive .\ExcelLens-v4.0.1-Preparation-Kit-Text.zip .\Kit
   python -I -B .\Kit\Prepare-Offline_py.txt --output .\Transfer
 
 Preparation-Kit-Text contains exclusively genuine UTF-8 text files with single
-.txt extensions. Prepare-Offline_py.txt verifies upstream_json.txt,
-manifest_json.txt, and SHA256SUMS.txt, then downloads and verifies twelve
-PyPI wheels, the existing native wheel from GitHub Releases, and two Qt source
-archives to build the private ZIP in .\Transfer. Previous Preparation Kit
-archives remain on the release page as archival assets.
+.txt extensions. By default Prepare-Offline_py.txt builds a universal private
+ZIP supporting both CPython 3.15 and 3.13 (~678 MB). Pass --python 3.15 or
+--python 3.13 to fetch only one interpreter's wheel set (~648 MB).
+It downloads pinned wheels from PyPI, the matching native wheels from GitHub
+Releases, and Qt sources, verifies every SHA-256 hash, and builds a private ZIP.
+Take the ZIP, its .sha256 file and the verified Windows ZIP to the offline
+machine. Keep the source archives in sources/ with the package. Never post this
+private ZIP or supply it to another recipient. No upstream code is run during
+preparation. If internet access or direct acquisition is disallowed, stop and
+ask IT. Do not use unverified substitutes.
 
-The script uses the Python standard library. It downloads about 648 MB
-from PyPI and Qt, verifies hashes and builds a private ZIP. Take the ZIP,
-its .sha256 file and the verified Windows ZIP to the offline machine.
-Keep the source archives in sources/ with the package. Never post this
-private ZIP or supply it to another recipient. No upstream code is run
-during preparation. If internet access or direct acquisition is disallowed,
-stop and ask IT. Do not use unverified substitutes.
+On an authorized connected machine where ExcelLens will run directly, you can
+also install in one command (auto-detecting Python 3.15 first, then 3.13):
+
+  Expand-Archive .\ExcelLens-v4.0.1-Windows.zip .\App
+  Expand-Archive .\ExcelLens-v4.0.1-Preparation-Kit-Text.zip .\Kit
+  Set-Location .\App
+  .\Install.ps1 -PreparationKit ..\Kit
 
 On the offline machine, work in a new local folder containing those three
 files. Compare the Windows ZIP hash again with the trusted release digest.
 The private hash should also match the value recorded on the preparation
 machine. A sidecar alone does not authenticate a transfer.
 
-  $zip = '.\ExcelLens-v4.0.0-Offline-PRIVATE.zip'
+  $zip = '.\ExcelLens-v4.0.1-Offline-PRIVATE.zip'
   $expected = ((Get-Content "$zip.sha256" -Raw).Trim() -split '\s+')[0]
   if ((Get-FileHash $zip).Hash -ne $expected) { throw 'SHA-256' }
   Expand-Archive $zip .\Offline
-  Expand-Archive .\ExcelLens-v4.0.0-Windows.zip .\App
+  Expand-Archive .\ExcelLens-v4.0.1-Windows.zip .\App
   $wh = (Resolve-Path .\Offline\wheelhouse).Path
   Set-Location .\App
   .\Install.ps1 -Wheelhouse $wh
 
-Proceed only after installation succeeds. The installer checks the wheel
-manifest and pins, creates .venv and installs from local files only.
+Install.ps1 prefers standard CPython 3.15 x64 when both 3.15 and 3.13 are
+installed. To select a specific interpreter explicitly, pass -Python 3.15,
+-Python 3.13, or -Python 'C:\Path\To\python.exe'.
 
-Launch from the installation folder. Set the flag in each new shell.
+Proceed only after installation succeeds. The installer checks the interpreter-
+specific wheel manifest and pins, creates .venv and installs from local files
+only.
+
+Launch from the installation folder:
+
+  .\ExcelLens.cmd
+
+Or run directly in PowerShell:
 
   $env:EXCELLENS_NATIVE = '1'
   & .\.venv\Scripts\python.exe -B -X utf8 .\main.py --gui
 
-ExcelLens.cmd is also available. Check the workbook tooltip for the active
-backend. The product version is 4.0.0. The native module is 4.0.0.dev4,
-build 40516af3b888a726. These are separate version identifiers.
+Check the workbook tooltip for the active backend. The product version is 4.0.1.
+Native modules: 4.0.1 (build 01ab2ff5d10321c5) on CPython 3.15, and 4.0.0.dev4
+(build 40516af3b888a726) on CPython 3.13. These are separate identifiers.
 
 2. Inspect a workbook
 ---------------------

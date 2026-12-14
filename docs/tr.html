@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ExcelLens — Excel hücreleri gösterir. ExcelLens arkalarındaki sistemi ortaya çıkarır.</title>
-  <meta name="description" content="ExcelLens v4.0.0 Native Edition: Karmaşık .xlsx ve .xlsm çalışma kitaplarını Windows x64 üzerinde yapısal, görsel ve tamamen çevrimdışı inceleyin.">
+  <meta name="description" content="ExcelLens v4.0.1 Native Edition: Karmaşık .xlsx ve .xlsm çalışma kitaplarını Windows x64 (CPython 3.15 ve 3.13) üzerinde yapısal, görsel ve tamamen çevrimdışı inceleyin.">
   <link rel="icon" href="excellens.svg" type="image/svg+xml">
   <link rel="stylesheet" href="site.css">
 </head>
@@ -16,7 +16,7 @@
     <a class="brand" href="#top">
       <span class="brand-mark"><img src="excellens.svg" alt="" width="28" height="28"></span>
       <span>ExcelLens</span>
-      <span class="edition-tag">v4.0.0 Native</span>
+      <span class="edition-tag">v4.0.1 Native</span>
     </a>
     <nav class="nav-links" aria-label="Birincil">
       <a class="hide-sm" href="#problem">Neden ExcelLens</a>
@@ -33,13 +33,13 @@
   <section class="hero">
     <div class="container">
       <div class="hero-inner">
-        <span class="eyebrow">ExcelLens v4.0.0 Native Edition · Windows x64</span>
+        <span class="eyebrow">ExcelLens v4.0.1 Native Edition · Windows x64 · Python 3.15 &amp; 3.13</span>
         <h1>Excel hücreleri gösterir. ExcelLens arkalarındaki sistemi ortaya çıkarır.</h1>
         <p class="lead">
           Tanımadığınız bir çalışma kitabını denetlemek için onlarca gizli sekmeyi tek tek gezmeniz veya makroları çalıştırma riskini almanız gerekmez. ExcelLens <code>.xlsx</code> ve <code>.xlsm</code> dosyalarını salt okunur ve tamamen çevrimdışı açarak yapıyı, formülleri, veri kalitesini ve ilişkileri tek bir paylaşılan ortamda haritalar.
         </p>
         <div class="cta-row">
-          <a class="btn btn-primary" href="#download">v4.0.0 Native Edition İndir</a>
+          <a class="btn btn-primary" href="#download">v4.0.1 Native Edition İndir</a>
           <a class="btn btn-ghost" href="#workspaces">Beş Çalışma Alanını Keşfet</a>
         </div>
         <div class="trust-bar">
@@ -104,7 +104,7 @@
       </div>
 
       <div class="provenance-note">
-        <strong>Ekran Görüntüsü Kaynağı:</strong> Aşağıdaki uygulama ekran görüntüleri, sentetik çok sayfalı çalışma kitapları üzerinde çalışan ExcelLens v3.2.1 ve v3.3.0 sürümlerinden alınmış gerçek görüntülerdir. v4.0.0 Native Edition, bu beş çalışma alanlı masaüstü arayüzünü yeni Rust ayrıştırma motoru üzerinde korur; henüz ayrı v4.0.0 arayüz ekran görüntüsü yayımlanmamıştır.
+        <strong>Ekran Görüntüsü Kaynağı:</strong> Aşağıdaki uygulama ekran görüntüleri, sentetik çok sayfalı çalışma kitapları üzerinde çalışan ExcelLens v3.2.1 ve v3.3.0 sürümlerinden alınmış gerçek görüntülerdir. v4.0.1 Native Edition, bu beş çalışma alanlı masaüstü arayüzünü Rust ayrıştırma motoru üzerinde korur; henüz ayrı v4 arayüz ekran görüntüsü yayımlanmamıştır.
       </div>
 
       <div class="spreads">
@@ -271,7 +271,7 @@
         <span class="section-eyebrow">Düzenlenmiş ve Hava Boşluklu Ortamlar İçin</span>
         <h2>Yerel hız. Dürüst sınırlar. Sıfır dışa giden trafik.</h2>
         <p class="section-lead">
-          ExcelLens v4.0.0 Native Edition, Windows x64 için derlenmiş bir Rust ayrıştırma motorunu yerel-öncelikli bir Python masaüstü kabuğuyla birleştirir.
+          ExcelLens v4.0.1 Native Edition, Windows x64 (CPython 3.15 ve 3.13) için derlenmiş bir Rust ayrıştırma motorunu yerel-öncelikli bir Python masaüstü kabuğuyla birleştirir.
         </p>
       </div>
 
@@ -295,10 +295,10 @@
   <section id="download" class="section glacier">
     <div class="container">
       <div class="section-header">
-        <span class="section-eyebrow">ExcelLens v4.0.0 Native Edition Edinin</span>
+        <span class="section-eyebrow">ExcelLens v4.0.1 Native Edition Edinin</span>
         <h2>Windows x64 için basit çevrimdışı kurulum.</h2>
         <p class="section-lead">
-          Windows x64 ve standart CPython 3.13 x64 gerekir. Aşağıdan Windows uygulama paketini ve yalnızca metin dosyaları içeren Preparation Kit paketini indirin.
+          Standart Windows x64 CPython <strong>3.15</strong> (tercih edilen) ve <strong>3.13</strong> (GIL etkin) desteklenir. Ek Python kurulumu, derleyici veya yönetici yetkisi gerekmez.
         </p>
       </div>
 
@@ -306,42 +306,47 @@
         <div class="download-primary">
           <div class="dl-item">
             <h3>1. Windows Uygulama Paketi</h3>
-            <p>Uygulama kodu, çevrimdışı kurucu (<code>Install.ps1</code>), başlatıcı (<code>ExcelLens.cmd</code>) ve iki dilli kılavuzlar (0.80 MB).</p>
+            <p>Uygulama kodu, evrensel kurucu (<code>Install.ps1</code>), başlatıcı (<code>ExcelLens.cmd</code>) ve iki dilli kılavuzlar (0.80 MB).</p>
             <div class="dl-actions">
-              <a class="btn btn-primary" href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Windows.zip">Windows ZIP İndir</a>
-              <a href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Windows.zip.sha256">SHA-256</a>
+              <a class="btn btn-primary" href="https://github.com/furkzel/excellens/releases/download/v4.0.1/ExcelLens-v4.0.1-Windows.zip">Windows ZIP İndir</a>
+              <a href="https://github.com/furkzel/excellens/releases/download/v4.0.1/ExcelLens-v4.0.1-Windows.zip.sha256">SHA-256</a>
             </div>
           </div>
 
           <div class="dl-item">
-            <h3>2. Preparation Kit (Yalnızca Metin)</h3>
-            <p>Yalnızca tek <code>.txt</code> uzantılı gerçek UTF-8 metin dosyaları içerir. Sabitlenmiş paketleri, yerel wheel paketini ve Qt kaynaklarını indirip doğrular (0.13 MB).</p>
+            <h3>2. Evrensel Preparation Kit (Yalnızca Metin)</h3>
+            <p>Yalnızca tek <code>.txt</code> uzantılı gerçek UTF-8 metin dosyaları içerir. Hem Python 3.15 hem 3.13 sabitlenmiş paketlerini ve Qt kaynaklarını indirip doğrular (0.13 MB).</p>
             <div class="dl-actions">
-              <a class="btn btn-primary" href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Preparation-Kit-Text.zip">Preparation Kit Text İndir</a>
-              <a href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Preparation-Kit-Text.zip.sha256">SHA-256</a>
+              <a class="btn btn-primary" href="https://github.com/furkzel/excellens/releases/download/v4.0.1/ExcelLens-v4.0.1-Preparation-Kit-Text.zip">Preparation Kit Text İndir</a>
+              <a href="https://github.com/furkzel/excellens/releases/download/v4.0.1/ExcelLens-v4.0.1-Preparation-Kit-Text.zip.sha256">SHA-256</a>
             </div>
           </div>
         </div>
 
         <div class="dl-secondary-bar">
-          <span>Yalnızca güvenlik incelemesi için: <a href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Source-TXT.zip">ExcelLens-v4.0.0-Source-TXT.zip</a> (0.84 MB · <a href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Source-TXT.zip.sha256">.sha256</a>)</span>
+          <span>Yalnızca güvenlik incelemesi için: <a href="https://github.com/furkzel/excellens/releases/download/v4.0.1/ExcelLens-v4.0.1-Source-TXT.zip">ExcelLens-v4.0.1-Source-TXT.zip</a> (0.94 MB · <a href="https://github.com/furkzel/excellens/releases/download/v4.0.1/ExcelLens-v4.0.1-Source-TXT.zip.sha256">.sha256</a>)</span>
           <span>Tam kılavuzlar: <a href="INSTALL_TR.txt">INSTALL_TR.txt</a> · <a href="INSTALL_EN.txt">INSTALL_EN.txt</a></span>
         </div>
 
         <div class="setup-grid">
           <div class="setup-step">
-            <h4>Adım 1 — İnternete bağlı yetkili bilgisayarda bir kez hazırlayın</h4>
-            <p>İki ZIP özetini doğrulayın, <code>Preparation-Kit-Text</code> arşivini <code>.\Kit</code> klasörüne açın ve doğrulanmış çevrimdışı aktarım arşivini (~648 MB) oluşturun:</p>
-            <pre><code>Expand-Archive .\ExcelLens-v4.0.0-Preparation-Kit-Text.zip .\Kit
-python -I -B .\Kit\Prepare-Offline_py.txt --output .\Transfer</code></pre>
+            <h4>Seçenek A — Çevrimdışı aktarım (bağlantılı hazırlık → çevrimdışı PC)</h4>
+            <p>Doğrulanmış evrensel çevrimdışı ZIP (~678 MB, veya <code>--python 3.15</code> / <code>--python 3.13</code>) hazırlayın ve çevrimdışı kurun:</p>
+            <pre><code>Expand-Archive .\ExcelLens-v4.0.1-Preparation-Kit-Text.zip .\Kit
+python -I -B .\Kit\Prepare-Offline_py.txt --output .\Transfer
+# Çevrimdışı bilgisayarda:
+Expand-Archive .\ExcelLens-v4.0.1-Offline-PRIVATE.zip .\Offline
+Expand-Archive .\ExcelLens-v4.0.1-Windows.zip .\App
+Set-Location .\App
+.\Install.ps1 -Wheelhouse (Resolve-Path ..\Offline\wheelhouse).Path</code></pre>
           </div>
           <div class="setup-step">
-            <h4>Adım 2 — Çevrimdışı Windows bilgisayarınıza kurun</h4>
-            <p><code>ExcelLens-v4.0.0-Offline-PRIVATE.zip</code> ve <code>Windows.zip</code> özetlerini doğrulayın, ikisini de açın ve yerel kurucuyu çalıştırın:</p>
-            <pre><code>Expand-Archive .\ExcelLens-v4.0.0-Offline-PRIVATE.zip .\Offline
-Expand-Archive .\ExcelLens-v4.0.0-Windows.zip .\App
+            <h4>Seçenek B — Bağlantılı tek komut kurulumu</h4>
+            <p>Önce CPython 3.15, ardından 3.13 otomatik seçilir (veya <code>-Python 3.15</code> / <code>-Python 3.13</code> verin):</p>
+            <pre><code>Expand-Archive .\ExcelLens-v4.0.1-Windows.zip .\App
+Expand-Archive .\ExcelLens-v4.0.1-Preparation-Kit-Text.zip .\Kit
 Set-Location .\App
-.\Install.ps1 -Wheelhouse (Resolve-Path ..\Offline\wheelhouse).Path
+.\Install.ps1 -PreparationKit ..\Kit
 .\ExcelLens.cmd</code></pre>
           </div>
         </div>
@@ -349,18 +354,18 @@ Set-Location .\App
 
       <div class="disclosures">
         <details class="disclosure">
-          <summary>Sürüm Sınırları, Teknik Ayrıntılar ve v4.0.0 SHA-256 Özetleri</summary>
+          <summary>Python Uyumluluk Matrisi, Sürüm Kapsamı ve v4.0.1 SHA-256 Özetleri</summary>
           <div class="disclosure-body">
             <div class="warn-note">
-              <strong>v4.0.0 Native Edition Sürüm Kapsamı:</strong> Teknik kabul <code>HOLD</code> durumunda kaldı. Kısmi sonuç ve politika reddi mümkündür. W07 ve W08 hücre sınırına takıldı. Ekran dışı denemede W03 35,81 sn, W09 164,32 sn sürdü; W09 için ayrı bir elle gözlem eşleşmeyen koşullarda 45 sn idi. ExcelLens yalnızca kayıtlı OOXML içeriğini okur; Excel formüllerini yeniden hesaplamaz, VBA çalıştırmaz, dış bağlantıları izlemez, Power Query'yi yenilemez ve şifreli dosyaları, <code>.xls</code>, <code>.xlsb</code> veya şablonları desteklemez. Yerel modül kimliği: <code>4.0.0.dev4</code> (derleme <code>40516af3b888a726</code>). Bkz. <a href="CHANGELOG.md.txt">CHANGELOG.md.txt</a>.
+              <strong>Uyumluluk ve Kapsam (v4.0.1 Native Edition):</strong> Standart Windows x64 CPython <strong>3.15</strong> (yerel <code>4.0.1</code>, derleme <code>01ab2ff5d10321c5</code>) ve CPython <strong>3.13</strong> (yerel <code>4.0.0.dev4</code>, derleme <code>40516af3b888a726</code>) üzerinde doğrulandı. Free-threaded ve 32 bit kurulumlar desteklenmez. Önceki v4.0.0 ekran dışı kabulü <code>HOLD</code> olarak kaydedilmiştir (W07/W08 hücre sınırına takıldı; W03 35,81 sn kısmi; W09 ekran dışı 164,32 sn / ayrı elle gözlem 45 sn). ExcelLens yalnızca kayıtlı OOXML içeriğini okur; formül yeniden hesaplamaz, VBA, dış bağlantı, şifreli dosya, <code>.xls</code> veya <code>.xlsb</code> desteklemez. Classic (<code>v3.3.0</code>) ve Eski (<code>v2.0.0–v3.1.0</code>) sürümler yalnızca CPython 3.13 içindir. Bkz. <a href="CHANGELOG.md.txt">CHANGELOG.md.txt</a>.
             </div>
             <div class="sha-table">
-              <div class="sha-row"><strong>ExcelLens-v4.0.0-Preparation-Kit-Text.zip</strong><code>c6deecad26df9d18343c8e1afaa4c5567cb8dd59744c3b917367ea6ef11b8228</code></div>
+              <div class="sha-row"><strong>ExcelLens-v4.0.1-Windows.zip</strong><code>829b43d6ec55a5d193cbad1e6abc371800ec74db4fddcfbda4b36f5276862458</code></div>
+              <div class="sha-row"><strong>ExcelLens-v4.0.1-Preparation-Kit-Text.zip</strong><code>473133cf7e962b67fc6f99d087a02c7af8288a26037502c8855e60ab4ceabcdb</code></div>
+              <div class="sha-row"><strong>ExcelLens-v4.0.1-Source-TXT.zip</strong><code>81b9dfbbb4ae29b6a91e1867e8880108defffd61007e04c1ad3c32e1ce315507</code></div>
+              <div class="sha-row"><strong>excellens_native-4.0.1-cp315-cp315-win_amd64.whl</strong><code>fc42b3e630cfbde7201c8292c634c0c3e32c04de1a172d1809759afea9fad5d2</code></div>
               <div class="sha-row"><strong>excellens_native-4.0.0.dev4-cp313-cp313-win_amd64.whl</strong><code>09093b1e344a87836e344de503e98a5d2f3a779973ee780bfe6c337c1e70cec8</code></div>
-              <div class="sha-row"><strong>ExcelLens-v4.0.0-Windows.zip</strong><code>265e314bdbebd19bb384c4e80e297123393621af7a91a2653bec4b14a3fd0ed5</code></div>
-              <div class="sha-row"><strong>ExcelLens-v4.0.0-Source-TXT.zip</strong><code>c1b1415f419b49f2a96a2c94fb9797bc2f51e0d7b6131994bd2bb08afe93c734</code></div>
-              <div class="sha-row"><strong>ExcelLens-v4.0.0-Preparation-Kit-TXT.zip (arşiv)</strong><code>2343eb1bffb74729a3c056cf6862b2570b6312fe3b7752089fa8aa7d2c8d765f</code></div>
-              <div class="sha-row"><strong>ExcelLens-v4.0.0-Preparation-Kit.zip (arşiv)</strong><code>c6ce053f50ea40fd57559c6c9f2adcc58213ec7f0d37d78edadcbf412c8162fe</code></div>
+              <div class="sha-row"><span><a href="https://github.com/furkzel/excellens/releases/tag/v4.0.0">v4.0.0 Native Edition (arşiv · Python 3.13)</a></span><code>265e314bdbebd19bb384c4e80e297123393621af7a91a2653bec4b14a3fd0ed5</code></div>
             </div>
           </div>
         </details>

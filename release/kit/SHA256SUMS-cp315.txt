@@ -1,0 +1,13 @@
+a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61  defusedxml-0.7.1-py2.py3-none-any.whl
+67a7dab509897ec1f1d46283783edb8fdc005f02fde6e263fb77a8a3bf7f1b85  duckdb-2.0.1-cp312-abi3-win_amd64.whl
+7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa  et_xmlfile-2.0.0-py3-none-any.whl
+fc42b3e630cfbde7201c8292c634c0c3e32c04de1a172d1809759afea9fad5d2  excellens_native-4.0.1-cp315-cp315-win_amd64.whl
+22f9de1ac54e8465836c7f1c6f9f3d29088ddf2e85c13a5593f8519c6707f202  fastexcel-0.22.0-cp311-abi3-win_amd64.whl
+5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2  openpyxl-3.1.5-py2.py3-none-any.whl
+892770de126ceb0233e7dee9084c69bd49dd3c8939f90c4a53eb7b5dc735d60f  polars-2.2.0-py3-none-any.whl
+3f2d5e0a7d9e03aef11d382b36dc94246ab481b183ec3607a5d92c587f58dacf  polars_runtime_32-2.2.0-cp311-abi3-win_amd64.whl
+6cdad5f67a30bbcea54c3c2a27ea45bd5a170377bf45f80f4d7e3a726e8e3283  pyarrow-26.0.1-cp315-cp315-win_amd64.whl
+b5b31abbf2d5c64e8b756d81b198744ef62b0a3c47f0e33ca87523fdd369a9ea  pyside6_essentials-6.12.1-cp310-abi3-win_amd64.whl
+7d9bd9b1a0a25421113bc367e3749d04f1465ff94589c7ea05526a7a0dadf5c3  python_calamine-0.10.0-cp315-cp315-win_amd64.whl
+2f1946526681a6b18c5cb9bc3dd40c30d1eb1e074d5ae092ab05ecdd9b50b8ff  shiboken6-6.12.1-cp310-abi3-win_amd64.whl
+96722da415a607914b1c49acd8f4ffbe65e5c2feee9254a9edf63f70e0fe0208  sqlglot-27.0.0-py3-none-any.whl

@@ -1,17 +1,29 @@
-# ExcelLens 4.0.0 · Native Edition
+# ExcelLens 4.0.1 · Native Edition (Python Compatibility Release)
 
 ## English
 
-The frozen Dev5 desktop integrates the prebuilt 4.0.0.dev4 Rust engine with the Python and Qt application. Authorized worksheets feed a shared snapshot. Initial preparation brings together Overview, Explorer, X-Ray, Dependencies and Data Studio. Relations results can be reused within an open session. Loading labels adapt to available space. This distribution separates the application from dependency acquisition. The recipient builds a private offline ZIP from pinned upstream files.
+ExcelLens 4.0.1 adds full standard Windows x64 CPython 3.15 compatibility while preserving standard CPython 3.13 compatibility:
 
-**Acceptance remains HOLD.** In the original offscreen trial, 14 of 23 files reached all five workspaces and 12 of those met the 30-second target. W02 opened in 27.21 s with partial coverage. W03 took 35.81 s with partial coverage. W07 and W08 returned cell_budget without opening. W09 took 164.32 s with exact reported coverage, including 11 sheets and 40,009 formulas. The owner separately measured 45 s for W09. Conditions and endpoints were not matched. No universal time or exhaustive analysis guarantee applies.
+- **CPython 3.15 Native Wheel**: Built `excellens_native-4.0.1-cp315-cp315-win_amd64.whl` (`build_id: 01ab2ff5d10321c5`, PyO3 0.30.1, Visual Studio Community 2022) from the approved Rust source, preserving algorithms, security boundaries, and pyexpat 2.11.0 integration.
+- **Preserved CPython 3.13 Native Wheel**: Retained the verified `excellens_native-4.0.0.dev4-cp313-cp313-win_amd64.whl` (`build_id: 40516af3b888a726`) untouched.
+- **Dependencies**: Added verified `cp315-cp315-win_amd64` wheels for `pyarrow==26.0.1` and `python-calamine==0.10.0`; all other pinned dependencies (including `PySide6-Essentials==6.12.1`, `shiboken6==6.12.1`, `duckdb==2.0.1`, `polars==2.2.0`, `fastexcel==0.22.0`, `openpyxl==3.1.5`, `defusedxml==0.7.1`, `sqlglot==27.0.0`) remain at the exact same versions.
+- **Universal Installer & Text-Only Preparation Kit**: `Install.ps1` auto-detects standard Windows x64 CPython 3.15 or 3.13 (preferring 3.15 when both are present, with `-Python` override and `-PreparationKit` single-command connected install) and rejects unsupported versions, 32-bit interpreters, and free-threaded builds. `ExcelLens-v4.0.1-Preparation-Kit-Text.zip` contains exclusively genuine UTF-8 text files with single `.txt` extensions and generates interpreter-specific or universal verified offline wheelhouses.
 
-Install side by side with 3.3.0 using a new extraction. Keep earlier environments intact. See INSTALL_EN.txt for migration and rollback. Distribution rights and the original regression exceptions remain open.
+**Release Scope & Prior Acceptance:** Historical v4.0.0 offscreen acceptance remained HOLD (W07/W08 hit `cell_budget`; W03 took 35.81 s partial; W09 took 164.32 s offscreen / 45 s separate manual observation under unmatched conditions). No universal time or exhaustive analysis guarantee applies. Install side by side with previous versions in a fresh local folder.
 
 ## Türkçe
 
-Dondurulan Dev5 masaüstü uygulaması, hazır 4.0.0.dev4 Rust motorunu Python ve Qt ile birlikte kullanır. İzin verilen sayfalardan ortak bir anlık görüntü oluşturulur. Genel Bakış, Keşif, X-Ray, Bağımlılıklar ve Veri Stüdyosu açılış sırasında hazırlanır. İlişkiler sonuçları açık oturumda yeniden kullanılabilir. Yükleme ekranındaki etiketler kullanılabilir alana uyarlanır. Bağımlılıkları alıcı, hazırlık paketini kullanarak doğrulanmış kaynaklardan özel bir çevrimdışı arşive toplar.
+ExcelLens 4.0.1, standart CPython 3.13 uyumluluğunu koruyarak standart Windows x64 CPython 3.15 uyumluluğu ekler:
 
-**Kabul kararı HOLD olarak korunmuştur.** İlk ekran dışı ölçümde 23 dosyanın 14'ünde beş çalışma alanı hazırlandı. Bunların 12'si 30 saniyelik hedefi karşıladı. W02 27,21 saniyede, W03 35,81 saniyede kısmi kapsamla açıldı. W07 ve W08 açılmadan cell_budget sınırına takıldı. W09 için motor 11 sayfa ve 40.009 formül üzerinde tam kapsam bildirdi. Süre 164,32 saniyeydi. Ürün sahibi W09 için ayrıca 45 saniye ölçtü. Koşullar ve ölçümün bitiş anları eşleştirilmedi. Her dosya için sabit süre veya eksiksiz analiz garantisi yoktur.
+- **CPython 3.15 Yerel Wheel**: Onaylı Rust kaynağından `excellens_native-4.0.1-cp315-cp315-win_amd64.whl` (`build_id: 01ab2ff5d10321c5`, PyO3 0.30.1, Visual Studio Community 2022) derlendi; algoritmalar, güvenlik sınırları ve pyexpat 2.11.0 bütünleştirmesi korundu.
+- **Korunan CPython 3.13 Yerel Wheel**: Doğrulanmış `excellens_native-4.0.0.dev4-cp313-cp313-win_amd64.whl` (`build_id: 40516af3b888a726`) değiştirilmeden korundu.
+- **Bağımlılıklar**: `pyarrow==26.0.1` ve `python-calamine==0.10.0` için doğrulanmış `cp315-cp315-win_amd64` wheel paketleri eklendi; diğer tüm sabitlenmiş bağımlılıklar aynı sürümlerde korundu.
+- **Evrensel Kurucu ve Yalnızca Metin Hazırlık Paketi**: `Install.ps1` standart Windows x64 CPython 3.15 veya 3.13 yorumlayıcılarını otomatik algılar (ikisi de varsa 3.15'i tercih eder; `-Python` ve bağlantılı tek komutlu `-PreparationKit` desteği sunar) ve desteklenmeyen, 32 bit veya free-threaded kurulumları reddeder. `ExcelLens-v4.0.1-Preparation-Kit-Text.zip` yalnızca tek `.txt` uzantılı gerçek UTF-8 metin dosyaları içerir.
 
-3.3.0 kurulumunu koruyun ve yeni sürümü ayrı bir klasöre açın. Geçiş ve geri dönüş için INSTALL_TR.txt dosyasına bakın. Dağıtım hakları ve ilk regresyon çalışmasında kaydedilen istisnalar henüz sonuçlandırılmadı.
+**Sürüm Kapsamı:** Önceki v4.0.0 ekran dışı kabul kararı HOLD olarak kaydedilmiştir (W07/W08 `cell_budget` sınırına takıldı; W03 35,81 sn kısmi; W09 ekran dışı 164,32 sn / ayrı elle gözlem 45 sn). Önceki sürümleri koruyup yeni sürümü temiz bir klasöre kurun.
+
+---
+
+# ExcelLens 4.0.0 · Native Edition
+
+The frozen Dev5 desktop integrated the prebuilt 4.0.0.dev4 Rust engine with the Python and Qt application on Windows x64 CPython 3.13.

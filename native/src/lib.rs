@@ -24,7 +24,7 @@ use crate::index::Analysis;
 use crate::publish::Published;
 use crate::scan::{Kind, Limits, Scanner, Sheet, Totals};
 
-const ENGINE_VERSION: &str = "4.0.0.dev4";
+const ENGINE_VERSION: &str = "4.0.1";
 const CHUNK_BYTES: usize = 65_536;
 const BATCH_LIMIT: usize = 10_000;
 /// Reservation granularity, and the room kept free before each chunk is parsed.
@@ -77,25 +77,29 @@ fn detail_of(py: Python<'_>, failed: &PyErr) -> String {
 }
 
 /// Records may be attribute objects or mappings.
-pub(crate) fn field<'py, T: FromPyObject<'py>>(
+pub(crate) fn field<'py, T: for<'a> FromPyObject<'a, 'py>>(
     record: &Bound<'py, PyAny>,
     key: &str,
-) -> PyResult<T> {
+) -> PyResult<T>
+where
+    for<'a> <T as FromPyObject<'a, 'py>>::Error: Into<PyErr>,
+{
     record
         .getattr(key)
         .or_else(|_| record.get_item(key))?
         .extract()
+        .map_err(Into::into)
 }
 
 /// Caller budget held for engine data; returned when the data is dropped.
 pub(crate) struct Reservation {
-    budget: PyObject,
-    tokens: Vec<PyObject>,
+    budget: Py<PyAny>,
+    tokens: Vec<Py<PyAny>>,
     held: usize,
 }
 
 impl Reservation {
-    pub(crate) fn new(py: Python<'_>, budget: &PyObject) -> Reservation {
+    pub(crate) fn new(py: Python<'_>, budget: &Py<PyAny>) -> Reservation {
         Reservation {
             budget: budget.clone_ref(py),
             tokens: Vec::new(),
@@ -129,7 +133,7 @@ impl Reservation {
 
 impl Drop for Reservation {
     fn drop(&mut self) {
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             for token in self.tokens.drain(..) {
                 if let Err(failed) = self.budget.call_method1(py, "release", (token,)) {
                     failed.write_unraisable(py, None);
@@ -172,7 +176,7 @@ pub(crate) struct Session {
     api: expat::Api,
     session_id: String,
     digest: Vec<u8>,
-    provider: PyObject,
+    provider: Py<PyAny>,
     pub(crate) revision: u64,
     permitted: HashSet<String>,
     /// Whole inventory: `(sheet_id, sheet_name)` sorted by id.
@@ -183,8 +187,8 @@ pub(crate) struct Session {
     active_scans: AtomicUsize,
     allow_visible_shared_strings: bool,
     pub(crate) styles: Vec<String>,
-    pub(crate) budget: PyObject,
-    cancel: PyObject,
+    pub(crate) budget: Py<PyAny>,
+    cancel: Py<PyAny>,
     totals: Arc<Totals>,
     closed: AtomicBool,
     inner: Mutex<Inner>,
@@ -239,7 +243,7 @@ impl Session {
             }
             let Some(item) = source.next() else { break };
             let item = item?;
-            let bytes = item.downcast::<PyBytes>()?.as_bytes();
+            let bytes = item.cast::<PyBytes>()?.as_bytes();
             if bytes.is_empty() || bytes.len() > CHUNK_BYTES {
                 return Err(fail("chunk_limit"));
             }
@@ -247,7 +251,7 @@ impl Session {
             memory
                 .cover(py, scanner.footprint() + HEADROOM)
                 .map_err(fail)?;
-            py.allow_threads(|| {
+            py.detach(|| {
                 catch_unwind(AssertUnwindSafe(|| scanner.feed(&chunk))).unwrap_or(Err("internal"))
             })
             .map_err(fail)?;
@@ -255,7 +259,7 @@ impl Session {
         memory
             .cover(py, scanner.footprint() + HEADROOM)
             .map_err(fail)?;
-        py.allow_threads(|| {
+        py.detach(|| {
             catch_unwind(AssertUnwindSafe(|| scanner.finish())).unwrap_or(Err("internal"))
         })
         .map_err(fail)
@@ -295,7 +299,7 @@ impl Session {
                 .cover(py, sheet.footprint() + analysis.footprint() + HEADROOM)
                 .map_err(|d| error(py, "scan", d))?;
             let to = total.min(from + ANALYSIS_BATCH);
-            py.allow_threads(|| {
+            py.detach(|| {
                 catch_unwind(AssertUnwindSafe(|| {
                     index::advance(&sheet, &mut analysis, styles, from, to)
                 }))
@@ -303,7 +307,7 @@ impl Session {
             .map_err(|_| error(py, "scan", "internal"))?;
             from = to;
         }
-        py.allow_threads(|| index::finish(&mut analysis));
+        py.detach(|| index::finish(&mut analysis));
         memory
             .cover(py, sheet.footprint() + analysis.footprint())
             .map_err(|d| error(py, "scan", d))?;
@@ -373,7 +377,7 @@ impl Session {
                 wanted_memory
                     .cover(py, (wanted.len() + ANALYSIS_BATCH) * 32)
                     .map_err(|d| error(py, "commit", d))?;
-                py.allow_threads(|| {
+                py.detach(|| {
                     for at in start..sheet.store.len().min(start + ANALYSIS_BATCH) {
                         if let Some(id) = index::shared_index(&sheet.store, &sheet.store.cell(at)) {
                             wanted.insert(id);
@@ -636,8 +640,8 @@ fn begin(
     py: Python<'_>,
     source: &Bound<'_, PyAny>,
     policy: &Bound<'_, PyAny>,
-    budget: PyObject,
-    cancel: PyObject,
+    budget: Py<PyAny>,
+    cancel: Py<PyAny>,
 ) -> PyResult<Session> {
     let limits: Bound<'_, PyAny> = field(policy, "limits")?;
     let digest: Vec<u8> = field(source, "digest")?;

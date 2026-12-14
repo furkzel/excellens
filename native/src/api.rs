@@ -40,8 +40,8 @@ pub struct ReadResult {
     pub eligible: Option<u64>,
     pub truncation: Option<String>,
     pub warnings: Py<PyTuple>,
-    pub data: PyObject,
-    pub next_cursor: Option<PyObject>,
+    pub data: Py<PyAny>,
+    pub next_cursor: Option<Py<PyAny>>,
 }
 
 /// Holds the budget for one batch until released or collected.

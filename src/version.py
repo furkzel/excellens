@@ -1,14 +1,14 @@
 """Centralized product, engine, schema, and build-identity constants for ExcelLens 3.4."""
 
 PRODUCT_NAME = "ExcelLens"
-PRODUCT_VERSION = "4.0.0"
-ENGINE_VERSION = "4.0.0"
+PRODUCT_VERSION = "4.0.1"
+ENGINE_VERSION = "4.0.1"
 REPORT_SCHEMA_VERSION = 2
 PLAN_SCHEMA_VERSION = 2
 CONTRACT_SCHEMA_VERSION = 1
 MAPPING_SCHEMA_VERSION = 1
-BUILD_IDENTITY = "v4.0.0-dev5-offline-win64"
-VERIFIED_PYTHON_MATRIX = ("3.13-win_amd64",)
+BUILD_IDENTITY = "v4.0.1-offline-win64"
+VERIFIED_PYTHON_MATRIX = ("3.13-win_amd64", "3.15-win_amd64")
 
 
 def version_info() -> dict[str, object]:

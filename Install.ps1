@@ -1,17 +1,20 @@
 <#
 .SYNOPSIS
-One-command offline installer for ExcelLens (Windows x64).
+Universal offline/connected installer for ExcelLens (Windows x64, CPython 3.15 & 3.13).
 
 .DESCRIPTION
-Detects an approved CPython 3.13 x64 installation,
-creates or reuses the local .venv environment without administrator rights,
-verifies local wheelhouse SHA-256 integrity, installs pinned wheels strictly
-offline (--no-index --only-binary=:all: --require-hashes), verifies the
-installation, and confirms the ExcelLens.cmd launcher.
+Detects an approved standard Windows x64 CPython 3.15 or 3.13 installation
+(preferring 3.15 when both are present unless -Python is specified),
+creates the local .venv environment without administrator rights, verifies local
+wheelhouse SHA-256 integrity and interpreter-specific manifests, installs pinned
+wheels strictly offline (--no-index --only-binary=:all: --require-hashes), and
+verifies the installed native engine and launcher.
 #>
 [CmdletBinding()]
 param(
     [string]$Wheelhouse = "",
+    [string]$PreparationKit = "",
+    [string]$Python = "",
     [string]$VenvPath = ".venv",
     [switch]$SkipCheck
 )
@@ -28,55 +31,186 @@ try {
 $env:PYTHON_MANAGER_AUTOMATIC_INSTALL = "false"
 $env:PIP_CONFIG_FILE = "nul"
 $VersionSource = Get-Content -Raw -LiteralPath (Join-Path $AppRoot "src\version.py")
-$VersionMatch = [regex]::Match($VersionSource, '(?m)^PRODUCT_VERSION = "(3\.4\.0|4\.0\.0)"\s*$')
+$VersionMatch = [regex]::Match($VersionSource, '(?m)^PRODUCT_VERSION = "(3\.4\.0|4\.0\.0|4\.0\.1)"\s*$')
 if (-not $VersionMatch.Success) { throw "Unsupported ExcelLens install identity." }
 $ExpectedVersion = $VersionMatch.Groups[1].Value
-$NativeInstall = $ExpectedVersion -eq "4.0.0"
-Write-Host "=== ExcelLens $ExpectedVersion Offline Installer ===" -ForegroundColor Cyan
+$NativeInstall = $ExpectedVersion -in @("4.0.0", "4.0.1")
+Write-Host "=== ExcelLens $ExpectedVersion Installer ===" -ForegroundColor Cyan
 
-# 1. Detect approved 64-bit CPython 3.13
-$PyCmd = $null
-$PyArgs = @()
-$ProbeCode = "import sys, sysconfig; ok = sys.implementation.name == 'cpython' and sys.version_info[:2] == (3, 13) and sysconfig.get_platform() == 'win-amd64' and not sysconfig.get_config_var('Py_GIL_DISABLED'); print(f'{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}' if ok else '')"
-$Candidates = @(
-    @{ Exe = "py"; Extra = @("-3.13") },
-    @{ Exe = "py"; Extra = @("-3") },
-    @{ Exe = "python"; Extra = @() },
-    @{ Exe = "python3"; Extra = @() }
-)
-foreach ($cand in $Candidates) {
-    $exe = $cand.Exe
-    [string[]]$extra = $cand.Extra
-    $cmdInfo = Get-Command $exe -ErrorAction SilentlyContinue
-    if (-not $cmdInfo) { continue }
+# 1. Detect approved standard 64-bit CPython 3.15 or 3.13 (preferring 3.15)
+$ProbeCode = @"
+import json, sys, sysconfig
+info = {
+    'impl': sys.implementation.name,
+    'major': sys.version_info.major,
+    'minor': sys.version_info.minor,
+    'micro': sys.version_info.micro,
+    'platform': sysconfig.get_platform(),
+    'free_threaded': bool(sysconfig.get_config_var('Py_GIL_DISABLED')),
+    'exe': sys.executable,
+}
+print(json.dumps(info))
+"@
+
+function Test-PythonCandidate {
+    param([string]$Exe, [string[]]$Extra, [string]$RequiredMinor = "")
+    if (-not (Test-Path -LiteralPath $Exe -PathType Leaf)) {
+        $cmdInfo = Get-Command $Exe -ErrorAction SilentlyContinue
+        if (-not $cmdInfo) { return $null }
+    }
     try {
-        $probe = if ($extra.Count -gt 0) {
-            & $exe @extra -c $ProbeCode 2>$null
+        $raw = if ($Extra.Count -gt 0) {
+            & $Exe @Extra -I -B -c $ProbeCode 2>$null
         } else {
-            & $exe -c $ProbeCode 2>$null
+            & $Exe -I -B -c $ProbeCode 2>$null
         }
-        if ($LASTEXITCODE -eq 0 -and $probe -and $probe.Trim() -ne "") {
-            $PyCmd = $exe
-            $PyArgs = $extra
-            Write-Host "[OK] Found Python $($probe.Trim()) (64-bit) via '$exe $($extra -join ' ')'" -ForegroundColor Green
-            break
-        }
+        if ($LASTEXITCODE -ne 0 -or -not $raw) { return $null }
+        $info = ($raw | Out-String).Trim() | ConvertFrom-Json
     } catch {
-        continue
+        return $null
+    }
+    $verShort = "$($info.major).$($info.minor)"
+    $verFull = "$($info.major).$($info.minor).$($info.micro)"
+    $reason = ""
+    if ($info.impl -ne "cpython") {
+        $reason = "unsupported implementation '$($info.impl)' (standard CPython required)"
+    } elseif ($info.platform -ne "win-amd64") {
+        $reason = "unsupported architecture '$($info.platform)' (Windows x64 win-amd64 required)"
+    } elseif ($info.free_threaded) {
+        $reason = "free-threaded CPython $verFull is unsupported (standard GIL-enabled CPython required)"
+    } elseif ($verShort -notin @("3.15", "3.13")) {
+        $reason = "unsupported Python $verFull (CPython 3.15 or 3.13 x64 required)"
+    } elseif ($RequiredMinor -and $verShort -ne $RequiredMinor) {
+        $reason = "found Python $verFull, but $RequiredMinor was requested"
+    }
+    return [PSCustomObject]@{
+        Exe      = $Exe
+        Extra    = $Extra
+        Ok       = ($reason -eq "")
+        Reason   = $reason
+        VerShort = $verShort
+        VerFull  = $verFull
+        Info     = $info
     }
 }
 
-if (-not $PyCmd) {
-    Write-Error "Approved 64-bit CPython 3.13 x64 was not found on PATH."
+$Candidates = @()
+$RequiredMinor = ""
+if ($Python) {
+    $trimmed = $Python.Trim()
+    if ($trimmed -in @("3.15", "3.13")) {
+        $RequiredMinor = $trimmed
+        $Candidates += @{ Exe = "py"; Extra = @("-$trimmed") }
+        $Candidates += @{ Exe = "python$trimmed"; Extra = @() }
+        $Candidates += @{ Exe = "python"; Extra = @() }
+        $Candidates += @{ Exe = "python3"; Extra = @() }
+        $verNum = $trimmed.Replace(".", "")
+        foreach ($dir in @(
+            (Join-Path $env:LOCALAPPDATA "Programs\Python\Python$verNum"),
+            "C:\Program Files\Python$verNum",
+            "C:\Python$verNum"
+        )) {
+            $exePath = Join-Path $dir "python.exe"
+            if (Test-Path -LiteralPath $exePath -PathType Leaf) {
+                $Candidates += @{ Exe = $exePath; Extra = @() }
+            }
+        }
+    } else {
+        if (-not (Test-Path -LiteralPath $trimmed -PathType Leaf)) {
+            Write-Error "Specified -Python interpreter not found at '$trimmed'."
+            exit 5
+        }
+        $Candidates += @{ Exe = $trimmed; Extra = @() }
+    }
+} else {
+    # Auto-detect order: prefer CPython 3.15 x64, then CPython 3.13 x64
+    $Candidates += @{ Exe = "py"; Extra = @("-3.15") }
+    $Candidates += @{ Exe = "python3.15"; Extra = @() }
+    foreach ($dir in @(
+        (Join-Path $env:LOCALAPPDATA "Programs\Python\Python315"),
+        "C:\Program Files\Python315",
+        "C:\Python315"
+    )) {
+        $exePath = Join-Path $dir "python.exe"
+        if (Test-Path -LiteralPath $exePath -PathType Leaf) {
+            $Candidates += @{ Exe = $exePath; Extra = @() }
+        }
+    }
+    $Candidates += @{ Exe = "py"; Extra = @("-3.13") }
+    $Candidates += @{ Exe = "python3.13"; Extra = @() }
+    foreach ($dir in @(
+        (Join-Path $env:LOCALAPPDATA "Programs\Python\Python313"),
+        "C:\Program Files\Python313",
+        "C:\Python313"
+    )) {
+        $exePath = Join-Path $dir "python.exe"
+        if (Test-Path -LiteralPath $exePath -PathType Leaf) {
+            $Candidates += @{ Exe = $exePath; Extra = @() }
+        }
+    }
+    $Candidates += @{ Exe = "py"; Extra = @("-3") }
+    $Candidates += @{ Exe = "python"; Extra = @() }
+    $Candidates += @{ Exe = "python3"; Extra = @() }
+}
+
+$Selected = $null
+$Rejected = @()
+foreach ($cand in $Candidates) {
+    $res = Test-PythonCandidate -Exe $cand.Exe -Extra $cand.Extra -RequiredMinor $RequiredMinor
+    if ($null -eq $res) { continue }
+    if ($res.Ok) {
+        if ($null -eq $Selected -or ($res.VerShort -eq "3.15" -and $Selected.VerShort -ne "3.15")) {
+            $Selected = $res
+            if ($Selected.VerShort -eq "3.15" -or $RequiredMinor) { break }
+        }
+    } else {
+        $Rejected += "$($cand.Exe) $($cand.Extra -join ' '): $($res.Reason)"
+    }
+}
+
+if (-not $Selected) {
+    $detail = if ($Rejected.Count -gt 0) { " Rejected interpreters: $($Rejected -join '; ')" } else { "" }
+    Write-Error "Approved standard Windows x64 CPython 3.15 or 3.13 (GIL-enabled) was not found.$detail Pass -Python '<path-to-python.exe>' or '-Python 3.15' / '-Python 3.13'."
     exit 5
 }
 
-# 2. Resolve local offline wheelhouse
+$PyCmd = $Selected.Exe
+$PyArgs = $Selected.Extra
+$PyMinor = $Selected.VerShort
+Write-Host "[OK] Selected CPython $($Selected.VerFull) (win-amd64) via '$PyCmd $($PyArgs -join ' ')'" -ForegroundColor Green
+
+# 2. Optional single-command connected preparation from Preparation Kit
+if ($PreparationKit) {
+    if ($Wheelhouse) { throw "Specify either -Wheelhouse (offline) or -PreparationKit (connected), not both." }
+    $KitDir = (Resolve-Path -LiteralPath $PreparationKit).Path
+    $PrepScript = Join-Path $KitDir "Prepare-Offline_py.txt"
+    if (-not (Test-Path -LiteralPath $PrepScript -PathType Leaf)) {
+        throw "Prepare-Offline_py.txt not found in '$KitDir'."
+    }
+    $PrepOut = Join-Path $AppRoot (".prepared_py" + $PyMinor.Replace(".", ""))
+    $PrepExtract = Join-Path $PrepOut "Offline"
+    if (Test-Path -LiteralPath $PrepOut) {
+        throw "Preparation directory '$PrepOut' already exists. Install in a fresh local folder."
+    }
+    Write-Host "[..] Preparing verified wheels for Python $PyMinor from Preparation Kit..."
+    & $PyCmd @PyArgs -I -B $PrepScript --python $PyMinor --output $PrepOut
+    if ($LASTEXITCODE -ne 0) { throw "Preparation Kit verification failed." }
+    $PrivZip = Get-ChildItem -LiteralPath $PrepOut -Filter "ExcelLens-v*-Offline-PRIVATE*.zip" | Select-Object -First 1
+    if (-not $PrivZip) { throw "Prepared offline ZIP not found in '$PrepOut'." }
+    $Sidecar = "$($PrivZip.FullName).sha256"
+    $ExpHash = ((Get-Content -LiteralPath $Sidecar -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
+    $ActHash = (Get-FileHash -LiteralPath $PrivZip.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($ActHash -ne $ExpHash) { throw "Prepared archive SHA-256 verification failed." }
+    Expand-Archive -LiteralPath $PrivZip.FullName -DestinationPath $PrepExtract -Force
+    $Wheelhouse = Join-Path $PrepExtract "wheelhouse"
+}
+
+# 3. Resolve local offline wheelhouse
 if (-not $Wheelhouse) {
     $Wheelhouse = Join-Path $AppRoot "wheelhouse"
 }
 if (-not (Test-Path -LiteralPath $Wheelhouse -PathType Container)) {
-    Write-Error "Offline wheelhouse folder not found at '$Wheelhouse'. Pass -Wheelhouse '<local-path>'."
+    Write-Error "Offline wheelhouse folder not found at '$Wheelhouse'. Pass -Wheelhouse '<local-path>' (offline) or -PreparationKit '<kit-path>' (connected)."
     exit 2
 }
 $Wheelhouse = (Resolve-Path -LiteralPath $Wheelhouse).Path
@@ -95,7 +229,7 @@ if ($NativeInstall) {
     $Requirements += @("requirements-native.txt", "requirements-v2.txt", "requirements-arrow.txt")
 }
 
-# 3. Verify wheelhouse SHA256SUMS.txt before installation
+# 4. Verify wheelhouse SHA256SUMS.txt before installation
 $SumsPath = Join-Path $Wheelhouse "SHA256SUMS.txt"
 if (-not (Test-Path -LiteralPath $SumsPath -PathType Leaf)) { throw "Missing wheelhouse SHA256SUMS.txt" }
 Write-Host "[..] Verifying offline wheelhouse SHA-256 checksums..."
@@ -122,14 +256,14 @@ foreach ($line in $lines) {
 }
 Write-Host "[OK] Wheelhouse integrity verified." -ForegroundColor Green
 
-# 4. Create or reuse local virtual environment (no admin required)
+# 5. Create local virtual environment (no admin required)
 $VenvFull = Join-Path $AppRoot $VenvPath
 $VenvPython = Join-Path $VenvFull "Scripts\python.exe"
 if ($NativeInstall -and ($VenvPath -ne ".venv" -or (Test-Path -LiteralPath $VenvFull))) {
-    throw "Install ExcelLens 4.0.0 in a fresh local application folder with the default .venv."
+    throw "Install ExcelLens $ExpectedVersion in a fresh local application folder with the default .venv."
 }
 if (-not (Test-Path -LiteralPath $VenvPython -PathType Leaf)) {
-    Write-Host "[..] Creating local virtual environment at '$VenvPath'..."
+    Write-Host "[..] Creating local virtual environment at '$VenvPath' (Python $PyMinor)..."
     & $PyCmd @PyArgs -m venv $VenvFull
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $VenvPython -PathType Leaf)) {
         Write-Error "Failed to create virtual environment at '$VenvFull'."
@@ -139,12 +273,12 @@ if (-not (Test-Path -LiteralPath $VenvPython -PathType Leaf)) {
     Write-Host "[OK] Reusing existing local virtual environment at '$VenvPath'." -ForegroundColor Green
 }
 
-$VenvProbe = & $VenvPython -c $ProbeCode
-if ($LASTEXITCODE -ne 0 -or -not $VenvProbe) {
-    throw "Existing environment is incompatible. Install in a new directory with standard Windows x64 CPython 3.13."
+$VenvCheck = Test-PythonCandidate -Exe $VenvPython -Extra @() -RequiredMinor $PyMinor
+if (-not $VenvCheck -or -not $VenvCheck.Ok) {
+    throw "Virtual environment is incompatible. Install in a new directory with standard Windows x64 CPython 3.15 or 3.13."
 }
 
-# 5. Strictly offline, hash-pinned wheel installation
+# 6. Strictly offline, hash-pinned wheel installation
 Write-Host "[..] Installing pinned offline dependencies..."
 $RequirementArgs = @()
 foreach ($File in $Requirements) {
@@ -164,7 +298,7 @@ if ($LASTEXITCODE -ne 0) {
     exit 5
 }
 
-# 6. Verify application version, offline environment, and launcher
+# 7. Verify application version, native engine identity, offline environment, and launcher
 $VerOut = & $VenvPython (Join-Path $AppRoot "main.py") --version
 if ($LASTEXITCODE -ne 0) {
     Write-Error "ExcelLens --version verification failed."
@@ -199,7 +333,6 @@ if ($VenvPath -eq ".venv" -and (Test-Path -LiteralPath $Launcher -PathType Leaf)
 } else {
     Write-Host "[OK] Ready. Launch ExcelLens with: & '$VenvPython' main.py --gui" -ForegroundColor Green
 }
-
 
 # A portable folder shortcut is optional. No changes to Start Menu or Desktop.
 $Icon = Join-Path $AppRoot "src\assets\excellens.ico"

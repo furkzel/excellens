@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 from xml.etree.ElementTree import Element
 from decimal import Decimal, InvalidOperation
 import os
+import sys
 import threading
 from typing import Any
 
@@ -28,6 +29,10 @@ from src.security import AuditError, Package
 
 NATIVE_API_VERSION = 1
 NATIVE_SCHEMA_VERSION = 1
+APPROVED_NATIVE_BUILDS: dict[tuple[int, int], tuple[str, str]] = {
+    (3, 13): ("4.0.0.dev4", "40516af3b888a726"),
+    (3, 15): ("4.0.1", "01ab2ff5d10321c5"),
+}
 REQUIRED_NATIVE_FEATURES: tuple[str, ...] = ("scan", "commit", "styled_page", "fused_metadata", "discovery", "formula_page", "projection", "aggregate")
 NATIVE_ENV_VAR = "EXCELLENS_NATIVE"
 _DISABLED_ENV_VALUES = frozenset({"0", "false", "off", "no", "disable", "disabled"})
@@ -147,8 +152,10 @@ def probe_native_engine(*, native_enabled: bool = True) -> NativeCapabilityStatu
             features=raw_features,
             limits=limits,
         )
+    expected_build = APPROVED_NATIVE_BUILDS.get(sys.version_info[:2])
     if (not set(REQUIRED_NATIVE_FEATURES).issubset(raw_features) or
-            (engine_version, build_id) != ("4.0.0.dev4", "40516af3b888a726")):
+            expected_build is None or
+            (engine_version, build_id) != expected_build):
         return NativeCapabilityStatus(
             available=False,
             enabled=True,

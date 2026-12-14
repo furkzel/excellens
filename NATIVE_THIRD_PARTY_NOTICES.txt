@@ -1,7 +1,10 @@
-ExcelLens 4.0.0 Native Edition | component inventory
-excellens-native 4.0.0.dev4 is covered by the project LICENSE.
-The supplied Windows x64 wheel links CPython 3.13 and VCRUNTIME140.dll
-and uses Windows system libraries, UCRT and CPython's pyexpat.
+ExcelLens 4.0.1 Native Edition | component inventory
+excellens-native 4.0.0.dev4 (cp313) and 4.0.1 (cp315) are covered by the project LICENSE.
+The supplied Windows x64 wheels link CPython 3.13 or CPython 3.15 and VCRUNTIME140.dll
+and use Windows system libraries, UCRT and CPython's pyexpat.
+The cp315 wheel uses PyO3 0.30.1 (pyo3, pyo3-ffi, pyo3-build-config, pyo3-macros,
+pyo3-macros-backend; MIT OR Apache-2.0) and syn 3.0.10 (MIT OR Apache-2.0);
+all other Rust crates and license terms are unchanged from the cp313 inventory below.
 No separate Microsoft runtime installer is supplied.
 See native/BUILD.md and native/Cargo.lock in the matching Source TXT
 archive and the CycloneDX SBOM embedded inside the wheel.

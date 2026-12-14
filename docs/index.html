@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ExcelLens — Excel shows you the cells. ExcelLens reveals the system behind them.</title>
-  <meta name="description" content="ExcelLens v4.0.0 Native Edition: inspect complex .xlsx and .xlsm workbooks structurally, visually, and completely offline on Windows x64.">
+  <meta name="description" content="ExcelLens v4.0.1 Native Edition: inspect complex .xlsx and .xlsm workbooks structurally, visually, and completely offline on Windows x64 (CPython 3.15 &amp; 3.13).">
   <link rel="icon" href="excellens.svg" type="image/svg+xml">
   <link rel="stylesheet" href="site.css">
 </head>
@@ -16,7 +16,7 @@
     <a class="brand" href="#top">
       <span class="brand-mark"><img src="excellens.svg" alt="" width="28" height="28"></span>
       <span>ExcelLens</span>
-      <span class="edition-tag">v4.0.0 Native</span>
+      <span class="edition-tag">v4.0.1 Native</span>
     </a>
     <nav class="nav-links" aria-label="Primary">
       <a class="hide-sm" href="#problem">Why ExcelLens</a>
@@ -33,13 +33,13 @@
   <section class="hero">
     <div class="container">
       <div class="hero-inner">
-        <span class="eyebrow">ExcelLens v4.0.0 Native Edition · Windows x64</span>
+        <span class="eyebrow">ExcelLens v4.0.1 Native Edition · Windows x64 · Python 3.15 &amp; 3.13</span>
         <h1>Excel shows you the cells. ExcelLens reveals the system behind them.</h1>
         <p class="lead">
           Auditing an unfamiliar workbook shouldn’t require clicking through dozens of hidden sheets or risking live macros. ExcelLens opens <code>.xlsx</code> and <code>.xlsm</code> files read-only and completely offline—mapping structure, formulas, data quality, and relationships in one shared workspace.
         </p>
         <div class="cta-row">
-          <a class="btn btn-primary" href="#download">Download v4.0.0 Native Edition</a>
+          <a class="btn btn-primary" href="#download">Download v4.0.1 Native Edition</a>
           <a class="btn btn-ghost" href="#workspaces">Explore the Five Workspaces</a>
         </div>
         <div class="trust-bar">
@@ -104,7 +104,7 @@
       </div>
 
       <div class="provenance-note">
-        <strong>Screenshot Provenance:</strong> The application screenshots below are authentic captures from ExcelLens v3.2.1 and v3.3.0 running on synthetic multi-sheet workbooks. v4.0.0 Native Edition preserves this five-workspace desktop interface on top of the new Rust parsing engine; separate v4.0.0 GUI screenshots are not published yet.
+        <strong>Screenshot Provenance:</strong> The application screenshots below are authentic captures from ExcelLens v3.2.1 and v3.3.0 running on synthetic multi-sheet workbooks. v4.0.1 Native Edition preserves this five-workspace desktop interface on top of the Rust parsing engine; separate v4 GUI screenshots are not published yet.
       </div>
 
       <div class="spreads">
@@ -271,7 +271,7 @@
         <span class="section-eyebrow">Built for Regulated &amp; Air-Gapped Environments</span>
         <h2>Native speed. Honest boundaries. Zero outbound traffic.</h2>
         <p class="section-lead">
-          ExcelLens v4.0.0 Native Edition pairs a compiled Rust parsing engine with a local-first Python desktop shell for Windows x64.
+          ExcelLens v4.0.1 Native Edition pairs a compiled Rust parsing engine with a local-first Python desktop shell for Windows x64 (CPython 3.15 and 3.13).
         </p>
       </div>
 
@@ -295,10 +295,10 @@
   <section id="download" class="section glacier">
     <div class="container">
       <div class="section-header">
-        <span class="section-eyebrow">Get ExcelLens v4.0.0 Native Edition</span>
+        <span class="section-eyebrow">Get ExcelLens v4.0.1 Native Edition</span>
         <h2>Simple offline deployment for Windows x64.</h2>
         <p class="section-lead">
-          Requires Windows x64 and standard CPython 3.13 x64. Download the Windows application package and the text-only Preparation Kit below.
+          Supports standard Windows x64 CPython <strong>3.15</strong> (preferred) and <strong>3.13</strong> (GIL-enabled). No extra Python installation, compiler, or administrator privileges required.
         </p>
       </div>
 
@@ -306,42 +306,47 @@
         <div class="download-primary">
           <div class="dl-item">
             <h3>1. Windows Application Package</h3>
-            <p>Application code, offline installer (<code>Install.ps1</code>), launcher (<code>ExcelLens.cmd</code>), and bilingual guides (0.80 MB).</p>
+            <p>Application code, universal installer (<code>Install.ps1</code>), launcher (<code>ExcelLens.cmd</code>), and bilingual guides (0.80 MB).</p>
             <div class="dl-actions">
-              <a class="btn btn-primary" href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Windows.zip">Download Windows ZIP</a>
-              <a href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Windows.zip.sha256">SHA-256</a>
+              <a class="btn btn-primary" href="https://github.com/furkzel/excellens/releases/download/v4.0.1/ExcelLens-v4.0.1-Windows.zip">Download Windows ZIP</a>
+              <a href="https://github.com/furkzel/excellens/releases/download/v4.0.1/ExcelLens-v4.0.1-Windows.zip.sha256">SHA-256</a>
             </div>
           </div>
 
           <div class="dl-item">
-            <h3>2. Preparation Kit (Text-Only)</h3>
-            <p>Exclusively genuine UTF-8 text files with single <code>.txt</code> extensions. Fetches and verifies pinned wheels, the native wheel, and Qt sources (0.13 MB).</p>
+            <h3>2. Universal Preparation Kit (Text-Only)</h3>
+            <p>Exclusively genuine UTF-8 text files with single <code>.txt</code> extensions. Fetches and verifies pinned wheels for both Python 3.15 and 3.13 plus Qt sources (0.13 MB).</p>
             <div class="dl-actions">
-              <a class="btn btn-primary" href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Preparation-Kit-Text.zip">Download Preparation Kit Text</a>
-              <a href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Preparation-Kit-Text.zip.sha256">SHA-256</a>
+              <a class="btn btn-primary" href="https://github.com/furkzel/excellens/releases/download/v4.0.1/ExcelLens-v4.0.1-Preparation-Kit-Text.zip">Download Preparation Kit Text</a>
+              <a href="https://github.com/furkzel/excellens/releases/download/v4.0.1/ExcelLens-v4.0.1-Preparation-Kit-Text.zip.sha256">SHA-256</a>
             </div>
           </div>
         </div>
 
         <div class="dl-secondary-bar">
-          <span>For security inspection only: <a href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Source-TXT.zip">ExcelLens-v4.0.0-Source-TXT.zip</a> (0.84 MB · <a href="https://github.com/furkzel/excellens/releases/download/v4.0.0/ExcelLens-v4.0.0-Source-TXT.zip.sha256">.sha256</a>)</span>
+          <span>For security inspection only: <a href="https://github.com/furkzel/excellens/releases/download/v4.0.1/ExcelLens-v4.0.1-Source-TXT.zip">ExcelLens-v4.0.1-Source-TXT.zip</a> (0.94 MB · <a href="https://github.com/furkzel/excellens/releases/download/v4.0.1/ExcelLens-v4.0.1-Source-TXT.zip.sha256">.sha256</a>)</span>
           <span>Full guides: <a href="INSTALL_EN.txt">INSTALL_EN.txt</a> · <a href="INSTALL_TR.txt">INSTALL_TR.txt</a></span>
         </div>
 
         <div class="setup-grid">
           <div class="setup-step">
-            <h4>Step 1 — Prepare once on an authorized connected machine</h4>
-            <p>Verify both ZIP hashes, extract <code>Preparation-Kit-Text</code> into <code>.\Kit</code>, and build the verified offline transfer archive (~648 MB):</p>
-            <pre><code>Expand-Archive .\ExcelLens-v4.0.0-Preparation-Kit-Text.zip .\Kit
-python -I -B .\Kit\Prepare-Offline_py.txt --output .\Transfer</code></pre>
+            <h4>Option A — Offline transfer (connected prep → offline PC)</h4>
+            <p>Prepare a verified universal offline ZIP (~678 MB, or pass <code>--python 3.15</code> / <code>--python 3.13</code>), then install offline:</p>
+            <pre><code>Expand-Archive .\ExcelLens-v4.0.1-Preparation-Kit-Text.zip .\Kit
+python -I -B .\Kit\Prepare-Offline_py.txt --output .\Transfer
+# On the offline machine:
+Expand-Archive .\ExcelLens-v4.0.1-Offline-PRIVATE.zip .\Offline
+Expand-Archive .\ExcelLens-v4.0.1-Windows.zip .\App
+Set-Location .\App
+.\Install.ps1 -Wheelhouse (Resolve-Path ..\Offline\wheelhouse).Path</code></pre>
           </div>
           <div class="setup-step">
-            <h4>Step 2 — Install on your offline Windows machine</h4>
-            <p>Verify <code>ExcelLens-v4.0.0-Offline-PRIVATE.zip</code> and <code>Windows.zip</code>, extract both, and run the local installer:</p>
-            <pre><code>Expand-Archive .\ExcelLens-v4.0.0-Offline-PRIVATE.zip .\Offline
-Expand-Archive .\ExcelLens-v4.0.0-Windows.zip .\App
+            <h4>Option B — Single-command connected install</h4>
+            <p>Auto-detects CPython 3.15 first, then 3.13 (or pass <code>-Python 3.15</code> / <code>-Python 3.13</code>):</p>
+            <pre><code>Expand-Archive .\ExcelLens-v4.0.1-Windows.zip .\App
+Expand-Archive .\ExcelLens-v4.0.1-Preparation-Kit-Text.zip .\Kit
 Set-Location .\App
-.\Install.ps1 -Wheelhouse (Resolve-Path ..\Offline\wheelhouse).Path
+.\Install.ps1 -PreparationKit ..\Kit
 .\ExcelLens.cmd</code></pre>
           </div>
         </div>
@@ -349,18 +354,18 @@ Set-Location .\App
 
       <div class="disclosures">
         <details class="disclosure">
-          <summary>Release Limitations, Technical Details &amp; v4.0.0 SHA-256 Checksums</summary>
+          <summary>Python Compatibility Matrix, Release Scope &amp; v4.0.1 SHA-256 Checksums</summary>
           <div class="disclosure-body">
             <div class="warn-note">
-              <strong>v4.0.0 Native Edition Release Scope:</strong> Technical acceptance remained <code>HOLD</code>. Partial results and policy refusals are possible. W07 and W08 exceeded the cell budget. In the offscreen trial, W03 took 35.81 s and W09 took 164.32 s; a separate manual W09 observation was 45 s under unmatched conditions. ExcelLens reads stored OOXML content only—it does not recalculate Excel formulas, execute VBA, follow external links, refresh Power Query, or support encrypted files, <code>.xls</code>, <code>.xlsb</code>, or templates. Native module identifier: <code>4.0.0.dev4</code> (build <code>40516af3b888a726</code>). See <a href="CHANGELOG.md.txt">CHANGELOG.md.txt</a>.
+              <strong>Compatibility &amp; Scope (v4.0.1 Native Edition):</strong> Verified on standard Windows x64 CPython <strong>3.15</strong> (native <code>4.0.1</code>, build <code>01ab2ff5d10321c5</code>) and CPython <strong>3.13</strong> (native <code>4.0.0.dev4</code>, build <code>40516af3b888a726</code>). Free-threaded and 32-bit builds are unsupported. Historical v4.0.0 offscreen acceptance remained <code>HOLD</code> (W07/W08 exceeded cell budget; W03 35.81 s partial; W09 164.32 s offscreen / 45 s separate manual observation). ExcelLens reads stored OOXML content only—no formula recalculation, VBA, external links, encrypted files, <code>.xls</code>, or <code>.xlsb</code>. Classic (<code>v3.3.0</code>) and Legacy (<code>v2.0.0–v3.1.0</code>) editions target CPython 3.13 only. See <a href="CHANGELOG.md.txt">CHANGELOG.md.txt</a>.
             </div>
             <div class="sha-table">
-              <div class="sha-row"><strong>ExcelLens-v4.0.0-Preparation-Kit-Text.zip</strong><code>c6deecad26df9d18343c8e1afaa4c5567cb8dd59744c3b917367ea6ef11b8228</code></div>
+              <div class="sha-row"><strong>ExcelLens-v4.0.1-Windows.zip</strong><code>829b43d6ec55a5d193cbad1e6abc371800ec74db4fddcfbda4b36f5276862458</code></div>
+              <div class="sha-row"><strong>ExcelLens-v4.0.1-Preparation-Kit-Text.zip</strong><code>473133cf7e962b67fc6f99d087a02c7af8288a26037502c8855e60ab4ceabcdb</code></div>
+              <div class="sha-row"><strong>ExcelLens-v4.0.1-Source-TXT.zip</strong><code>81b9dfbbb4ae29b6a91e1867e8880108defffd61007e04c1ad3c32e1ce315507</code></div>
+              <div class="sha-row"><strong>excellens_native-4.0.1-cp315-cp315-win_amd64.whl</strong><code>fc42b3e630cfbde7201c8292c634c0c3e32c04de1a172d1809759afea9fad5d2</code></div>
               <div class="sha-row"><strong>excellens_native-4.0.0.dev4-cp313-cp313-win_amd64.whl</strong><code>09093b1e344a87836e344de503e98a5d2f3a779973ee780bfe6c337c1e70cec8</code></div>
-              <div class="sha-row"><strong>ExcelLens-v4.0.0-Windows.zip</strong><code>265e314bdbebd19bb384c4e80e297123393621af7a91a2653bec4b14a3fd0ed5</code></div>
-              <div class="sha-row"><strong>ExcelLens-v4.0.0-Source-TXT.zip</strong><code>c1b1415f419b49f2a96a2c94fb9797bc2f51e0d7b6131994bd2bb08afe93c734</code></div>
-              <div class="sha-row"><strong>ExcelLens-v4.0.0-Preparation-Kit-TXT.zip (archival)</strong><code>2343eb1bffb74729a3c056cf6862b2570b6312fe3b7752089fa8aa7d2c8d765f</code></div>
-              <div class="sha-row"><strong>ExcelLens-v4.0.0-Preparation-Kit.zip (archival)</strong><code>c6ce053f50ea40fd57559c6c9f2adcc58213ec7f0d37d78edadcbf412c8162fe</code></div>
+              <div class="sha-row"><span><a href="https://github.com/furkzel/excellens/releases/tag/v4.0.0">v4.0.0 Native Edition (archival · Python 3.13)</a></span><code>265e314bdbebd19bb384c4e80e297123393621af7a91a2653bec4b14a3fd0ed5</code></div>
             </div>
           </div>
         </details>

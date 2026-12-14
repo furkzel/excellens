@@ -114,7 +114,7 @@ pub(crate) fn build(
         // The raw references move into the reverse index; precedents are re-read from text.
         let refs = std::mem::take(&mut staged.analysis.refs);
         let resolved = &targets[position];
-        py.allow_threads(|| {
+        py.detach(|| {
             for reference in refs {
                 let target = match reference.qualifier {
                     SAME_SHEET => Target::Sheet(position),
@@ -151,7 +151,7 @@ pub(crate) fn build(
                 .map_err(|_| error(py, "commit", "worker_reservation"))?,
         ),
     };
-    py.allow_threads(|| {
+    py.detach(|| {
         let share = incoming.len().div_ceil(workers).max(1);
         std::thread::scope(|scope| {
             for part in incoming.chunks_mut(share) {
@@ -176,7 +176,7 @@ pub(crate) fn build(
 }
 
 struct Batch {
-    data: PyObject,
+    data: Py<PyAny>,
     inspected: usize,
     eligible: usize,
     next: Option<usize>,
@@ -184,7 +184,7 @@ struct Batch {
     warnings: Vec<&'static str>,
 }
 
-fn object<'py, T: IntoPyObject<'py>>(py: Python<'py>, value: T) -> PyResult<PyObject> {
+fn object<'py, T: IntoPyObject<'py>>(py: Python<'py>, value: T) -> PyResult<Py<PyAny>> {
     Ok(value
         .into_pyobject(py)
         .map_err(Into::into)?
@@ -193,7 +193,7 @@ fn object<'py, T: IntoPyObject<'py>>(py: Python<'py>, value: T) -> PyResult<PyOb
         .unbind())
 }
 
-fn tuple(py: Python<'_>, items: Vec<PyObject>) -> PyResult<PyObject> {
+fn tuple(py: Python<'_>, items: Vec<Py<PyAny>>) -> PyResult<Py<PyAny>> {
     Ok(PyTuple::new(py, items)?.into_any().unbind())
 }
 
@@ -211,7 +211,7 @@ impl Published {
         styles: &[String],
         cell: &Cell,
         raw: Option<&str>,
-    ) -> PyResult<(String, PyObject)> {
+    ) -> PyResult<(String, Py<PyAny>)> {
         let text = |kind: &str, value: &str| Ok((kind.to_owned(), object(py, value)?));
         let empty = |kind: &str| Ok((kind.to_owned(), py.None()));
         match (cell.source, raw) {
@@ -258,7 +258,7 @@ impl Published {
         staged: &Staged,
         at: usize,
         styled: bool,
-    ) -> PyResult<PyObject> {
+    ) -> PyResult<Py<PyAny>> {
         let store: &Store = &staged.sheet.store;
         let cell = store.cell(at);
         let raw = store.get(cell.value);
@@ -430,7 +430,7 @@ impl Published {
         position: usize,
         staged: &Staged,
         at: usize,
-    ) -> PyResult<PyObject> {
+    ) -> PyResult<Py<PyAny>> {
         let store = &staged.sheet.store;
         let Some((text, shift, _)) = index::formula_source(store, &staged.analysis, at as u32)
         else {
@@ -490,7 +490,7 @@ impl Published {
         tuple(py, items)
     }
 
-    fn structure(&self, py: Python<'_>, position: usize, staged: &Staged) -> PyResult<PyObject> {
+    fn structure(&self, py: Python<'_>, position: usize, staged: &Staged) -> PyResult<Py<PyAny>> {
         let (sheet, analysis) = (&staged.sheet, &staged.analysis);
         let out = PyDict::new(py);
         out.set_item("rows", sheet.rows)?;
@@ -686,7 +686,7 @@ impl Published {
             });
         };
         let store = &staged.sheet.store;
-        let single = |data: PyObject| Batch {
+        let single = |data: Py<PyAny>| Batch {
             data,
             inspected: 1,
             eligible: 1,

@@ -62,7 +62,7 @@ impl Published {
         staged: &Staged,
         request: &Bound<'_, PyAny>,
         memory: &mut Reservation,
-    ) -> PyResult<PyObject> {
+    ) -> PyResult<Py<PyAny>> {
         let (dr, dc): (u32, u32) = field(request, "steps")?;
         if dr == 0 || dc == 0 {
             return Err(error(py, "read", "scope"));
@@ -71,8 +71,8 @@ impl Published {
             .cover(py, 1024 * 1024)
             .map_err(|d| error(py, "read", d))?;
         let styles: HashSet<u32> = field(request, "style_ids")?;
-        let convert: PyObject = field(request, "convert")?;
-        let progress: PyObject = field(request, "progress")?;
+        let convert: Py<PyAny> = field(request, "convert")?;
+        let progress: Py<PyAny> = field(request, "progress")?;
         let a = &staged.analysis;
         let store = &staged.sheet.store;
         let mut tiles: Vec<((u32, u32), [u32; 10], Option<(usize, u32)>)> = Vec::new();
@@ -98,7 +98,7 @@ impl Published {
             }
             let end = (start + 2048).min(store.len());
             // Borrow text from the immutable publication. Do not copy a shared string per use.
-            let batch = py.allow_threads(|| {
+            let batch = py.detach(|| {
                 (start..end)
                     .filter_map(|at| {
                         let cell = store.cell(at);
@@ -428,9 +428,9 @@ pub(super) fn aggregate(
     session: &Session,
     request: &Bound<'_, PyAny>,
     memory: &mut Reservation,
-) -> PyResult<PyObject> {
+) -> PyResult<Py<PyAny>> {
     use pyo3::types::PyList;
-    let groups: Vec<PyObject> = field(request, "groups")?;
+    let groups: Vec<Py<PyAny>> = field(request, "groups")?;
     let (cap, range_cap): (usize, usize) = field(request, "caps")?;
     let records = PyDict::new(py);
     let points = PyDict::new(py);
@@ -453,7 +453,7 @@ pub(super) fn aggregate(
                 break;
             }
             if records.len() % 512 == 0 {
-                py.allow_threads(std::thread::yield_now);
+                py.detach(std::thread::yield_now);
                 if session.cancelled(py)? {
                     return Err(error(py, "read", "cancelled"));
                 }
@@ -488,7 +488,7 @@ pub(super) fn aggregate(
                 if let Some(end) = last.filter(|p| *p != first) {
                     if count < range_cap.min(200000) {
                         let list = match ranges.get_item(&src)? {
-                            Some(v) => v.downcast_into::<PyList>()?,
+                            Some(v) => v.cast_into::<PyList>()?,
                             None => {
                                 let l = PyList::empty(py);
                                 ranges.set_item(&src, &l)?;
@@ -503,7 +503,7 @@ pub(super) fn aggregate(
                 } else {
                     let point = (&src, first.0, first.1);
                     let list = match points.get_item(point)? {
-                        Some(v) => v.downcast_into::<PyList>()?,
+                        Some(v) => v.cast_into::<PyList>()?,
                         None => {
                             let l = PyList::empty(py);
                             points.set_item(point, &l)?;

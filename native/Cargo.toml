@@ -1,7 +1,7 @@
 # T01 prototype. See BUILD.md. The version here is the only source of the wheel version.
 [package]
 name = "excellens_native"
-version = "4.0.0-dev.4"
+version = "4.0.1"
 edition = "2021"
 publish = false
 
@@ -10,7 +10,7 @@ name = "excellens_native"
 crate-type = ["cdylib"]
 
 [dependencies]
-pyo3 = { version = "=0.25.1", features = ["extension-module"] }
+pyo3 = { version = "=0.30.1", features = ["extension-module"] }
 
 [profile.release]
 # Unwinding stays on so a panic can become a typed INTERNAL error.
