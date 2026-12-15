@@ -36,3 +36,12 @@ ExcelLens_Final_Review_Handover.md
 *.zip
 *.tar.gz
 .env
+
+/_staging/
+/build/
+*.egg-info/
+wheelhouse*/
+node_modules/
+.worktrees/
+.venv*/
+/renders/

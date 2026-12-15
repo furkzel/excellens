@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 470" fill="none" stroke="#82e7c1">
+<style>
+text{font:16px monospace;fill:#d2f6e8;stroke:none}
+@media(prefers-reduced-motion:no-preference){
+g{animation:reveal 11s infinite both}
+#cells{animation-name:cells}
+#lines{animation-name:lines;stroke-dasharray:420}
+#graph{animation-name:graph;transform-origin:400px 260px}
+#brand{animation-name:brand}
+}
+@keyframes reveal{0%,100%{opacity:0}10%,90%{opacity:1}}
+@keyframes cells{0%,12%,100%{opacity:0}26%,90%{opacity:1}}
+@keyframes lines{0%,28%{stroke-dashoffset:420;opacity:0}33%,90%{opacity:1}55%,90%{stroke-dashoffset:0}100%{opacity:0}}
+@keyframes graph{0%,45%{opacity:0;transform:translate(-150px,0) scale(.6)}65%,90%{transform:none;opacity:1}100%{opacity:0}}
+@keyframes brand{0%,68%,100%{opacity:0}78%,90%{opacity:1}}
+</style>
+<defs><pattern id="grid" width="75" height="40" patternUnits="userSpaceOnUse"><path d="M75 0H0V40" stroke="#3c5354"/></pattern></defs>
+<g><rect x="12" y="30" width="510" height="370" fill="url(#grid)" stroke="none"/>
+<text x="105" y="66">A       B       C       D       E       F</text>
+<text x="93" y="146">120     0.8</text><text x="93" y="186">240     0.6</text><text x="93" y="226">180     0.4</text></g>
+<g id="cells" fill="#6ae9b9" fill-opacity=".11"><rect x="75" y="80" width="150" height="160"/><rect x="75" y="80" width="150" height="40" fill-opacity=".32"/><rect x="75" y="280" width="150" height="40"/><text x="87" y="306">=SUM(A2:A4)</text></g>
+<g id="lines" stroke-width="2"><path d="M150 240V280M225 160H319Q335 160 335 176V211L410 250M225 300H320L410 250"/></g>
+<g id="graph" fill="#80e4bb"><path d="M335 211L410 250L320 300M410 250V158" fill="none"/><circle cx="335" cy="211" r="7"/><circle cx="320" cy="300" r="7"/><circle cx="410" cy="250" r="13"/><circle cx="410" cy="158" r="7"/><path d="M390 352v-25h13v25zm22 0v-55h13v55zm22 0v-39h13v39z"/></g>
+<g id="brand"><path d="M75 432H189M351 432H465"/><text x="211" y="440" style="font:bold 24px sans-serif">ExcelLens</text></g></svg>

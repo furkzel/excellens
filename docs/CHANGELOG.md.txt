@@ -1,3 +1,8 @@
+# ExcelLens 4.0.2
+
+The application and matching Windows x64 native wheels are now available through PyPI. See [installation](docs/installation.md) for connected and offline use. The compiled engine builds are unchanged from the 4.0.1 distribution.
+
+# Historical releases
 # ExcelLens 4.0.1 · Native Edition (Python Compatibility Release)
 
 ## English
@@ -27,3 +32,4 @@ ExcelLens 4.0.1, standart CPython 3.13 uyumluluğunu koruyarak standart Windows 
 # ExcelLens 4.0.0 · Native Edition
 
 The frozen Dev5 desktop integrated the prebuilt 4.0.0.dev4 Rust engine with the Python and Qt application on Windows x64 CPython 3.13.
+
