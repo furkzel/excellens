@@ -1,17 +1,74 @@
-<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ExcelLens — Çalışma kitabı analizi</title><link rel="stylesheet" href="site.css"><link rel="icon" href="excellens.svg">
-<header><strong><img src="excellens.svg" width="34" alt=""> ExcelLens</strong><a href="index.html">EN</a></header>
-<main><section class="hero"><div><small>4.0.2 / WINDOWS x64</small>
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ExcelLens — Çalışma kitabı analizi</title>
+<link rel="stylesheet" href="site.css">
+<link rel="icon" href="excellens.svg">
+<script defer src="site.js"></script>
+</head>
+<body>
+<header>
+<a class="brand" href="tr.html"><img src="excellens.svg" width="34" alt="">ExcelLens</a>
+<div class="links"><a href="guide-tr.html">Belgeler</a><a href="license-tr.html">Lisans</a><a href="https://pypi.org/project/excellens/">PyPI</a><a class="github" href="https://github.com/furkzel/excellens" aria-label="ExcelLens GitHub"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.49c-2.23.48-2.7-.95-2.7-.95-.36-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.22 1.88.87 2.34.66.07-.52.28-.87.51-1.07-1.78-.2-3.65-.89-3.65-3.96 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82a7.65 7.65 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.08-1.88 3.75-3.66 3.95.29.25.54.74.54 1.5v2.2c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg></a></div>
+<div class="languages"><a lang="en" hreflang="en" href="index.html">EN</a><span aria-hidden="true">/</span><a lang="tr" hreflang="tr" href="tr.html" aria-current="page">TR</a></div>
+</header>
+<main>
+<section class="hero"><div><small>4.0.2 / WINDOWS x64</small>
+
 <h1>Excel hücreleri gösterir. <em>ExcelLens, arkalarındaki sistemi ortaya çıkarır.</em></h1>
+
 <p>Formülleri haritalayın, tabloları bulun ve verileri masaüstünüzde inceleyin. Dosyanız bilgisayarınızda kalır.</p>
 <nav><a href="#get">ExcelLens’i edin</a><a href="#product">Ürünü keşfet ↓</a></nav></div>
-<figure><img src="flow.svg" alt="Tablolar ve formüllerle bağlanan hücreler"><figcaption>Kavramsal gösterim / A1 → F8</figcaption></figure></section>
-<section id="product"><h2>Tablolardan sistemlere</h2><p>Aylık rapor zamanla bir planlama modeline dönüşür. Bir toplam üç sayfadan beslenir. Girdi tablosu nerede biter? Hangi boşluklar önemli? Devraldığınız bir dosyada doğru formülü bulmak bile zaman alabilir.</p>
-<aside>Çalışma kitabı → Yapısal keşif → Ortak analiz modeli → Beş çalışma alanı → Odaklı inceleme</aside>
-<h2>Tek kitap, beş bakış açısı</h2><p>Örnek ekranları (Genel Bakış 4.0.2, diğerleri 3.x) görmek için bir çalışma alanı seçin.</p><details name="views" open><summary><small>01 / Genel Bakış</small>Nereye odaklanmalıyım?</summary><p>Başlangıç noktanızı seçmeden önce sayfa boyutlarını ve analiz kapsamını karşılaştırın.</p><a href="screenshots/v402_overview.png"><img loading="lazy" src="screenshots/v402_overview.png" alt="Genel Bakış"></a></details><details name="views" ><summary><small>02 / Keşif · Çalışma sayfası</small>Bu sayfada gerçekte ne var?</summary><p>Kaynağı değiştirmeden çalışma görünümünü süzün ve sıralayın.</p><a href="screenshots/v321_explorer_working_view.png"><img loading="lazy" src="screenshots/v321_explorer_working_view.png" alt="Keşif · Çalışma sayfası"></a></details><details name="views" ><summary><small>03 / X-Ray · Mimari</small>Bu kitap nasıl düzenlenmiş?</summary><p>Sayfa haritasında yoğun hücre kümelerini ve boşlukları bulun.</p><a href="screenshots/v321_xray_architecture.png"><img loading="lazy" src="screenshots/v321_xray_architecture.png" alt="X-Ray · Mimari"></a></details><details name="views" ><summary><small>04 / Bağımlılıklar</small>Değerler nasıl bağlantılı?</summary><p>Desteklenen formül başvurularını sayfalar arasında izleyin.</p><a href="screenshots/v32_dependencies.png"><img loading="lazy" src="screenshots/v32_dependencies.png" alt="Bağımlılıklar"></a></details><details name="views" ><summary><small>05 / Veri Stüdyosu</small>Veriler bana ne anlatıyor?</summary><p>Sütun profillerini ve eksik değerleri inceleyin, desteklenen seçimleri dışa aktarın.</p><a href="screenshots/v330_data_studio_profile.png"><img loading="lazy" src="screenshots/v330_data_studio_profile.png" alt="Veri Stüdyosu"></a></details></section><section class="pair"><div><h2>Bir soruyla başlayın</h2><p>Aktüer hasar tablosunun kapsamını inceler. Planlama ekibi tahminin dayandığı varsayımları izler. Denetçi doğrulayacağı başvuruları seçer. Analist dışa aktarmadan önce verinin profilini çıkarır. Dosyayı devralan kişi ilk rapordan önce kitabın haritasını inceler.</p></div>
-<div><h2>Yerel ve salt okunur</h2><p>Rust motoru kitap yapısını parçalar hâlinde okur. Python masaüstü uygulaması sonuçları görünümler arasında paylaşır. Kaynak sınırları, korumalı içerik ve desteklenmeyen başvurular kapsamı daraltabilir. Kısmi sonuçları kaynakla karşılaştırın. İnceleme doğruluk garantisi vermez.</p></div></section>
-<section id="get"><h2>ExcelLens’i edin</h2><a href="https://pypi.org/project/excellens/">PyPI ↗ ExcelLens 4.0.2</a><p>Windows x64 · GIL etkin standart CPython 3.13 veya 3.15. Yeni bir klasörde PowerShell kullanın. pip, uygulama paketine dahil olmayan yerel motoru ve bağımlılıkları getirir.</p><h3>Çevrimiçi kurulum</h3><pre><code>python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install excellens==4.0.2</code></pre><h3>Çevrimdışı seçenek · 3.15 için indirin</h3><pre><code>python -m pip download excellens==4.0.2 --only-binary=:all: --platform win_amd64 --python-version 3.15 --implementation cp --abi cp315 -d .\wheelhouse</code></pre><h3>Veya 3.13 için indirin</h3><pre><code>python -m pip download excellens==4.0.2 --only-binary=:all: --platform win_amd64 --python-version 3.13 --implementation cp --abi cp313 -d .\wheelhouse</code></pre><h3>wheelhouse klasörünü taşıyın ve uygun Python ile çevrimdışı kurun</h3><pre><code>python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --no-index --only-binary=:all: --find-links .\wheelhouse excellens==4.0.2</code></pre><h3>Başlatın</h3><pre><code>.\.venv\Scripts\excellens-gui.exe</code></pre><a href="https://github.com/furkzel/excellens/releases">Sürüm arşivi</a></section></main>
-<footer><a href="https://pypi.org/project/excellens/">PyPI</a><a href="https://github.com/furkzel/excellens">GitHub</a><a href="https://github.com/furkzel/excellens/blob/main/docs/installation.md">Belgeler</a><a href="LICENSE.txt">Lisans</a><a href="index.html">EN</a></footer>
-<script>for(const pre of document.querySelectorAll('pre')){const b=document.createElement('button');b.textContent='Kopyala';pre.before(b);b.onclick=async()=>{try{await navigator.clipboard.writeText(pre.innerText);b.textContent='✓'}catch{getSelection().selectAllChildren(pre)}}}</script></html>
+<figure><img src="flow.svg" alt="Kavramsal animasyon: tablolar ve formüllerle bağlanan hücreler"></figure>
+</section>
 
+<section id="product">
+<h2>Tablolardan sistemlere</h2>
+<p>Aylık rapor zamanla bir planlama modeline dönüşür. Bir toplam üç sayfadan beslenir. Girdi tablosu nerede biter? Hangi boşluklar önemli? Devraldığınız bir dosyada doğru formülü bulmak bile zaman alabilir.</p>
+<aside>Çalışma kitabı → Yapısal keşif → Ortak analiz modeli → Beş çalışma alanı → Odaklı inceleme</aside>
+
+<h2>Tek kitap, beş bakış açısı</h2>
+<p>Aynı örnek sigorta portföyünü beş farklı görünümde inceleyin. Tam boyut için görseli seçin.</p>
+<details id="overview" name="views" open>
+<summary><small>01 / Genel Bakış</small>Nereye odaklanmalıyım?</summary>
+<p>Başlangıç noktanızı seçmeden önce sayfa boyutlarını ve analiz kapsamını karşılaştırın.</p><a href="screenshots/v402_overview.png"><img loading="lazy" src="screenshots/v402_overview.png" width="1600" height="960" alt="Genel Bakış — Beş sayfanın analiz kapsamı ve yapısal durumu"></a>
+</details>
+<details id="explorer" name="views" >
+<summary><small>02 / Keşif · Çalışma sayfası</small>Bu sayfada gerçekte ne var?</summary>
+<p>Kaynağı değiştirmeden çalışma görünümünü süzün ve sıralayın.</p><a href="screenshots/v402_explorer.png"><img loading="lazy" src="screenshots/v402_explorer.png" width="1600" height="960" alt="Keşif · Çalışma sayfası — Bölgelere göre üç aylık poliçe sayıları ve primler"></a>
+</details>
+<details id="xray" name="views" >
+<summary><small>03 / X-Ray · Mimari</small>Bu kitap nasıl düzenlenmiş?</summary>
+<p>Sayfa haritasında yoğun hücre kümelerini ve boşlukları bulun.</p><a href="screenshots/v402_xray.png"><img loading="lazy" src="screenshots/v402_xray.png" width="1600" height="960" alt="X-Ray · Mimari — Portfolio sayfasında girdilerin ve formüllerin haritası"></a>
+</details>
+<details id="dependencies" name="views" >
+<summary><small>04 / Bağımlılıklar</small>Değerler nasıl bağlantılı?</summary>
+<p>Desteklenen formül başvurularını sayfalar arasında izleyin.</p><a href="screenshots/v402_dependencies.png"><img loading="lazy" src="screenshots/v402_dependencies.png" width="1600" height="960" alt="Bağımlılıklar — Sayfalar arasındaki formül bağlantısı"></a>
+</details>
+<details id="studio" name="views" >
+<summary><small>05 / Veri Stüdyosu</small>Veriler bana ne anlatıyor?</summary>
+<p>Sütun profillerini ve eksik değerleri inceleyin, desteklenen seçimleri dışa aktarın.</p><a href="screenshots/v402_studio.png"><img loading="lazy" src="screenshots/v402_studio.png" width="1600" height="960" alt="Veri Stüdyosu — Sütun profilleri ve dağılım grafiği"></a>
+</details>
+</section>
+<section class="pair"><div>
+<h2>Bir soruyla başlayın</h2>
+<p>Aktüer hasar tablosunun kapsamını inceler. Planlama ekibi tahminin dayandığı varsayımları izler. Denetçi doğrulayacağı başvuruları seçer. Analist dışa aktarmadan önce verinin profilini çıkarır. Dosyayı devralan kişi ilk rapordan önce kitabın haritasını inceler.</p></div>
+<div>
+<h2>Yerel ve salt okunur</h2>
+<p>Rust motoru kitap yapısını parçalar hâlinde okur. Python masaüstü uygulaması sonuçları görünümler arasında paylaşır. Kaynak sınırları, korumalı içerik ve desteklenmeyen başvurular kapsamı daraltabilir. Kısmi sonuçları kaynakla karşılaştırın. İnceleme doğruluk garantisi vermez.</p></div>
+</section>
+
+<section id="get">
+<h2>ExcelLens’i edin</h2>
+
+<p>Windows x64 üzerinde standart CPython 3.13 veya 3.15 ile yeni bir klasörde PowerShell açın. pip, yerel motoru ve bağımlılıkları PyPI üzerinden kurar.</p>
+<pre><code>python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install excellens==4.0.2</code></pre>
+<h3>Başlatın</h3><pre><code>.\.venv\Scripts\excellens-gui.exe</code></pre>
+<a href="guide-tr.html#offline">Çevrimdışı kurulum →</a>
+</section></main>
+<footer><div class="links"><a href="guide-tr.html">Belgeler</a><a href="license-tr.html">Lisans</a><a href="https://pypi.org/project/excellens/">PyPI</a><a class="github" href="https://github.com/furkzel/excellens" aria-label="ExcelLens GitHub"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.49c-2.23.48-2.7-.95-2.7-.95-.36-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.22 1.88.87 2.34.66.07-.52.28-.87.51-1.07-1.78-.2-3.65-.89-3.65-3.96 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82a7.65 7.65 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.08-1.88 3.75-3.66 3.95.29.25.54.74.54 1.5v2.2c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg></a></div><div class="languages"><a lang="en" hreflang="en" href="index.html">EN</a><span aria-hidden="true">/</span><a lang="tr" hreflang="tr" href="tr.html" aria-current="page">TR</a></div></footer>
+</body>
+</html>

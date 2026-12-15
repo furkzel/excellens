@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ExcelLens — Documentation</title>
+<link rel="stylesheet" href="site.css">
+<link rel="icon" href="excellens.svg">
+<script defer src="site.js"></script>
+</head>
+<body>
+<header>
+<a class="brand" href="index.html"><img src="excellens.svg" width="34" alt="">ExcelLens</a>
+<div class="links"><a href="guide.html">Documentation</a><a href="license.html">License</a><a href="https://pypi.org/project/excellens/">PyPI</a><a class="github" href="https://github.com/furkzel/excellens" aria-label="ExcelLens GitHub"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.49c-2.23.48-2.7-.95-2.7-.95-.36-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.22 1.88.87 2.34.66.07-.52.28-.87.51-1.07-1.78-.2-3.65-.89-3.65-3.96 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82a7.65 7.65 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.08-1.88 3.75-3.66 3.95.29.25.54.74.54 1.5v2.2c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg></a></div>
+<div class="languages"><a lang="en" hreflang="en" href="guide.html" aria-current="page">EN</a><span aria-hidden="true">/</span><a lang="tr" hreflang="tr" href="guide-tr.html">TR</a></div>
+</header>
+<main class="guide"><small>ExcelLens / 4.0.2</small>
+<h1>Documentation</h1><div class="links"><a href="#start">Getting started</a><a href="#connected">Connected installation</a><a href="#offline">Offline installation</a><a href="#launch">Launch</a><a href="#native">Verify the native engine</a><a href="#views">Five workspaces</a><a href="#limits">Coverage and limits</a><a href="#help">Troubleshooting</a></div>
+<section id="start">
+<h2>Getting started</h2>Use standard 64-bit Windows CPython 3.13 or 3.15 with the GIL enabled, pyexpat, VCRUNTIME140.dll and UCRT. In a fresh PowerShell folder, confirm the interpreter before installing.<pre><code>python --version</code></pre>
+</section>
+<section id="connected">
+<h2>Connected installation</h2>The application wheel relies on separate libraries. pip resolves them and selects the matching native wheel.<pre><code>python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install excellens==4.0.2</code></pre>
+</section>
+<section id="offline">
+<h2>Offline installation</h2>Prepare a wheelhouse on a connected computer. Choose one command for the target interpreter. The cp313 and cp315 native wheels are not interchangeable.
+<h3>CPython 3.13</h3><pre><code>python -m pip download excellens==4.0.2 --only-binary=:all: --platform win_amd64 --python-version 3.13 --implementation cp --abi cp313 -d .\wheelhouse</code></pre>
+<h3>CPython 3.15</h3><pre><code>python -m pip download excellens==4.0.2 --only-binary=:all: --platform win_amd64 --python-version 3.15 --implementation cp --abi cp315 -d .\wheelhouse</code></pre>Transfer the entire wheelhouse folder. In its parent directory on the offline computer, run the following with the matching Python. pip ignores unrelated files and incompatible wheel tags.<pre><code>python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --no-index --only-binary=:all: --find-links .\wheelhouse excellens==4.0.2</code></pre>
+</section>
+<section id="launch">
+<h2>Launch</h2>Run from the installation folder. Choose Open File and select a workbook you are authorized to inspect.<pre><code>.\.venv\Scripts\excellens-gui.exe</code></pre>
+</section>
+<section id="native">
+<h2>Verify the native engine</h2><a href="https://pypi.org/project/excellens-native/">excellens-native</a> 4.0.2<pre><code>.\.venv\Scripts\python.exe -c "from src.explorer.native_adapter import probe_native_engine; print(probe_native_engine())"</code></pre>Look for enabled=True and backend='native'. The embedded builds differ by interpreter. Only 3.13 was run in this review.<ul>
+<li>3.13 — 4.0.0.dev4 · 40516af3b888a726</li>
+<li>3.15 — 4.0.1 · 01ab2ff5d10321c5</li></ul>
+</section>
+<section id="views">
+<h2>Five workspaces</h2><ul>
+<li><a href="index.html#overview">Overview</a> — Compare sheet sizes and coverage before choosing where to start.</li>
+<li><a href="index.html#explorer">Explorer · Worksheet</a> — Filter and sort a working view without changing the source.</li>
+<li><a href="index.html#xray">Architecture X-Ray</a> — Locate dense blocks and gaps on a spatial map of the sheet.</li>
+<li><a href="index.html#dependencies">Dependencies</a> — Follow supported formula references across worksheets.</li>
+<li><a href="index.html#studio">Data Studio</a> — Profile columns, inspect missing values and extract supported selections.</li></ul>
+</section>
+<section id="limits">
+<h2>Coverage and limits</h2>ExcelLens reads locally without changing the workbook. Protected content, missing cached values, unsupported references and resource limits may leave gaps. Check coverage and compare important findings with the original.
+</section>
+<section id="help">
+<h2>Troubleshooting</h2>No matching distribution? Verify Windows x64 and the Python version, then repeat the matching download. If the engine is disabled, check whether EXCELLENS_NATIVE was set to 0 or off. If launch fails, confirm that the current directory contains .venv.
+</section></main>
+<footer><div class="links"><a href="guide.html">Documentation</a><a href="license.html">License</a><a href="https://pypi.org/project/excellens/">PyPI</a><a class="github" href="https://github.com/furkzel/excellens" aria-label="ExcelLens GitHub"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.49c-2.23.48-2.7-.95-2.7-.95-.36-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.22 1.88.87 2.34.66.07-.52.28-.87.51-1.07-1.78-.2-3.65-.89-3.65-3.96 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82a7.65 7.65 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.08-1.88 3.75-3.66 3.95.29.25.54.74.54 1.5v2.2c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg></a></div><div class="languages"><a lang="en" hreflang="en" href="guide.html" aria-current="page">EN</a><span aria-hidden="true">/</span><a lang="tr" hreflang="tr" href="guide-tr.html">TR</a></div></footer>
+</body>
+</html>

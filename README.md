@@ -23,16 +23,15 @@ pip installs the matching native wheel and third-party dependencies. [Offline in
 ## Five workspaces
 
 - **[Overview](docs/screenshots/v402_overview.png)** Compare sheet sizes and coverage before choosing where to start.
-- **[Explorer · Worksheet](docs/screenshots/v321_explorer_working_view.png)** Filter and sort a working view without changing the source.
-- **[X-Ray · Architecture X-Ray](docs/screenshots/v321_xray_architecture.png)** Locate dense blocks and gaps on a spatial map of the sheet.
-- **[Dependencies](docs/screenshots/v32_dependencies.png)** Follow supported formula references across worksheets.
-- **[Data Studio](docs/screenshots/v330_data_studio_profile.png)** Profile columns, inspect missing values and extract supported selections.
+- **[Explorer · Worksheet](docs/screenshots/v402_explorer.png)** Filter and sort a working view without changing the source.
+- **[Architecture X-Ray](docs/screenshots/v402_xray.png)** Locate dense blocks and gaps on a spatial map of the sheet.
+- **[Dependencies](docs/screenshots/v402_dependencies.png)** Follow supported formula references across worksheets.
+- **[Data Studio](docs/screenshots/v402_studio.png)** Profile columns, inspect missing values and extract supported selections.
 
-Overview shows 4.0.2. Other screenshots show earlier versions. The Python desktop uses a Rust engine. Restricted content, unsupported formulas and resource limits can leave results incomplete. Review coverage before drawing conclusions. Inspection provides no audit assurance.
+All five views show the same synthetic underwriting workbook in 4.0.2 with native processing enabled. The Python desktop uses a Rust engine. Restricted content, unsupported formulas and resource limits can leave results incomplete. Review coverage before drawing conclusions. Inspection provides no audit assurance.
 
 ## Documentation
 
 [English](https://furkzel.github.io/excellens/) · [Türkçe](https://furkzel.github.io/excellens/tr.html) · [Release history](CHANGELOG.md) · [Legacy packaging](release/BUILD.md) · [Archived installation](INSTALL_EN.txt) · [Eski kurulum](INSTALL_TR.txt)
 
 Proprietary, all rights reserved. See [LICENSE](LICENSE), [third-party](THIRD_PARTY_NOTICES.txt), [native](NATIVE_THIRD_PARTY_NOTICES.txt), [Rust](RUST_LIBRARY_NOTICES.txt), [Calamine](CALAMINE_NOTICES.txt), [GPL](GPL-3.0.txt) and [LGPL](LGPL-3.0.txt) notices.
-

@@ -25,3 +25,39 @@ pre{background:#1c2628;padding:20px 76px 20px 18px;white-space:pre-wrap;overflow
 button{float:right;margin:14px;background:transparent;border:1px solid #54716e;padding:7px;cursor:pointer}
 h3{font-size:17px;margin-top:36px}
 @media(max-width:850px){.hero,.pair{display:block}figure{margin:50px auto 0;max-width:490px}summary{grid-template-columns:1fr auto}summary small{grid-column:1/-1}nav{gap:15px;font-size:15px}}
+
+/* Shared navigation and interaction */
+html{scroll-behavior:smooth;scroll-padding-top:20px}
+.brand,.languages,.links{display:flex;align-items:center;gap:16px}
+.brand{gap:10px;font-size:21px;font-weight:600;color:inherit;text-decoration:none}
+.languages{gap:0;font:14px Consolas,monospace;letter-spacing:.08em}
+.languages a{padding:10px 9px;text-decoration:none;color:#adc0bf;border-bottom:2px solid transparent}
+.languages [aria-current]{color:var(--mint);border-color:currentColor}
+.languages span{color:#63807b}
+.links{gap:clamp(16px,3vw,42px);flex-wrap:wrap}
+a,button,summary,summary:after,details img{transition:color .2s,background .2s,transform .2s,border-color .2s,text-decoration-color .2s}
+a{text-decoration-color:#548573}
+a:hover,.languages a:hover,summary:hover{color:white;text-decoration-color:var(--mint)}
+header a:hover,footer a:hover,nav a:hover,button:hover{transform:translateY(-2px)}
+nav a:first-child:hover,button:hover{background:#a6f6d7;color:#102b26}
+:focus-visible{outline:2px solid var(--mint);outline-offset:5px}
+summary:hover:after{color:var(--mint);transform:scale(1.2)}
+details a{display:block;overflow:hidden;cursor:zoom-in;margin-bottom:38px}
+details img{margin:0;height:auto}
+details a:hover img{transform:scale(1.012)}
+details:target small{color:white}
+.github{display:flex;padding:8px}
+button{min-width:58px;margin:12px 9px;font-size:12px}
+pre{padding-right:95px}
+.guide{max-width:850px;margin:5vw auto 8vw;overflow-wrap:anywhere}
+.guide section{padding:28px 0}
+.guide h2{font-size:clamp(27px,4vw,40px)}
+.guide h3{color:var(--mint)}
+.guide .links{gap:10px 24px;margin:36px 0}
+.guide li{margin:12px 0}
+.legal{padding:0;background:none;font:inherit;color:#c4d4cf}
+@media(max-width:600px){header,footer{gap:14px}header .links{order:3;width:100%}.links{font-size:15px}footer{justify-content:flex-start}}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*:after{transition:none!important;transform:none!important}
+}

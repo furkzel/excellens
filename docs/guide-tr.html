@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ExcelLens — Belgeler</title>
+<link rel="stylesheet" href="site.css">
+<link rel="icon" href="excellens.svg">
+<script defer src="site.js"></script>
+</head>
+<body>
+<header>
+<a class="brand" href="tr.html"><img src="excellens.svg" width="34" alt="">ExcelLens</a>
+<div class="links"><a href="guide-tr.html">Belgeler</a><a href="license-tr.html">Lisans</a><a href="https://pypi.org/project/excellens/">PyPI</a><a class="github" href="https://github.com/furkzel/excellens" aria-label="ExcelLens GitHub"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.49c-2.23.48-2.7-.95-2.7-.95-.36-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.22 1.88.87 2.34.66.07-.52.28-.87.51-1.07-1.78-.2-3.65-.89-3.65-3.96 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82a7.65 7.65 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.08-1.88 3.75-3.66 3.95.29.25.54.74.54 1.5v2.2c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg></a></div>
+<div class="languages"><a lang="en" hreflang="en" href="guide.html">EN</a><span aria-hidden="true">/</span><a lang="tr" hreflang="tr" href="guide-tr.html" aria-current="page">TR</a></div>
+</header>
+<main class="guide"><small>ExcelLens / 4.0.2</small>
+<h1>Belgeler</h1><div class="links"><a href="#start">Başlarken</a><a href="#connected">Çevrimiçi kurulum</a><a href="#offline">Çevrimdışı kurulum</a><a href="#launch">Başlatma</a><a href="#native">Yerel motoru doğrulama</a><a href="#views">Beş çalışma alanı</a><a href="#limits">Kapsam ve sınırlar</a><a href="#help">Sorun giderme</a></div>
+<section id="start">
+<h2>Başlarken</h2>Windows x64 için GIL etkin standart CPython 3.13 veya 3.15, pyexpat, VCRUNTIME140.dll ve UCRT gerekir. Yeni bir klasörde PowerShell açıp kurulumdan önce yorumlayıcıyı doğrulayın.<pre><code>python --version</code></pre>
+</section>
+<section id="connected">
+<h2>Çevrimiçi kurulum</h2>Uygulama paketi ayrı kitaplıklara ihtiyaç duyar. pip bunları ve uygun yerel motor paketini otomatik olarak indirir.<pre><code>python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install excellens==4.0.2</code></pre>
+</section>
+<section id="offline">
+<h2>Çevrimdışı kurulum</h2>İnternete bağlı bir bilgisayarda hedef yorumlayıcıya uygun tek komutla wheelhouse klasörünü hazırlayın. cp313 ve cp315 yerel motor paketleri birbirinin yerine kullanılamaz.
+<h3>CPython 3.13</h3><pre><code>python -m pip download excellens==4.0.2 --only-binary=:all: --platform win_amd64 --python-version 3.13 --implementation cp --abi cp313 -d .\wheelhouse</code></pre>
+<h3>CPython 3.15</h3><pre><code>python -m pip download excellens==4.0.2 --only-binary=:all: --platform win_amd64 --python-version 3.15 --implementation cp --abi cp315 -d .\wheelhouse</code></pre>wheelhouse klasörünün tamamını aktarın. Çevrimdışı bilgisayarda bir üst klasörden uygun Python sürümüyle şu komutları çalıştırın. pip ilgisiz dosyaları ve uyumsuz paketleri atlar.<pre><code>python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --no-index --only-binary=:all: --find-links .\wheelhouse excellens==4.0.2</code></pre>
+</section>
+<section id="launch">
+<h2>Başlatma</h2>Kurulum klasöründen çalıştırın. Dosya açma düğmesiyle inceleme yetkiniz olan bir kitap seçin.<pre><code>.\.venv\Scripts\excellens-gui.exe</code></pre>
+</section>
+<section id="native">
+<h2>Yerel motoru doğrulama</h2><a href="https://pypi.org/project/excellens-native/">excellens-native</a> 4.0.2<pre><code>.\.venv\Scripts\python.exe -c "from src.explorer.native_adapter import probe_native_engine; print(probe_native_engine())"</code></pre>Çıktıda enabled=True ve backend='native' değerlerini arayın. Derlenmiş motor sürümü yorumlayıcıya bağlıdır. Bu incelemede yalnızca 3.13 çalıştırıldı.<ul>
+<li>3.13 — 4.0.0.dev4 · 40516af3b888a726</li>
+<li>3.15 — 4.0.1 · 01ab2ff5d10321c5</li></ul>
+</section>
+<section id="views">
+<h2>Beş çalışma alanı</h2><ul>
+<li><a href="tr.html#overview">Genel Bakış</a> — Başlangıç noktanızı seçmeden önce sayfa boyutlarını ve analiz kapsamını karşılaştırın.</li>
+<li><a href="tr.html#explorer">Keşif · Çalışma sayfası</a> — Kaynağı değiştirmeden çalışma görünümünü süzün ve sıralayın.</li>
+<li><a href="tr.html#xray">X-Ray · Mimari</a> — Sayfa haritasında yoğun hücre kümelerini ve boşlukları bulun.</li>
+<li><a href="tr.html#dependencies">Bağımlılıklar</a> — Desteklenen formül başvurularını sayfalar arasında izleyin.</li>
+<li><a href="tr.html#studio">Veri Stüdyosu</a> — Sütun profillerini ve eksik değerleri inceleyin, desteklenen seçimleri dışa aktarın.</li></ul>
+</section>
+<section id="limits">
+<h2>Kapsam ve sınırlar</h2>ExcelLens kitabı değiştirmeden yerel olarak okur. Korumalı içerik, eksik önbellek değerleri, desteklenmeyen başvurular ve kaynak sınırları boşluklara yol açabilir. Kapsamı kontrol edin ve önemli bulguları kaynakla karşılaştırın.
+</section>
+<section id="help">
+<h2>Sorun giderme</h2>Uygun paket bulunamadıysa Windows x64 ve Python sürümünü doğrulayıp ilgili indirme komutunu tekrarlayın. Motor devre dışıysa EXCELLENS_NATIVE değerinin 0 veya off olup olmadığını kontrol edin. Başlatma başarısızsa geçerli klasörde .venv bulunduğundan emin olun.
+</section></main>
+<footer><div class="links"><a href="guide-tr.html">Belgeler</a><a href="license-tr.html">Lisans</a><a href="https://pypi.org/project/excellens/">PyPI</a><a class="github" href="https://github.com/furkzel/excellens" aria-label="ExcelLens GitHub"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.49c-2.23.48-2.7-.95-2.7-.95-.36-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.22 1.88.87 2.34.66.07-.52.28-.87.51-1.07-1.78-.2-3.65-.89-3.65-3.96 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82a7.65 7.65 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.08-1.88 3.75-3.66 3.95.29.25.54.74.54 1.5v2.2c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg></a></div><div class="languages"><a lang="en" hreflang="en" href="guide.html">EN</a><span aria-hidden="true">/</span><a lang="tr" hreflang="tr" href="guide-tr.html" aria-current="page">TR</a></div></footer>
+</body>
+</html>
