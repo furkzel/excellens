@@ -37,6 +37,11 @@ class Redirect(HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 def fetch(entry, path):
+    local = HERE / path.name
+    if local.is_file():
+        shutil.copyfile(local, path)
+        require(digest(path) == entry['sha256'], 'SHA-256 mismatch: ' + path.name)
+        return
     url = entry['url']
     if entry['path'].startswith('sources/'):
         prefix = 'https://download.qt.io/'
