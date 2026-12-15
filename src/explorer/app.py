@@ -12,7 +12,18 @@ from .ui.main_window import MainWindow
 
 
 def launch(initial_path: str | Path | None = None, lang: str = "en") -> int:
-    """Launch the native PySide6 ExcelLens 3.1 Workbook Intelligence desktop app."""
+    """Launch the native PySide6 ExcelLens desktop app."""
+    if initial_path is None and len(sys.argv) > 1:
+        import argparse
+
+        parser = argparse.ArgumentParser(prog="excellens-gui", add_help=False)
+        parser.add_argument("path", nargs="?", default=None)
+        parser.add_argument("--lang", choices=("en", "tr"), default=lang)
+        known, _ = parser.parse_known_args(sys.argv[1:])
+        if known.path:
+            initial_path = known.path
+        lang = known.lang
+
     if sys.platform == "win32":
         from ctypes import windll
         windll.shell32.SetCurrentProcessExplicitAppUserModelID("ExcelLens.Desktop")

@@ -193,7 +193,21 @@ CONTROL_PAD_V, CONTROL_PAD_H = 5, 12
 FONT_FAMILIES = ["Segoe UI Variable Text", "Segoe UI", "system-ui"]
 FONT_PT = 9.5
 
-_ASSETS = (__import__("pathlib").Path(__file__).resolve().parents[2] / "assets" / "ui")
+def _resolve_ui_assets() -> Any:
+    from pathlib import Path
+
+    try:
+        from importlib.resources import files as _pkg_files
+
+        candidate = Path(str(_pkg_files("src") / "assets" / "ui"))
+        if candidate.is_dir():
+            return candidate
+    except Exception:
+        pass
+    return Path(__file__).resolve().parents[2] / "assets" / "ui"
+
+
+_ASSETS = _resolve_ui_assets()
 
 
 def glyph(name: str, theme_name: str) -> str:

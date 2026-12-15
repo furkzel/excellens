@@ -1,15 +1,23 @@
 [build-system]
-requires = ["setuptools>=68.0"]
+requires = ["setuptools>=77.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "excellens"
-version = "4.0.1"
-description = "Offline, read-only ExcelLens 4.0.1 universal spreadsheet reverse-engineering, statistical profiling, relational discovery, and analytical extraction desktop application (PySide6 Essentials) & CLI."
+version = "4.0.2"
+description = "Offline, read-only ExcelLens 4.0.2 universal spreadsheet reverse-engineering, statistical profiling, relational discovery, and analytical extraction desktop application (PySide6 Essentials) & CLI."
 readme = "README.md"
-license = { file = "LICENSE" }
+authors = [{ name = "ExcelLens Author" }]
+license = "LicenseRef-ExcelLens-Proprietary"
+license-files = [
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.txt",
+    "NATIVE_THIRD_PARTY_NOTICES.txt",
+    "CALAMINE_NOTICES.txt",
+    "GPL-3.0.txt",
+    "LGPL-3.0.txt",
+]
 classifiers = [
-    "License :: Other/Proprietary License",
     "Operating System :: Microsoft :: Windows",
     "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.13",
@@ -18,30 +26,6 @@ classifiers = [
 requires-python = ">=3.13,<3.16,!=3.14.*"
 dependencies = [
     "defusedxml==0.7.1",
-]
-
-[project.optional-dependencies]
-explorer = [
-    "PySide6-Essentials==6.12.1",
-    "shiboken6==6.12.1",
-    "python-calamine==0.10.0",
-]
-xlsx = [
-    "openpyxl==3.1.5",
-    "et_xmlfile==2.0.0",
-]
-sql = [
-    "sqlglot==27.0.0",
-]
-v2 = [
-    "duckdb==2.0.1",
-    "polars==2.2.0",
-    "pyarrow==26.0.1",
-]
-experimental = [
-    "fastexcel==0.22.0",
-]
-all = [
     "PySide6-Essentials==6.12.1",
     "shiboken6==6.12.1",
     "python-calamine==0.10.0",
@@ -51,6 +35,7 @@ all = [
     "duckdb==2.0.1",
     "polars==2.2.0",
     "pyarrow==26.0.1",
+    "excellens-native==4.0.2",
 ]
 
 [project.scripts]

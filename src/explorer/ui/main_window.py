@@ -125,7 +125,15 @@ class MainWindow(QMainWindow):
         self._stage = "footer_note"
         self._opening = self._stopping = False
         self._priority_sheet = None
-        self.setWindowIcon(QIcon(str(Path(__file__).parents[2] / "assets" / "excellens.svg")))
+        try:
+            from importlib.resources import files as _pkg_files
+
+            _icon_path = Path(str(_pkg_files("src") / "assets" / "excellens.svg"))
+        except Exception:
+            _icon_path = Path(__file__).resolve().parents[2] / "assets" / "excellens.svg"
+        if not _icon_path.exists():
+            _icon_path = Path(__file__).resolve().parents[2] / "assets" / "excellens.svg"
+        self.setWindowIcon(QIcon(str(_icon_path)))
         self._theme = "light"
         self._overview: WorkbookOverview | None = None
         self._active_sheet: SheetSummary | None = None
