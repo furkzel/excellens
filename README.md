@@ -38,7 +38,9 @@ All five views show the same synthetic underwriting workbook in 4.0.2 with nativ
 
 **Reconstruction Blueprint** on the Overview page, or in the Extract Data dialog, saves one ZIP that describes how the open workbook is built: cell layout, formula patterns, dependencies and key relationships. A developer or an AI assistant can use it to build a synthetic version. You can add up to eight related workbooks.
 
-The package leaves out original values, names, headers, paths, macro code, query code and connection details. It is created offline. Privacy filtering cannot guarantee anonymity, so review the package before sharing it. `validation/coverage.json` in the package lists what is missing.
+The package leaves out original values, names, headers, paths, macro code, query code and connection details. It is created offline. Privacy filtering cannot guarantee anonymity, so review the package before sharing it. `validation/coverage.json` in the package lists what is missing. VBA and Power Query code, and DAX measures, are not exported.
+
+![Reconstruction Blueprint dialog in ExcelLens 4.1.0](docs/screenshots/v410_blueprint.png)
 
 ## Documentation
 

@@ -1,3 +1,55 @@
+# ExcelLens 4.1.0
+
+Adds the Reconstruction Blueprint. Includes all shared-folder fixes of 4.0.4. The native engine, its two wheels and every dependency pin are unchanged.
+
+## English
+
+- **Reconstruction Blueprint** on the Overview page and in the Extract Data dialog saves one ZIP that describes how a workbook is built, so that a synthetic version can be rebuilt.
+- The package covers cell states and layout, formula patterns with their ranges and exceptions, dependencies, tables, validation ranges, charts and pivots, and key relationships with expected match counts.
+- Original values, names, headers, paths, macro code, query code and connection details are left out. Keys become random group identifiers that stay equal across the included workbooks. A final check stops the export if it finds source text.
+- Up to eight related workbooks can be added. A link counts as confirmed only if its stored path matches the selected file. Linked workbooks that were not added are described as stubs.
+- Everything runs offline and on demand. Existing files are never replaced, and Cancel leaves no partial package.
+
+**Acceptance status:** installation, the export and the native engine were exercised on CPython 3.13. The native engine on CPython 3.15 has not been verified at run time. Speed and memory use on a real corporate share, and reconstruction of a real corporate workbook, are pending owner validation.
+
+**Limits:** privacy filtering cannot guarantee anonymity. Row heights, filters, conditional formatting rules, macro code, Power Query code and data model measures are not described. Hidden and protected sheets are not read. The package lists its own gaps in `validation/coverage.json`.
+
+## Türkçe
+
+- Genel Bakış sayfasındaki ve Veri Çıkar penceresindeki **Yeniden Üretim Paketi**, bir çalışma kitabının nasıl kurulduğunu anlatan tek bir ZIP kaydeder. Böylece sentetik bir sürümü yeniden kurulabilir.
+- Paket; hücre durumlarını ve yerleşimi, aralıkları ve istisnalarıyla formül kalıplarını, bağımlılıkları, tabloları, doğrulama aralıklarını, grafikleri, pivotları ve beklenen eşleşme sayılarıyla anahtar ilişkilerini kapsar.
+- Özgün değerler, adlar, başlıklar, yollar, makro kodu, sorgu kodu ve bağlantı bilgileri pakete alınmaz. Anahtarlar, eklenen kitaplar arasında eşitliğini koruyan rastgele grup kimliklerine dönüşür. Son denetim kaynak metin bulursa dışa aktarmayı durdurur.
+- En fazla sekiz ilişkili çalışma kitabı eklenebilir. Bir bağlantı yalnızca kayıtlı yolu seçilen dosyayla eşleşirse doğrulanmış sayılır. Eklenmeyen bağlantılı kitaplar taslak olarak tanımlanır.
+- Tüm işlem çevrimdışı ve yalnızca istendiğinde çalışır. Mevcut dosyaların üzerine yazılmaz, iptal edildiğinde yarım paket kalmaz.
+
+**Kabul durumu:** kurulum, dışa aktarma ve yerel motor CPython 3.13 ile çalıştırıldı. CPython 3.15 üzerindeki yerel motor çalışma sırasında doğrulanmadı. Gerçek bir kurumsal paylaşımdaki hız ve bellek kullanımı ile gerçek bir kurumsal kitabın yeniden oluşturulması, ürün sahibinin doğrulamasını bekliyor.
+
+**Sınırlar:** gizlilik süzgeci anonimliği garanti edemez. Satır yükseklikleri, filtreler, koşullu biçimlendirme kuralları, makro kodu, Power Query kodu ve veri modeli ölçüleri tanımlanmaz. Gizli ve korumalı sayfalar okunmaz. Paket kendi eksiklerini `validation/coverage.json` dosyasında listeler.
+
+# ExcelLens 4.0.4
+
+Not released separately. These changes are part of 4.1.0. The native engine, its two wheels and every dependency pin are unchanged.
+
+## English
+
+- Opening a workbook from a shared folder reads the file fewer times: one sequential pass that also calculates SHA-256, and one fresh check of the live file before the workspaces open. Version 4.0.3 made three full passes and many small reads.
+- The first pass keeps the compressed file in memory only when the RAM budget has ample room. The buffer is dropped when other work needs the memory, and always before the workspaces open. Otherwise ExcelLens reads the share in cached 256 KiB blocks. It never copies the workbook to disk.
+- The loading screen shows the current step and the MiB read, and says when the shared folder has stopped answering.
+- A new workbook waits, for a limited time, until the previous one has returned its memory. The automatic RAM budget no longer shrinks because of memory that ExcelLens itself already uses.
+- Memory errors now list the failed operation, the budget, and used and free memory. A connection lost during the scan is reported as a network problem.
+
+**Acceptance status:** tested on a simulated share. Speed and acceptance on a real corporate share are pending owner validation. Opening from a share still depends on network and server speed.
+
+## Türkçe
+
+- Paylaşılan klasörden açılan kitap daha az kez okunur: SHA-256 değerini de hesaplayan bir sıralı okuma ve çalışma alanları açılmadan önce canlı dosyanın bir kez yeniden doğrulanması. 4.0.3 sürümü üç tam okuma ve çok sayıda küçük okuma yapıyordu.
+- İlk okuma, sıkıştırılmış dosyayı yalnızca RAM bütçesinde yeterince yer varsa bellekte tutar. Başka bir iş belleğe gereksinim duyduğunda ve her durumda çalışma alanları açılmadan önce bu alan boşaltılır. Yer yoksa paylaşım, önbelleğe alınan 256 KiB bloklar hâlinde okunur. Kitap hiçbir zaman diske kopyalanmaz.
+- Yükleme ekranı geçerli adımı ve okunan MiB miktarını gösterir, paylaşılan klasör yanıt vermediğinde bunu belirtir.
+- Yeni kitap, önceki kitabın belleğini geri vermesini sınırlı bir süre bekler. Otomatik RAM bütçesi, ExcelLens'in zaten kullandığı bellek yüzünden artık küçülmez.
+- Bellek hataları başarısız işlemi, bütçeyi, kullanılan ve boş belleği listeler. Tarama sırasında kopan bağlantı ağ sorunu olarak bildirilir.
+
+**Kabul durumu:** simüle edilmiş bir paylaşımda test edildi. Gerçek bir kurumsal paylaşımdaki hız ve kabul, ürün sahibinin doğrulamasını bekliyor. Paylaşımdan açma süresi hâlâ ağ ve sunucu hızına bağlıdır.
+
 # ExcelLens 4.0.3
 
 Compatibility maintenance for Windows shared folders. The native engine, its two wheels and every dependency pin are unchanged. This release makes no new engine or performance claim.

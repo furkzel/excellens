@@ -10,6 +10,8 @@ Adds the Reconstruction Blueprint. Includes all shared-folder fixes of 4.0.4. Th
 - Up to eight related workbooks can be added. A link counts as confirmed only if its stored path matches the selected file. Linked workbooks that were not added are described as stubs.
 - Everything runs offline and on demand. Existing files are never replaced, and Cancel leaves no partial package.
 
+**Acceptance status:** installation, the export and the native engine were exercised on CPython 3.13. The native engine on CPython 3.15 has not been verified at run time. Speed and memory use on a real corporate share, and reconstruction of a real corporate workbook, are pending owner validation.
+
 **Limits:** privacy filtering cannot guarantee anonymity. Row heights, filters, conditional formatting rules, macro code, Power Query code and data model measures are not described. Hidden and protected sheets are not read. The package lists its own gaps in `validation/coverage.json`.
 
 ## Türkçe
@@ -20,11 +22,13 @@ Adds the Reconstruction Blueprint. Includes all shared-folder fixes of 4.0.4. Th
 - En fazla sekiz ilişkili çalışma kitabı eklenebilir. Bir bağlantı yalnızca kayıtlı yolu seçilen dosyayla eşleşirse doğrulanmış sayılır. Eklenmeyen bağlantılı kitaplar taslak olarak tanımlanır.
 - Tüm işlem çevrimdışı ve yalnızca istendiğinde çalışır. Mevcut dosyaların üzerine yazılmaz, iptal edildiğinde yarım paket kalmaz.
 
+**Kabul durumu:** kurulum, dışa aktarma ve yerel motor CPython 3.13 ile çalıştırıldı. CPython 3.15 üzerindeki yerel motor çalışma sırasında doğrulanmadı. Gerçek bir kurumsal paylaşımdaki hız ve bellek kullanımı ile gerçek bir kurumsal kitabın yeniden oluşturulması, ürün sahibinin doğrulamasını bekliyor.
+
 **Sınırlar:** gizlilik süzgeci anonimliği garanti edemez. Satır yükseklikleri, filtreler, koşullu biçimlendirme kuralları, makro kodu, Power Query kodu ve veri modeli ölçüleri tanımlanmaz. Gizli ve korumalı sayfalar okunmaz. Paket kendi eksiklerini `validation/coverage.json` dosyasında listeler.
 
 # ExcelLens 4.0.4
 
-Shared-folder hotfix. The native engine, its two wheels and every dependency pin are unchanged.
+Not released separately. These changes are part of 4.1.0. The native engine, its two wheels and every dependency pin are unchanged.
 
 ## English
 

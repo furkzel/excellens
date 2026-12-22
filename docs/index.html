@@ -15,12 +15,12 @@
 <div class="languages"><a lang="en" hreflang="en" href="index.html" aria-current="page">EN</a><span aria-hidden="true">/</span><a lang="tr" hreflang="tr" href="tr.html">TR</a></div>
 </header>
 <main>
-<section class="hero"><div><small>4.0.3 / WINDOWS x64</small>
+<section class="hero"><div><small>4.1.0 / WINDOWS x64</small>
 
 <h1>Excel shows you the cells. <em>ExcelLens reveals the system behind them.</em></h1>
 
 <p>Map formulas, find tables and inspect data on your desktop. Your workbook stays local.</p>
-<nav><a href="#get">Get ExcelLens</a><a href="#product">Explore the product ↓</a></nav></div>
+<nav><a href="#get">Get ExcelLens</a><a href="#product">Explore the product ↓</a><a href="#blueprint">Reconstruction Blueprint</a></nav></div>
 <figure><img src="flow.svg" alt="Concept animation: cells grouped into tables and linked by formulas"></figure>
 </section>
 
@@ -30,7 +30,7 @@
 <aside>Workbook → Structure discovery → Shared analysis model → Five workspaces → Targeted inspection</aside>
 
 <h2>Five ways to read one workbook</h2>
-<p>Explore one synthetic underwriting workbook in five views. Select an image for full resolution.</p>
+<p>Explore one synthetic underwriting workbook in five views. These captures show version 4.0.2. Select an image for full resolution.</p>
 <details id="overview" name="views" open>
 <summary><small>01 / Overview</small>What deserves my attention?</summary>
 <p>Compare sheet sizes and coverage before choosing where to start.</p><a href="screenshots/v402_overview.png"><img loading="lazy" src="screenshots/v402_overview.png" width="1600" height="960" alt="Overview — Coverage and structural health across five sheets"></a>
@@ -52,6 +52,39 @@
 <p>Profile columns, inspect missing values and extract supported selections.</p><a href="screenshots/v402_studio.png"><img loading="lazy" src="screenshots/v402_studio.png" width="1600" height="960" alt="Data Studio — Column profiles and distribution chart"></a>
 </details>
 </section>
+<section id="blueprint">
+<small>New in 4.1.0 / Reconstruction Blueprint</small>
+<h2>Understand the workbook. Preserve its architecture. Recreate it without sharing its data.</h2>
+<p>A developer or an AI assistant could help with your workbook, but the file holds customers, prices and names you may not be allowed to share. Reconstruction Blueprint saves a specification of how the workbook is built instead of its cell values.</p>
+<aside>Open workbook → Reconstruction Blueprint → One ZIP → Your review → Synthetic workbook</aside>
+<figure><a href="screenshots/v410_blueprint.png"><img loading="lazy" src="screenshots/v410_blueprint.png" width="1600" height="960" alt="Reconstruction Blueprint dialog over the Overview of a synthetic underwriting workbook"></a><figcaption>ExcelLens 4.1.0 with a synthetic workbook</figcaption></figure>
+<div class="pair"><div>
+<h3>What the package describes</h3>
+<ul>
+<li><b>Geometry.</b> Cell states, tables, merges and column widths, using the same workbook reading that feeds X-Ray.</li>
+<li><b>Formula topology.</b> Formula patterns with their ranges and exceptions, and what each one reads.</li>
+<li><b>Relationships.</b> Keys become random group identifiers. Equal keys stay equal, so supported joins keep their matches, duplicates and orphans.</li>
+<li><b>Related workbooks.</b> Add up to eight. Shared keys and confirmed links stay consistent in one Blueprint.</li></ul>
+</div><div>
+<h3>How complete is it?</h3>
+<ul>
+<li><b>Supported:</b> visible cell layout, tables and most ordinary formulas. Dynamic formulas are partial, and unknown functions are only flagged.</li>
+<li><b>Partial metadata:</b> pivot tables, charts, validation and conditional formatting ranges.</li>
+<li><b>Static inventory:</b> VBA modules, Power Query and connections. Their code is not exported.</li>
+<li><b>Unsupported:</b> Power Pivot models and DAX measures. Hidden and protected sheets are not read.</li></ul>
+</div></div>
+<div class="pair"><div>
+<h3>Build the synthetic version</h3>
+<ul>
+<li>Save the ZIP, review it, then hand it to a developer or a coding agent.</li>
+<li>The agent follows <b>MASTER_RECONSTRUCT.md</b> to create workbooks with new, invented values.</li>
+<li>It checks the result against the expected counts in the package and reports the gaps.</li></ul>
+</div><div>
+<h3>Offline, and only when you ask</h3>
+<p>ExcelLens creates the package on your computer and calls no AI service. The source workbook is not changed. Names, headers, paths and code are left out, and a final check looks for source text. This lowers the risk but cannot guarantee anonymity: layout, formulas and counts can still be recognizable. Calculated values will differ from the original.</p>
+<a href="guide.html#blueprint">How to create a Blueprint →</a>
+</div></div>
+</section>
 <section class="pair"><div>
 <h2>Start with a decision</h2>
 <p>An actuary checks coverage in a claims table. A planning team follows a forecast back to its assumptions. An auditor chooses references to verify. A data analyst profiles a range before export. A new owner maps the workbook before the first reporting cycle.</p></div>
@@ -65,7 +98,7 @@
 
 <p>Use PowerShell in a new folder on Windows x64 with standard CPython 3.13 or 3.15. pip installs the native engine and dependencies from PyPI.</p>
 <pre><code>python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install excellens==4.0.3</code></pre>
+.\.venv\Scripts\python.exe -m pip install excellens==4.1.0</code></pre>
 <h3>Launch</h3><pre><code>.\.venv\Scripts\excellens-gui.exe</code></pre>
 <a href="guide.html#offline">Offline installation →</a>
 </section></main>

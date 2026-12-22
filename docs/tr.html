@@ -15,12 +15,12 @@
 <div class="languages"><a lang="en" hreflang="en" href="index.html">EN</a><span aria-hidden="true">/</span><a lang="tr" hreflang="tr" href="tr.html" aria-current="page">TR</a></div>
 </header>
 <main>
-<section class="hero"><div><small>4.0.3 / WINDOWS x64</small>
+<section class="hero"><div><small>4.1.0 / WINDOWS x64</small>
 
 <h1>Excel hücreleri gösterir. <em>ExcelLens, arkalarındaki sistemi ortaya çıkarır.</em></h1>
 
 <p>Formülleri haritalayın, tabloları bulun ve verileri masaüstünüzde inceleyin. Dosyanız bilgisayarınızda kalır.</p>
-<nav><a href="#get">ExcelLens’i edin</a><a href="#product">Ürünü keşfet ↓</a></nav></div>
+<nav><a href="#get">ExcelLens’i edin</a><a href="#product">Ürünü keşfet ↓</a><a href="#blueprint">Yeniden Üretim Paketi</a></nav></div>
 <figure><img src="flow.svg" alt="Kavramsal animasyon: tablolar ve formüllerle bağlanan hücreler"></figure>
 </section>
 
@@ -30,7 +30,7 @@
 <aside>Çalışma kitabı → Yapısal keşif → Ortak analiz modeli → Beş çalışma alanı → Odaklı inceleme</aside>
 
 <h2>Tek kitap, beş bakış açısı</h2>
-<p>Aynı örnek sigorta portföyünü beş farklı görünümde inceleyin. Tam boyut için görseli seçin.</p>
+<p>Aynı örnek sigorta portföyünü beş farklı görünümde inceleyin. Bu görüntüler 4.0.2 sürümüne aittir. Tam boyut için görseli seçin.</p>
 <details id="overview" name="views" open>
 <summary><small>01 / Genel Bakış</small>Nereye odaklanmalıyım?</summary>
 <p>Başlangıç noktanızı seçmeden önce sayfa boyutlarını ve analiz kapsamını karşılaştırın.</p><a href="screenshots/v402_overview.png"><img loading="lazy" src="screenshots/v402_overview.png" width="1600" height="960" alt="Genel Bakış — Beş sayfanın analiz kapsamı ve yapısal durumu"></a>
@@ -52,6 +52,39 @@
 <p>Sütun profillerini ve eksik değerleri inceleyin, desteklenen seçimleri dışa aktarın.</p><a href="screenshots/v402_studio.png"><img loading="lazy" src="screenshots/v402_studio.png" width="1600" height="960" alt="Veri Stüdyosu — Sütun profilleri ve dağılım grafiği"></a>
 </details>
 </section>
+<section id="blueprint">
+<small>4.1.0 ile yeni / Yeniden Üretim Paketi</small>
+<h2>Çalışma kitabını anlayın. Mimarisini koruyun. Verisini paylaşmadan yeniden oluşturun.</h2>
+<p>Bir geliştirici veya yapay zekâ asistanı çalışma kitabınıza yardım edebilir. Ancak dosyada paylaşma izniniz olmayan müşteriler, fiyatlar ve adlar bulunabilir. Yeniden Üretim Paketi, hücre değerleri yerine kitabın nasıl kurulduğunu anlatan bir tanım kaydeder.</p>
+<aside>Kitabı aç → Yeniden Üretim Paketi → Tek ZIP → Sizin incelemeniz → Sentetik çalışma kitabı</aside>
+<figure><a href="screenshots/v410_blueprint_tr.png"><img loading="lazy" src="screenshots/v410_blueprint_tr.png" width="1600" height="960" alt="Sentetik sigorta kitabının Genel Bakış ekranı üzerinde Yeniden Üretim Paketi penceresi"></a><figcaption>ExcelLens 4.1.0, sentetik çalışma kitabı</figcaption></figure>
+<div class="pair"><div>
+<h3>Paket neleri tanımlar?</h3>
+<ul>
+<li><b>Geometri.</b> Hücre durumları, tablolar, birleştirmeler ve sütun genişlikleri. X-Ray ile aynı kitap okumasını kullanır.</li>
+<li><b>Formül topolojisi.</b> Aralıkları ve istisnalarıyla formül kalıpları ve her birinin okuduğu yerler.</li>
+<li><b>İlişkiler.</b> Anahtarlar rastgele grup kimliklerine dönüşür. Eşit anahtarlar eşit kalır. Böylece desteklenen birleştirmeler eşleşmelerini, tekrarlarını ve sahipsiz kayıtlarını korur.</li>
+<li><b>İlişkili kitaplar.</b> En fazla sekiz kitap ekleyin. Ortak anahtarlar ve doğrulanmış bağlantılar tek pakette tutarlı kalır.</li></ul>
+</div><div>
+<h3>Ne kadarı kapsanıyor?</h3>
+<ul>
+<li><b>Desteklenen:</b> görünür hücre yerleşimi, tablolar ve yaygın formüllerin çoğu. Dinamik formüller kısmidir, tanınmayan işlevler yalnızca işaretlenir.</li>
+<li><b>Kısmi bilgi:</b> pivot tablolar, grafikler, doğrulama ve koşullu biçimlendirme aralıkları.</li>
+<li><b>Statik envanter:</b> VBA modülleri, Power Query ve bağlantılar. Kodları dışa aktarılmaz.</li>
+<li><b>Desteklenmeyen:</b> Power Pivot modelleri ve DAX ölçüleri. Gizli ve korumalı sayfalar okunmaz.</li></ul>
+</div></div>
+<div class="pair"><div>
+<h3>Sentetik sürümü oluşturun</h3>
+<ul>
+<li>ZIP dosyasını kaydedin, inceleyin, ardından bir geliştiriciye veya kodlama ajanına verin.</li>
+<li>Ajan, <b>MASTER_RECONSTRUCT.md</b> yönergelerini izleyerek yeni ve uydurma değerlerle kitaplar oluşturur.</li>
+<li>Sonucu paketteki beklenen sayılarla karşılaştırır ve eksikleri bildirir.</li></ul>
+</div><div>
+<h3>Çevrimdışı ve yalnızca siz isteyince</h3>
+<p>ExcelLens paketi bilgisayarınızda oluşturur ve hiçbir yapay zekâ hizmetini çağırmaz. Kaynak kitap değiştirilmez. Adlar, başlıklar, yollar ve kodlar alınmaz, son denetim kaynak metin arar. Bu, riski azaltır ancak anonimliği garanti edemez: yerleşim, formüller ve sayılar yine de tanınabilir. Hesaplanan değerler özgün dosyadakilerden farklı olur.</p>
+<a href="guide-tr.html#blueprint">Paket nasıl oluşturulur? →</a>
+</div></div>
+</section>
 <section class="pair"><div>
 <h2>Bir soruyla başlayın</h2>
 <p>Aktüer hasar tablosunun kapsamını inceler. Planlama ekibi tahminin dayandığı varsayımları izler. Denetçi doğrulayacağı başvuruları seçer. Analist dışa aktarmadan önce verinin profilini çıkarır. Dosyayı devralan kişi ilk rapordan önce kitabın haritasını inceler.</p></div>
@@ -65,7 +98,7 @@
 
 <p>Windows x64 üzerinde standart CPython 3.13 veya 3.15 ile yeni bir klasörde PowerShell açın. pip, yerel motoru ve bağımlılıkları PyPI üzerinden kurar.</p>
 <pre><code>python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install excellens==4.0.3</code></pre>
+.\.venv\Scripts\python.exe -m pip install excellens==4.1.0</code></pre>
 <h3>Başlatın</h3><pre><code>.\.venv\Scripts\excellens-gui.exe</code></pre>
 <a href="guide-tr.html#offline">Çevrimdışı kurulum →</a>
 </section></main>

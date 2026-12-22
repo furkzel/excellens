@@ -61,3 +61,9 @@ pre{padding-right:95px}
   html{scroll-behavior:auto}
   *,*:after{transition:none!important;transform:none!important}
 }
+
+/* Reconstruction Blueprint */
+#blueprint figure a{display:block}#blueprint figure img{height:auto}
+#blueprint .pair{margin-top:48px}#blueprint ul{padding-left:20px;color:#bacac8}
+#blueprint li{margin:12px 0}#blueprint b{color:#f3f1e9;font-weight:600}
+.guide b{font-weight:600}
