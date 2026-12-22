@@ -13,6 +13,7 @@ from typing import Any
 import uuid
 
 from src.security import AuditError, local_path
+from src.storage import network_output
 
 from .export import _escape_csv_cell, _sanitize_name, duckdb_available
 from .session import RegionDataset
@@ -317,6 +318,7 @@ def execute_readonly_sql(
         ddb.close()
 
 
+@network_output()
 def export_sql_result_csv(result: SqlQueryResult, destination: Path, *, allow_overwrite: bool = False) -> Path:
     """Export a read-only SQL query result safely to CSV."""
     local_path(destination)

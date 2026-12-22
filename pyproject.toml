@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "excellens"
-version = "4.0.2"
-description = "Offline, read-only ExcelLens 4.0.2 universal spreadsheet reverse-engineering, statistical profiling, relational discovery, and analytical extraction desktop application (PySide6 Essentials) & CLI."
+version = "4.0.3"
+description = "Offline, read-only ExcelLens 4.0.3 universal spreadsheet reverse-engineering, statistical profiling, relational discovery, and analytical extraction desktop application (PySide6 Essentials) & CLI."
 readme = "README.md"
 authors = [{ name = "ExcelLens Author" }]
 license = "LicenseRef-ExcelLens-Proprietary"
@@ -13,6 +13,7 @@ license-files = [
     "LICENSE",
     "THIRD_PARTY_NOTICES.txt",
     "NATIVE_THIRD_PARTY_NOTICES.txt",
+    "RUST_LIBRARY_NOTICES.txt",
     "CALAMINE_NOTICES.txt",
     "GPL-3.0.txt",
     "LGPL-3.0.txt",

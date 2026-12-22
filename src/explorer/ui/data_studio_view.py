@@ -1,7 +1,9 @@
 """Workspace 5: Data Studio — Profile, Relations, Transform, Export, and optional Read-Only SQL Explorer."""
 from __future__ import annotations
 
-from .extract_dialog import suggested_path
+from src.storage import is_network
+
+from .extract_dialog import probe_paths, same_path, save_picture, suggested_path
 
 from pathlib import Path
 from typing import Any
@@ -1107,7 +1109,10 @@ class DataStudioView(QWidget):
             self._clear_relations()
             return
         try:
-            session.verify_source_unchanged()
+            if session.remote:
+                self.window().controller.verify_source_async(self._lang)
+            else:
+                session.verify_source_unchanged()
         except Exception as exc:
             from ..diagnostics import classify_runtime_error
             self._clear_relations()
@@ -1570,12 +1575,12 @@ class DataStudioView(QWidget):
     def _export_erd_png(self) -> None:
         p, _ = QFileDialog.getSaveFileName(self, tr(self._lang, "ds_export_erd_png"), suggested_path("excellens_erd.png"), "PNG (*.png)")
         if p:
-            self.erd_view.export_png(Path(p))
+            save_picture(self, self._lang, Path(p), self.erd_view.export_png)
 
     def _export_erd_svg(self) -> None:
         p, _ = QFileDialog.getSaveFileName(self, tr(self._lang, "ds_export_erd_svg"), suggested_path("excellens_erd.svg"), "SVG (*.svg)")
         if p:
-            self.erd_view.export_svg(Path(p))
+            save_picture(self, self._lang, Path(p), self.erd_view.export_svg)
 
     # ------------------------------------------------------------------
     # Transform handlers
@@ -1837,16 +1842,20 @@ class DataStudioView(QWidget):
         if not dest_str:
             return
         dest = Path(dest_str)
-        if dest.resolve(strict=False) == self._overview.source_path.resolve(strict=False):
+        if same_path(self._overview.source_path, dest):
             QMessageBox.warning(self, "Export", tr(self._lang, "ext_source_collision"))
             return
         allow_overwrite = False
-        if not is_dir and dest.exists():
+        exists = probe_paths(dest.exists, dest)
+        if not is_dir and exists and is_network(dest):
+            QMessageBox.warning(self, "Export", tr(self._lang, "ext_network_exists"))
+            return
+        if not is_dir and exists:
             ans = QMessageBox.question(self, "Export", tr(self._lang, "ext_overwrite_confirm", path=dest.name))
             if ans != QMessageBox.StandardButton.Yes:
                 return
             allow_overwrite = True
-        elif is_dir and dest.exists():
+        elif is_dir and exists:
             allow_overwrite = True
 
         plan = self._tf_history.current if self._tf_history else TransformPlan(sheet_name=self._sheet.name, region=self.exp_scope_combo.currentData(), projection_mode=self.prof_proj_combo.currentData() or "typed_table")

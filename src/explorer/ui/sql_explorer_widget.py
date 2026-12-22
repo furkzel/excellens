@@ -1,7 +1,9 @@
 """Compact contextual Read-Only Local SQL Explorer dialog for Data Studio."""
 from __future__ import annotations
 
-from .extract_dialog import suggested_path
+from src.storage import is_network
+
+from .extract_dialog import off_gui, suggested_path
 
 from pathlib import Path
 from typing import Any
@@ -26,6 +28,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..diagnostics import classify_runtime_error
 from ..export import duckdb_available
 from ..i18n import tr
 from ..session import RegionDataset
@@ -292,7 +295,12 @@ class SqlExplorerDialog(QDialog):
             return
         dest = Path(dest_str)
         try:
-            export_sql_result_csv(self._last_result, dest, allow_overwrite=dest.exists())
+            result = self._last_result
+            if is_network(dest):
+                off_gui(lambda: export_sql_result_csv(result, dest))
+            else:
+                export_sql_result_csv(result, dest, allow_overwrite=dest.exists())
             QMessageBox.information(self, tr(self._lang, "sql_title"), f"Exported: {dest}")
         except Exception as exc:
-            QMessageBox.warning(self, tr(self._lang, "sql_title"), str(exc))
+            message = classify_runtime_error(exc, self._lang).summary if is_network(dest) else str(exc)
+            QMessageBox.warning(self, tr(self._lang, "sql_title"), message)

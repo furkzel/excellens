@@ -1,3 +1,27 @@
+# ExcelLens 4.0.3
+
+Compatibility maintenance for Windows shared folders. The native engine, its two wheels and every dependency pin are unchanged. This release makes no new engine or performance claim.
+
+## English
+
+- Open .xlsx and .xlsm workbooks from authorized Windows file shares (SMB), by mapped drive letter or UNC path, in the desktop application and the single-workbook command line. Access uses the current Windows session and permissions. The source is always read-only.
+- Save new exports to a shared folder. ExcelLens builds the complete output in local temporary storage, then publishes it under a new name. It never replaces an existing file on a share.
+- Locked, denied, missing, disconnected and changed workbooks are reported separately in English and Turkish.
+- Settings, caches, temporary databases and scratch files stay on local storage.
+- The application wheel now includes the full Rust library notices.
+
+Not supported: WebDAV, SharePoint and OneDrive locations, links and cloud placeholders, replacing files on a share, and network paths in batch jobs or the legacy Tkinter interface. A Windows call that is waiting for a lost share cannot be interrupted. The window stays responsive, and cancellation completes when Windows returns.
+
+## Türkçe
+
+- .xlsx ve .xlsm çalışma kitapları, yetkili Windows dosya paylaşımlarından (SMB) eşlenmiş sürücü harfi veya UNC yolu ile masaüstü uygulamasında ve tek kitaplık komut satırında açılabilir. Erişim, geçerli Windows oturumunu ve izinlerini kullanır. Kaynak her zaman salt okunurdur.
+- Yeni dışa aktarmalar paylaşılan klasöre kaydedilebilir. ExcelLens çıktının tamamını yerel geçici alanda oluşturur, ardından yeni bir adla yayımlar. Paylaşımdaki mevcut bir dosyayı asla değiştirmez.
+- Kilitli, erişimi reddedilen, bulunamayan, bağlantısı kopan ve değişen kitaplar Türkçe ve İngilizce olarak ayrı ayrı bildirilir.
+- Ayarlar, önbellekler, geçici veritabanları ve ara dosyalar yerel depolamada kalır.
+- Uygulama wheel paketi artık Rust kitaplık bildirimlerinin tamamını içerir.
+
+Desteklenmeyenler: WebDAV, SharePoint ve OneDrive konumları, bağlantılar ve bulut yer tutucuları, paylaşımdaki dosyaların değiştirilmesi, toplu işlerde veya eski Tkinter arayüzünde ağ yolları. Kopan bir paylaşımı bekleyen Windows çağrısı yarıda kesilemez. Pencere yanıt vermeyi sürdürür ve iptal, Windows döndüğünde tamamlanır.
+
 # ExcelLens 4.0.2
 
 The application and matching Windows x64 native wheels are now available through PyPI. See [installation](docs/installation.md) for connected and offline use. The compiled engine builds are unchanged from the 4.0.1 distribution.

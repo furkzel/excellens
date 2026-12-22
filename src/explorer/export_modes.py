@@ -13,6 +13,7 @@ from typing import Any
 import uuid
 
 from src.security import AuditError, local_path
+from src.storage import network_output
 
 from .export import (
     ExtractionTarget,
@@ -76,6 +77,7 @@ def _infer_col_dict_type(rows: tuple[tuple[CellInfo, ...], ...], col_idx: int) -
     return "mixed"
 
 
+@network_output(csv_folder=True)
 def export_canonical(
     session: WorkbookSession,
     overview: WorkbookOverview,
@@ -342,6 +344,7 @@ def _encode_param(value):
     return str(value)
 
 
+@network_output()
 def export_analytical(
     session: WorkbookSession,
     overview: WorkbookOverview,
@@ -582,6 +585,7 @@ def export_analytical(
                 pass
 
 
+@network_output()
 def export_relational(
     session: WorkbookSession,
     overview: WorkbookOverview,
@@ -750,6 +754,7 @@ def export_relational(
                     pass
 
 
+@network_output(csv_folder=True)
 def export_insights(
     overview: WorkbookOverview,
     intelligence: WorkbookIntelligence | None,

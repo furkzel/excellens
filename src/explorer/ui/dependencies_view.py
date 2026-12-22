@@ -1,7 +1,7 @@
 """Interactive Dependency Workspace: Workbook Map, Formula Lineage, External Links, Dependency Matrix."""
 from __future__ import annotations
 
-from .extract_dialog import suggested_path
+from .extract_dialog import save_picture, suggested_path
 
 from collections import defaultdict
 import math
@@ -1184,7 +1184,7 @@ class DependenciesView(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         self.map_scene.render(painter)
         painter.end()
-        img.save(dest, "PNG")
+        save_picture(self, self._lang, Path(dest), lambda path: img.save(str(path), "PNG"))
 
     def _export_map_svg(self) -> None:
         if not self._last_map_nodes:
@@ -1198,7 +1198,7 @@ class DependenciesView(QWidget):
             title=f"ExcelLens Workbook Map — {self._overview.file_name if self._overview else ''}",
             theme=self._theme,
         )
-        Path(dest).write_text(svg, encoding="utf-8")
+        save_picture(self, self._lang, Path(dest), lambda path: path.write_text(svg, encoding="utf-8"))
 
     def focus_formula_lineage(self, sheet_name: str, row: int, col: int) -> None:
         """Open Formula Lineage sub-tab focused on a specific cell."""

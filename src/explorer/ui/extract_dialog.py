@@ -1,9 +1,12 @@
 """Contextual Extract Data dialog for CSV, SQLite, and optional DuckDB."""
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
+import threading
+from typing import Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEventLoop, QObject, Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QDialog,
@@ -20,6 +23,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from src.storage import authorized_path, is_network, local_scratch, publish_new
+
+from ..diagnostics import classify_runtime_error
 from ..export import ExtractionTarget, _sanitize_name, duckdb_available, xlsx_available
 from ..i18n import fmt_int, tr
 from ..models import SheetSummary, WorkbookOverview
@@ -31,6 +37,63 @@ def suggested_path(filename: str) -> str:
     from PySide6.QtCore import QStandardPaths
     documents = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
     return str((Path(documents) if documents else Path.home()) / Path(filename).name)
+
+
+def off_gui(fn: Callable[[], Any]) -> Any:
+    """Run a blocking share operation on a thread while the window keeps painting."""
+    loop = QEventLoop()
+    relay = _Relay()
+    relay.done.connect(loop.quit, Qt.ConnectionType.QueuedConnection)
+    outcome: dict[str, Any] = {}
+
+    def run() -> None:
+        try:
+            outcome["value"] = fn()
+        except Exception as exc:
+            outcome["error"] = exc
+        finally:
+            relay.done.emit()
+
+    threading.Thread(target=run, daemon=True).start()
+    loop.exec(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
+    if "error" in outcome:
+        raise outcome["error"]
+    return outcome["value"]
+
+
+class _Relay(QObject):
+    done = Signal()
+
+
+def probe_paths(fn: Callable[[], Any], *paths: Path) -> Any:
+    """Local checks stay direct. Checks that touch a share leave the GUI thread."""
+    return off_gui(fn) if any(is_network(path) for path in paths) else fn()
+
+
+def same_path(source: Path, destination: Path) -> bool:
+    return probe_paths(
+        lambda: destination.resolve(strict=False) == source.resolve(strict=False), source, destination,
+    )
+
+
+def save_picture(parent: QWidget, lang: str, destination: Path, write: Callable[[Path], None]) -> None:
+    """Write a map or chart. A share receives only a new, complete file."""
+    if not is_network(destination):
+        write(destination)
+        return
+    try:
+        with local_scratch() as scratch:
+            staged = scratch / destination.name
+            write(staged)
+
+            def publish() -> None:
+                authorized_path(destination)
+                publish_new([(staged, destination)])
+
+            off_gui(publish)
+    except Exception as exc:
+        err = classify_runtime_error(exc, lang)
+        QMessageBox.warning(parent, err.title, f"{err.summary}\n\n{err.corrective_action}")
 
 
 class ExtractDialog(QDialog):
@@ -154,12 +217,17 @@ class ExtractDialog(QDialog):
         if not dest_str:
             return
         dest_path = Path(dest_str)
-        if dest_path.resolve(strict=False) == self._overview.source_path.resolve(strict=False):
+        if same_path(self._overview.source_path, dest_path):
             QMessageBox.warning(self, tr(self._lang, "ext_title"), tr(self._lang, "ext_source_collision"))
             return
 
         allow_replace = False
-        if fmt in ("sqlite", "duckdb") and dest_path.exists():
+        exists = probe_paths(dest_path.exists, dest_path)
+        if is_network(dest_path):
+            if exists and fmt != "csv":
+                QMessageBox.warning(self, tr(self._lang, "ext_title"), tr(self._lang, "ext_network_exists"))
+                return
+        elif fmt in ("sqlite", "duckdb") and exists:
             ans = QMessageBox.question(
                 self,
                 tr(self._lang, "ext_title"),
@@ -168,7 +236,7 @@ class ExtractDialog(QDialog):
             if ans != QMessageBox.StandardButton.Yes:
                 return
             allow_replace = True
-        elif fmt == "csv" and dest_path.exists():
+        elif fmt == "csv" and exists:
             used: set[str] = set()
             conflicts: list[str] = []
             for idx, tgt in enumerate(targets, start=1):
@@ -303,12 +371,15 @@ class ExportViewDialog(QDialog):
         if not dest_str:
             return
         dest_path = Path(dest_str)
-        if dest_path.resolve(strict=False) == self._overview.source_path.resolve(strict=False):
+        if same_path(self._overview.source_path, dest_path):
             QMessageBox.warning(self, tr(self._lang, "ev_title"), tr(self._lang, "ext_source_collision"))
             return
 
         allow_replace = False
-        if dest_path.exists():
+        if probe_paths(dest_path.exists, dest_path):
+            if is_network(dest_path):
+                QMessageBox.warning(self, tr(self._lang, "ev_title"), tr(self._lang, "ext_network_exists"))
+                return
             ans = QMessageBox.question(
                 self,
                 tr(self._lang, "ev_title"),

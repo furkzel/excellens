@@ -44,7 +44,7 @@ from PySide6.QtWidgets import (
 
 from src.version import PRODUCT_VERSION
 
-from ..diagnostics import resolve_workbook_path
+from ..diagnostics import is_network_input, resolve_workbook_path
 from ..export import ExtractionTarget
 from ..export_modes import (
     ExportResult,
@@ -160,6 +160,7 @@ class MainWindow(QMainWindow):
         self.controller.loading_progress.connect(self._on_loading_progress)
         self.controller.workbook_ready.connect(self._on_workbook_ready)
         self.controller.open_terminal.connect(self._on_open_terminal)
+        self.controller.input_resolved.connect(self._on_input_resolved)
         self.controller.pending_names.connect(self._show_pending_names)
         self.controller.stage1_ready.connect(self._on_stage1_ready)
         self.controller.coverage_ready.connect(self._on_coverage_ready)
@@ -875,20 +876,47 @@ class MainWindow(QMainWindow):
         """Resolve and validate path, clear previous workbook state, and launch Quick + Adaptive Scan."""
         if self._opening or self._stopping:
             return
+        if is_network_input(raw_source):
+            self._opening = True
+            self._priority_sheet = priority_sheet
+            self.open_btn.setEnabled(False)
+            self.drop_zone.clear_error()
+            self.loading_view.begin("")
+            self.main_stack.setCurrentWidget(self.loading_page)
+            self._on_stage_changed("loading_stage_verify")
+            self.controller.resolve_input(raw_source, self._lang)
+            return
         path, err = resolve_workbook_path(raw_source, lang=self._lang)
         if err is not None or path is None:
             if err is not None:
                 self._present_error(err)
             return
-
-        self.drop_zone.clear_error()
-        self._opening = True
-        self.open_btn.setEnabled(False)
-        self._clear_workspace_state()
         try:
             file_sz: int | None = path.stat().st_size
         except OSError:
             file_sz = None
+        self._begin_open(path, file_sz, priority_sheet)
+
+    def _on_input_resolved(self, path: object, file_sz: object, err: object) -> None:
+        """Continue opening a network workbook, or return to the previous view with its error."""
+        if not self._opening or self._stopping:
+            return
+        self._opening = False
+        self.loading_view.stop()
+        self.open_btn.setEnabled(True)
+        if path is None:
+            self.main_stack.setCurrentIndex(0 if self._overview is None else 1)
+            self._refresh_action_state()
+            if err is not None:
+                self._present_error(err)
+            return
+        self._begin_open(path, file_sz, self._priority_sheet)
+
+    def _begin_open(self, path: Path, file_sz: int | None, priority_sheet: str | None) -> None:
+        self.drop_zone.clear_error()
+        self._opening = True
+        self.open_btn.setEnabled(False)
+        self._clear_workspace_state()
         self.loading_view.begin(path.name, file_sz)
         self.main_stack.setCurrentWidget(self.loading_page)
         self.workbook_lbl.setText(path.name)
@@ -970,6 +998,7 @@ class MainWindow(QMainWindow):
             self._clear_workspace_state()
             self.main_stack.setCurrentIndex(0)
         else:
+            self.main_stack.setCurrentIndex(1)
             self.tabs.setEnabled(True)
             self.search_btn.setEnabled(True)
             self.extract_btn.setEnabled(self._overview.visible_sheets > 0)

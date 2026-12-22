@@ -10,7 +10,7 @@ from typing import Any, Callable
 
 from PySide6.QtCore import QObject, QThread, Signal, Slot
 
-from .diagnostics import classify_runtime_error
+from .diagnostics import classify_runtime_error, resolve_workbook_path
 from .discovery import search_reverse_dependents
 from .export import ExtractionTarget, export_selected_data, export_working_view
 from .models import (
@@ -26,10 +26,11 @@ from .native_adapter import probe_native_engine
 from .resources import ResourceConfig, ResourceManager
 from .scanner import discover_workbook_session
 from .search import search_workbook
+from src.storage import explain
 from .session import DEFAULT_PAGE_SIZE, WorkbookSession
 from .working_view import WorkingViewState, collect_distinct_values, evaluate_working_view
 
-_LANES = ("primary", "page", "preview", "distinct", "search", "analytics", "relations", "validation", "sql", "export")
+_LANES = ("primary", "page", "preview", "distinct", "search", "analytics", "relations", "validation", "sql", "export", "source")
 
 
 @dataclass(slots=True)
@@ -55,6 +56,7 @@ class _WorkerTask(QObject):
     stage_changed = Signal(int, int, str)
     loading_progress = Signal(int, int, object)
     workbook_ready = Signal(int, int, object)
+    input_resolved = Signal(int, int, object, object, object)
     pending_names = Signal(int, int, object)
     session_ready = Signal(int, int, object, object)
     sheet_page_ready = Signal(int, int, object)
@@ -125,6 +127,7 @@ class ExplorerController(QObject):
     loading_progress = Signal(object)
     workbook_ready = Signal(object)
     open_terminal = Signal(str)  # success, error, cancelled
+    input_resolved = Signal(object, object, object)  # path, size, error
     pending_names = Signal(object)
     stage1_ready = Signal(object)
     coverage_ready = Signal(object)
@@ -364,6 +367,7 @@ class ExplorerController(QObject):
         task.stage_changed.connect(self._on_stage)
         task.loading_progress.connect(self._on_loading_progress)
         task.workbook_ready.connect(self._on_workbook_ready)
+        task.input_resolved.connect(self._on_input_resolved)
         task.pending_names.connect(self._on_pending_names)
         task.session_ready.connect(self._on_session_ready)
         task.sheet_page_ready.connect(self._on_page)
@@ -401,6 +405,27 @@ class ExplorerController(QObject):
         self._admit()
         self.busy_changed.emit(True)
         return gen, jid, ev
+
+    def resolve_input(self, raw: object, lang: str) -> None:
+        """Probe a network selection off the GUI thread. The open session stays untouched."""
+        def _run(task: _WorkerTask) -> None:
+            size = None
+            try:
+                path, err = resolve_workbook_path(raw, lang=lang)
+                if path is not None:
+                    size = path.stat().st_size
+            except Exception as exc:
+                path, err = None, classify_runtime_error(exc, lang)
+            if not task.cancel_event.is_set():
+                task.input_resolved.emit(task.session_gen, task.job_id, path, size, err)
+
+        self._spawn(lang, "source", "resolve_input", _run)
+
+    def verify_source_async(self, lang: str) -> None:
+        """Check a network source without a blocking stat on the GUI thread."""
+        sess = self.session
+        if sess is not None and not sess.closed:
+            self._spawn(lang, "source", "verify_source", lambda task: sess.verify_source_unchanged())
 
     def open_workbook(
         self,
@@ -722,6 +747,8 @@ class ExplorerController(QObject):
                         task.job_id,
                         "stage_ready" if intel.coverage_status == "exact" else "stage_partial",
                     )
+            except OSError as exc:
+                raise explain(exc, path)
             finally:
                 if sess is not None and not handed_off:
                     sess.request_close()
@@ -762,8 +789,10 @@ class ExplorerController(QObject):
         if self.session is None or self.session.closed:
             return
         try:
-            self.session.verify_source_unchanged()
-            cached = self.session.get_cached_page(sheet.name, max(0, page_index), include_formulas, region)
+            cached = None  # A network source is verified on the worker, which also reuses cached pages.
+            if not self.session.remote:
+                self.session.verify_source_unchanged()
+                cached = self.session.get_cached_page(sheet.name, max(0, page_index), include_formulas, region)
         except Exception as exc:
             self.error_occurred.emit(classify_runtime_error(exc, lang))
             return
@@ -817,12 +846,14 @@ class ExplorerController(QObject):
         state = deepcopy(state)
         signature = (sheet.name, page_index, include_formulas, "working:" + repr(state))
         page_key = ("working", id(sess), sess.snapshot_revision, sheet.coverage, signature)
-        try:
-            sess.verify_source_unchanged()
-        except Exception as exc:
-            self.error_occurred.emit(classify_runtime_error(exc, lang))
-            return
-        cached = sess.resources.page_cache.get(page_key)
+        cached = None
+        if not sess.remote:
+            try:
+                sess.verify_source_unchanged()
+            except Exception as exc:
+                self.error_occurred.emit(classify_runtime_error(exc, lang))
+                return
+            cached = sess.resources.page_cache.get(page_key)
         if cached is not None:
             self.cancel_lane("page")
             self._last_page_request = None
@@ -834,6 +865,14 @@ class ExplorerController(QObject):
 
         def _run(task: _WorkerTask) -> None:
             task.stage_changed.emit(task.session_gen, task.job_id, "stage_page")
+            if sess.remote:
+                sess.verify_source_unchanged()
+                known = sess.resources.page_cache.get(page_key)
+                if known is not None:
+                    if not task.cancel_event.is_set():
+                        task.working_view_ready.emit(task.session_gen, task.job_id, known)
+                        task.stage_changed.emit(task.session_gen, task.job_id, "stage_ready")
+                    return
             res = evaluate_working_view(
                 sess,
                 sheet,
@@ -860,19 +899,19 @@ class ExplorerController(QObject):
     ) -> None:
         if self.session is None or self.session.closed:
             return
-        try:
-            self.session.verify_source_unchanged()
-        except Exception as exc:
-            self.error_occurred.emit(classify_runtime_error(exc, lang))
-            return
-        reg_id = (id(self.session), repr(region))
-        cached = self.session.resources.observation_cache.get(
-            ("distinct", sheet.name, col_index, reg_id, 25_000)
-        )
-        if cached is not None:
-            self.distinct_values_ready.emit(cached)
-            return
         sess = self.session
+        if not sess.remote:
+            try:
+                sess.verify_source_unchanged()
+            except Exception as exc:
+                self.error_occurred.emit(classify_runtime_error(exc, lang))
+                return
+            cached = sess.resources.observation_cache.get(
+                ("distinct", sheet.name, col_index, (id(sess), repr(region)), 25_000)
+            )
+            if cached is not None:
+                self.distinct_values_ready.emit(cached)
+                return
 
         def _run(task: _WorkerTask) -> None:
             sample = collect_distinct_values(
@@ -1137,7 +1176,7 @@ class ExplorerController(QObject):
         if self.relation_owner == key and self._lane_latest["relations"] in self._active_jobs:
             return
         cached = sess.relation_reports.get(key)
-        if cached is not None:
+        if cached is not None and not sess.remote:
             try:
                 sess.verify_source_unchanged()
             except Exception as exc:
@@ -1156,6 +1195,10 @@ class ExplorerController(QObject):
 
             sess.verify_source_unchanged()
             task.stage_changed.emit(task.session_gen, task.job_id, "stage_relations")
+            if cached is not None:
+                task.relations_ready.emit(task.session_gen, task.job_id, cached)
+                task.stage_changed.emit(task.session_gen, task.job_id, "stage_ready")
+                return
             active = None
             if committed:
                 from .transforms import plan_dataset
@@ -1295,6 +1338,11 @@ class ExplorerController(QObject):
         self._finish_open("success")
         self.workbook_ready.emit(bundle)
 
+    @Slot(int, int, object, object, object)
+    def _on_input_resolved(self, gen: int, jid: int, path: object, size: object, err: object) -> None:
+        if self._is_valid_job(gen, jid, "source"):
+            self.input_resolved.emit(path, size, err)
+
     @Slot(int, int, object)
     def _on_pending_names(self, gen, jid, names):
         if self._is_valid_job(gen, jid, "primary"):
@@ -1408,7 +1456,8 @@ class ExplorerController(QObject):
                 self.relation_status.emit(report)
                 return
             try:
-                self.session.verify_source_unchanged()
+                if not self.session.remote:  # The worker verified a network source just before this signal.
+                    self.session.verify_source_unchanged()
             except Exception as exc:
                 self.relation_status.emit("Source changed")
                 self.error_occurred.emit(classify_runtime_error(exc, self._active_jobs[jid][1].lang))

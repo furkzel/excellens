@@ -8,17 +8,21 @@ ExcelLens is a local, read-only desktop application for understanding unfamiliar
 
 ![Overview of a sample workbook in ExcelLens 4.0.2](docs/screenshots/v402_overview.png)
 
-## Install 4.0.2
+## Install 4.0.3
 
 Use PowerShell in a fresh folder with standard 64-bit Windows CPython 3.13 or 3.15 (GIL enabled). Check `python --version` first.
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install excellens==4.0.2
+.\.venv\Scripts\python.exe -m pip install excellens==4.0.3
 .\.venv\Scripts\excellens-gui.exe
 ```
 
-pip installs the matching native wheel and third-party dependencies. [Offline installation and engine verification](docs/installation.md)
+pip installs the matching native wheel and third-party dependencies. [Offline installation, upgrade and engine verification](docs/installation.md)
+
+## Shared folders
+
+Open workbooks from authorized Windows file shares by mapped drive or UNC path. ExcelLens reads them with your Windows permissions and never changes the source. New exports can go to a share, but existing files there are never replaced. Caches and temporary files stay on the local disk. WebDAV, SharePoint and OneDrive locations are not supported.
 
 ## Five workspaces
 

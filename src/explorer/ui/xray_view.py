@@ -1,7 +1,7 @@
 """Redesigned Workbook X-Ray spatial anatomy workspace and architectural minimap."""
 from __future__ import annotations
 
-from .extract_dialog import suggested_path
+from .extract_dialog import save_picture, suggested_path
 
 import math
 from pathlib import Path
@@ -1147,7 +1147,8 @@ class XRayView(QWidget):
             "PNG (*.png)",
         )
         if dest:
-            self.canvas.render_png(Path(dest), full_sheet=full_sheet)
+            save_picture(self, self._lang, Path(dest),
+                         lambda path: self.canvas.render_png(path, full_sheet=full_sheet))
 
     def _export_svg(self) -> None:
         if self.canvas._map is None:
@@ -1165,4 +1166,4 @@ class XRayView(QWidget):
                 self._theme,
                 self._lang,
             )
-            Path(dest).write_text(svg, encoding="utf-8")
+            save_picture(self, self._lang, Path(dest), lambda path: path.write_text(svg, encoding="utf-8"))

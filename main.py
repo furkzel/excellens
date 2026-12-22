@@ -14,6 +14,7 @@ from src.analyzer import analyze
 from src.models import Limits, Policy
 from src.reporter import publish, xlsx_available
 from src.security import AuditError, digest, local_path, resource_headroom
+from src.storage import authorized_path, explain, io_code, is_disconnected, is_network, local_scratch, publish_tree
 import src.exporter as _exporter_mod
 from src.exporter import REGION_ID, extract, json_file, plan_document, read_lexicon, seal
 
@@ -149,8 +150,8 @@ V2_TEXT = {
 TEXT = {
     "tr": {
         "description": "ExcelLens çevrimdışı çalışma kitabı denetimi",
-        "input": "Yerel .xlsx veya .xlsm dosyası", "mode": "Kurum izniniz kapsamındaki analiz seviyesi",
-        "format": "Rapor biçimi", "output": "Kurumca onaylanmış mevcut lokal çıktı dizini",
+        "input": "Yerel veya yetkili Windows paylaşımındaki .xlsx ya da .xlsm dosyası", "mode": "Kurum izniniz kapsamındaki analiz seviyesi",
+        "format": "Rapor biçimi", "output": "Onaylı mevcut çıktı dizini (yerel veya Windows paylaşımı; toplu işlemde yalnızca yerel)",
         "lang": "Ekran ve rapor dili", "check": "Çevrimdışı ortam denetimi",
         "temp": "Profilde çıktı dizininde sınırlı geçici ortak metin indeksi kullanımına izin ver",
         "cells": "En fazla taranacak hücre sayısı (1–20.000.000)",
@@ -165,7 +166,7 @@ TEXT = {
         "done": "Yayımlanan rapor dizini", "partial_result": "Kısmi sonuç. Ayrıntılar Denetim Sınırları bölümünde.",
         "source_suffix": "Kaynak biçimi desteklenmiyor. .xlsx veya .xlsm seçin.",
         "source_unavailable": "Kaynak normal bir dosya olarak açılamadı.",
-        "output_required": "--output için mevcut ve onaylı lokal dizin gerekli.",
+        "output_required": "--output için mevcut ve onaylı bir dizin gerekli.",
         "temp_policy": "Geçici veri izni yalnızca profile modunda kullanılabilir.",
         "integrity": "Kaynak analiz sırasında değişti veya yeniden okunamadı. Rapor yayımlanmadı.",
         "interrupted": "İşlem kullanıcı tarafından kesildi.",
@@ -174,7 +175,14 @@ TEXT = {
         "unsupported_workbook": "Desteklenen XLSX/XLSM çalışma kitabı ilişkisi bulunamadı.",
         "xml_dependency": "defusedxml bulunamadı. Güvenli XML taraması kullanılamıyor.",
         "xlsx_dependency": "openpyxl bulunamadı. XLSX raporu oluşturulamadı.",
-        "local_required": "Kaynak ve çıktı doğrudan yerel yol olmalı.",
+        "local_required": "Bu konum desteklenmiyor. Bağlantı veya bulut eşitlemeli olmayan bir klasör kullanın. Toplu işlemler yalnızca yerel yolları destekler.",
+        "unsupported_storage": "Desteklenmeyen ağ konumu. Yalnızca Windows dosya paylaşımları (SMB) kullanılabilir.",
+        "restricted_storage_reparse": "Paylaşım yolu bir bağlantı veya bulut yer tutucusu içeriyor.",
+        "network_unavailable": "Paylaşılan klasöre ulaşılamıyor. Ağ bağlantısını kontrol edip yeniden deneyin.",
+        "access_denied": "Windows bu dosyaya veya klasöre erişimi reddetti.",
+        "sharing_violation": "Dosya başka bir uygulama tarafından kilitli.",
+        "network_output_exists": "Çıktı paylaşılan klasörde zaten var. Hiçbir dosya değiştirilmedi.",
+        "output_uncertain": "Paylaşılan klasördeki çıktı doğrulanamadı ve eksik olabilir. Kullanmadan önce hedefi kontrol edin.",
         "temp_storage": "Onaylı geçici veri dizininde SQLite alanı veya yazma erişimi yetersiz.",
         "output_collision": "Rapor dizini zaten var veya yayın adı geçersiz.",
         "io": "Dosya okuma veya çıktı yazma işlemi başarısız. Erişim izinlerini ve boş alanı kontrol edin.",
@@ -194,8 +202,8 @@ TEXT = {
         "relationship_path": "Paket ilişkisinin hedef yolu geçersiz.",
     },
     "en": {
-        "description": "ExcelLens offline workbook audit", "input": "Local .xlsx or .xlsm file",
-        "mode": "Authorized analysis scope", "format": "Report format", "output": "Existing approved local output folder",
+        "description": "ExcelLens offline workbook audit", "input": "Local .xlsx or .xlsm file, or one on an authorized Windows share",
+        "mode": "Authorized analysis scope", "format": "Report format", "output": "Existing approved output folder (local or Windows share; batch jobs are local only)",
         "lang": "Console and report language", "check": "Offline environment check",
         "temp": "Permit a bounded temporary shared-string index under the profile output directory",
         "cells": "Maximum scanned cells (1–20,000,000)", "expanded": "Declared expanded ZIP limit in MiB (1–4096)",
@@ -209,7 +217,7 @@ TEXT = {
         "done": "Published report directory", "partial_result": "Partial result. See Audit Limits in the report.",
         "source_suffix": "Unsupported source format. Select .xlsx or .xlsm.",
         "source_unavailable": "Could not open the source as a regular file.",
-        "output_required": "Specify an existing approved local directory with --output.",
+        "output_required": "Specify an existing approved directory with --output.",
         "temp_policy": "Temporary data permission is available in profile mode only.",
         "integrity": "The source changed or could not be reread. Publication was aborted.",
         "interrupted": "The user interrupted the audit.", "bad_zip": "Invalid or corrupt OpenXML ZIP package.",
@@ -217,7 +225,14 @@ TEXT = {
         "unsupported_workbook": "No supported XLSX or XLSM workbook relationship was found.",
         "xml_dependency": "defusedxml is unavailable. Secure XML analysis is disabled.",
         "xlsx_dependency": "openpyxl is unavailable. Excel report generation is unavailable.",
-        "local_required": "Source and output must use direct local paths.",
+        "local_required": "This location is unsupported. Use a folder that is not a link or cloud-synced. Batch jobs support local paths only.",
+        "unsupported_storage": "Unsupported network location. Only Windows file shares (SMB) can be used.",
+        "restricted_storage_reparse": "The shared path contains a link or a cloud placeholder.",
+        "network_unavailable": "The shared folder is unavailable. Check the network connection and try again.",
+        "access_denied": "Windows denied access to this file or folder.",
+        "sharing_violation": "Another application has locked the file.",
+        "network_output_exists": "The output already exists on the shared folder. No file was replaced.",
+        "output_uncertain": "The output on the shared folder could not be confirmed and may be incomplete. Check it before use.",
         "temp_storage": "The approved location has insufficient space or permissions for the SQLite index.",
         "output_collision": "The report directory already exists or the publication name is invalid.",
         "io": "Read or write failed. Check file permissions and disk space.",
@@ -320,14 +335,36 @@ def parser_for(lang):
     return parser
 
 
+def _source_error(exc, source, default):
+    """Keep local codes unchanged and separate network causes where Windows reports them."""
+    return AuditError(io_code(explain(exc, source), default) if is_network(source) else default, 2)
+
+
 def analyze_path(source, output, mode, requested, lang, limits, allow_temp=False, settings=None,
                  result_hook=None, progress_hook=None, cancel_token=None, stage_hook=None):
+    options = (mode, requested, lang, limits, allow_temp, settings,
+               result_hook, progress_hook, cancel_token, stage_hook)
+    if source.suffix.lower() not in (".xlsx", ".xlsm") or not is_network(output):
+        return _analyze_path(source, output, None, *options)
+    # Databases, indexes and staging stay in local scratch. Only the finished folder reaches the share.
+    authorized_path(output)
+    if not output.is_dir():
+        raise AuditError("output_required", 2)
+    with local_scratch() as scratch:
+        return _analyze_path(source, scratch, output, *options)
+
+
+def _analyze_path(source, output, share, mode, requested, lang, limits, allow_temp, settings,
+                  result_hook, progress_hook, cancel_token, stage_hook):
     msg = TEXT[lang]
     if source.suffix.lower() not in (".xlsx", ".xlsm"):
         raise AuditError("source_suffix", 2)
     if allow_temp and mode not in ("profile", "architecture", "export"):
         raise AuditError("temp_policy", 2)
-    local_path(source)
+    try:
+        authorized_path(source)
+    except OSError as exc:
+        raise _source_error(exc, source, "source_unavailable") from None
     local_path(output)
     if not output.is_dir():
         raise AuditError("output_required", 2)
@@ -351,8 +388,8 @@ def analyze_path(source, output, mode, requested, lang, limits, allow_temp=False
         if not stat.S_ISREG(source.stat().st_mode):
             raise AuditError("source_unavailable", 2)
         stream = source.open("rb")
-    except OSError:
-        raise AuditError("source_unavailable", 2) from None
+    except OSError as exc:
+        raise _source_error(exc, source, "source_unavailable") from None
     with stream:
         from contextlib import ExitStack
         print(msg["start"], file=sys.stderr, flush=True)
@@ -363,12 +400,14 @@ def analyze_path(source, output, mode, requested, lang, limits, allow_temp=False
             nonlocal checked
             checked = True
             try:
-                local_path(source)
+                authorized_path(source)
                 with source.open("rb") as current:
                     current_digest = digest(current, limits.archive_bytes)
                 if before != current_digest:
                     raise AuditError("integrity")
-            except (OSError, AuditError):
+            except (OSError, AuditError) as exc:
+                if isinstance(exc, OSError) and is_disconnected(explain(exc, source)):
+                    raise AuditError("network_unavailable", 5) from None
                 raise AuditError("integrity") from None
 
         with ExitStack() as session_stack:
@@ -479,6 +518,8 @@ def analyze_path(source, output, mode, requested, lang, limits, allow_temp=False
                                      seal=lambda stage: seal(stage, before.hex(), limits.export_bytes))
                 else:
                     target = publish(output, result, formats, lang, verify)
+                if share is not None:
+                    target = publish_tree(target, share / target.name, cancel_token.check if cancel_token else None)
             except Exception:
                 if not checked:
                     verify()
@@ -718,8 +759,8 @@ def main(argv=None):
     except (BadZipFile, CompressionError, struct.error):
         print(messages["bad_zip"], file=sys.stderr)
         return 2
-    except OSError:
-        print(messages["io"], file=sys.stderr)
+    except OSError as exc:
+        print(messages["network_unavailable" if is_disconnected(exc) else "io"], file=sys.stderr)
         return 5
     except Exception as exc:
         if exc.__class__.__name__ == "CancelledError":

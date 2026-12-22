@@ -17,6 +17,7 @@ import uuid
 from src.extractor import MAX_COL, MAX_ROW, WorkbookReader, coord, hidden, integer, local, q, rectangle
 from src.models import AnalysisResult, Limits, Policy
 from src.security import AuditError, DefusedXMLParser, DefusedXmlException, Package, digest
+from src.storage import explain, is_disconnected, is_network
 
 from .models import (
     CellInfo,
@@ -342,6 +343,7 @@ class WorkbookSession:
         self.working_hits = self.working_builds = 0
         self._working_lock = threading.Lock()
         self._source_invalid = False
+        self.remote = is_network(path)
         self.lang = lang
         self.resources = resource_manager or ResourceManager()
         self.session_gen = session_gen
@@ -741,6 +743,12 @@ class WorkbookSession:
                 self._dispose_async()
 
     def verify_digest(self, cancel_event=None):
+        try:
+            self._verify_digest(cancel_event)
+        except OSError as exc:
+            raise explain(exc, self.path)
+
+    def _verify_digest(self, cancel_event):
         with self.path.open("rb") as stream:
             if (not os.path.samestat(self._source_id, os.fstat(stream.fileno()))
                     or digest(stream, self.limits.archive_bytes, lambda: self._check_cancel(cancel_event)) != self.source_digest):
@@ -766,6 +774,9 @@ class WorkbookSession:
         try:
             st = self.path.stat()
         except OSError as exc:
+            if is_disconnected(exc):
+                # Unverifiable is not changed. Refuse this operation and keep the snapshot for a retry.
+                raise AuditError("network_unavailable", 2) from exc
             self._source_invalid = True
             if self.snapshot is not None:
                 self.snapshot.invalidate()

@@ -13,6 +13,7 @@ from zipfile import BadZipFile
 from zlib import error as CompressionError
 
 from src.security import AuditError
+from src.storage import authorized_path, explain, io_code, is_network
 
 from .models import ErrorReport
 
@@ -118,7 +119,7 @@ def _make_error(
 
 
 def _check_storage_policy(path: Path, lang: str) -> ErrorReport | None:
-    """Enforce corporate storage rules without bypassing UNC, mapped-drive, or reparse restrictions."""
+    """Strict local-storage rules. Eligible network sources use storage.authorized_path instead."""
     raw_str = str(path)
     if "\x00" in raw_str:
         return _make_error(
@@ -130,19 +131,19 @@ def _check_storage_policy(path: Path, lang: str) -> ErrorReport | None:
 
     # Check UNC or network paths before resolving
     stripped = raw_str[4:] if raw_str.startswith("\\\\?\\") else raw_str
-    if stripped.upper().startswith("UNC\\") or raw_str.startswith(("\\\\", "//")) and not raw_str.startswith("\\\\?\\"):
+    if stripped.upper().startswith(("UNC\\", "GLOBALROOT")) or raw_str.startswith(("\\\\", "//")) and not raw_str.startswith("\\\\?\\"):
         return _make_error(
             "restricted_storage_unc",
             lang,
             (
-                "Network UNC path blocked by storage policy",
-                "ExcelLens only reads approved direct local storage and does not open UNC network shares.",
-                "Copy the workbook to an approved local drive (e.g. C:\\) using Windows Explorer, then drop it again.",
+                "Unsupported path type",
+                "Device, pipe and other special Windows paths are not supported here.",
+                "Use an ordinary drive path (e.g. C:\\Work\\Book.xlsx) or a shared-folder path (\\\\server\\share\\Book.xlsx).",
             ),
             (
-                "Ağ (UNC) yolu depolama politikası tarafından engellendi",
-                "ExcelLens yalnızca doğrudan yerel sürücüleri okur; UNC ağ paylaşımlarını açmaz.",
-                "Çalışma kitabını Windows Gezgini ile yerel bir sürücüye (ör. C:\\) kopyalayıp yeniden bırakın.",
+                "Desteklenmeyen yol türü",
+                "Aygıt, pipe ve diğer özel Windows yolları burada desteklenmez.",
+                "Normal bir sürücü yolu (ör. C:\\Work\\Book.xlsx) veya paylaşılan klasör yolu (\\\\server\\share\\Book.xlsx) kullanın.",
             ),
         )
 
@@ -225,9 +226,26 @@ def _check_storage_policy(path: Path, lang: str) -> ErrorReport | None:
     return None
 
 
+_NETWORK_UNAVAILABLE = (
+    (
+        "Shared folder unavailable",
+        "Windows could not reach the shared folder. The connection may be lost, or the drive may be disconnected.",
+        "Check the network or VPN connection, open the folder in Windows Explorer, then try again.",
+    ),
+    (
+        "Paylaşılan klasöre ulaşılamıyor",
+        "Windows paylaşılan klasöre ulaşamadı. Bağlantı kopmuş veya ağ sürücüsünün bağlantısı kesilmiş olabilir.",
+        "Ağ veya VPN bağlantısını kontrol edin, klasörü Windows Gezgini'nde açın ve yeniden deneyin.",
+    ),
+)
+
+
 def _classify_os_error(exc: OSError, lang: str) -> ErrorReport:
     winerr = getattr(exc, "winerror", None)
-    if winerr in (32, 33):
+    code = io_code(exc, "")
+    if code == "network_unavailable":
+        return _make_error(code, lang, *_NETWORK_UNAVAILABLE, details=f"winerror={winerr}")
+    if code == "sharing_violation":
         return _make_error(
             "sharing_violation",
             lang,
@@ -243,7 +261,7 @@ def _classify_os_error(exc: OSError, lang: str) -> ErrorReport:
             ),
             details=f"winerror={winerr}",
         )
-    if isinstance(exc, PermissionError) or exc.errno in (errno.EACCES, errno.EPERM) or winerr == 5:
+    if code == "access_denied" or exc.errno in (errno.EACCES, errno.EPERM):
         return _make_error(
             "access_denied",
             lang,
@@ -291,8 +309,16 @@ def _classify_os_error(exc: OSError, lang: str) -> ErrorReport:
     )
 
 
+def is_network_input(raw: object) -> bool:
+    """Recognize a remote selection without contacting the server, so the GUI can probe it off-thread."""
+    try:
+        return is_network(Path(_clean_raw_input(raw)))
+    except (ValueError, OSError):
+        return False
+
+
 def resolve_workbook_path(raw: object, lang: str = "en") -> tuple[Path | None, ErrorReport | None]:
-    """Resolve drag-and-drop, picker, or pasted paths into an authorized local workbook path."""
+    """Resolve drag-and-drop, picker, or pasted paths into an authorized workbook path."""
     cleaned = _clean_raw_input(raw)
     if not cleaned:
         return None, _make_error(
@@ -305,6 +331,8 @@ def resolve_workbook_path(raw: object, lang: str = "en") -> tuple[Path | None, E
     # Support Windows long paths cleanly when user pastes >260 chars or \\?\ paths
     if os.name == "nt" and not cleaned.startswith("\\\\") and len(cleaned) >= 250 and _DRIVE_LETTER_RE.match(cleaned):
         candidate_str = "\\\\?\\" + os.path.abspath(cleaned)
+    elif os.name == "nt" and len(cleaned) >= 250 and re.match(r"[\\/]{2}[^\\/?.]", cleaned):
+        candidate_str = "\\\\?\\UNC\\" + os.path.abspath(cleaned)[2:]
     else:
         candidate_str = cleaned
 
@@ -318,9 +346,15 @@ def resolve_workbook_path(raw: object, lang: str = "en") -> tuple[Path | None, E
             ("Geçersiz dosya yolu", "Girilen dosya yolu çözümlenemedi.", "Dosya yolunu kontrol edip tekrar deneyin."),
         )
 
-    policy_issue = _check_storage_policy(path, lang)
-    if policy_issue is not None:
-        return None, policy_issue
+    if is_network(path):
+        try:
+            authorized_path(path)
+        except (OSError, AuditError) as exc:
+            return None, classify_runtime_error(exc, lang)
+    else:
+        policy_issue = _check_storage_policy(path, lang)
+        if policy_issue is not None:
+            return None, policy_issue
 
     try:
         st = path.stat()
@@ -364,7 +398,7 @@ def resolve_workbook_path(raw: object, lang: str = "en") -> tuple[Path | None, E
         with path.open("rb") as probe:
             probe.read(8)
     except OSError as exc:
-        return None, _classify_os_error(exc, lang)
+        return None, _classify_os_error(explain(exc, path), lang)
 
     return path, None
 
@@ -444,8 +478,25 @@ def classify_runtime_error(exc: BaseException, lang: str = "en") -> ErrorReport:
                 ("Çalışma kitabında geçersiz XML", "İç XML sayfası veya üstveri bölümü bozuk.", "İncelemeden önce dosyayı Excel'de Aç ve Onar ile onarmayı deneyin."),
             ),
             "local_required": (
-                ("Restricted storage location", "Corporate storage policy restricts opening files from network shares, mapped drives, or reparse points.", "Copy the workbook to a direct local folder (e.g., C:\\Work) and reopen."),
-                ("Kısıtlı depolama konumu", "Depolama politikası ağ paylaşımları, eşlenmiş sürücüler veya reparse klasörlerden açmayı kısıtlar.", "Dosyayı doğrudan yerel bir klasöre kopyalayıp yeniden açın."),
+                ("Restricted storage location", "This location is a link, a cloud-synced folder or a path type that this operation does not support.", "Choose an ordinary folder that is not a link or a cloud-synced location."),
+                ("Kısıtlı depolama konumu", "Bu konum bir bağlantı, bulut eşitlemeli klasör veya bu işlemin desteklemediği bir yol türüdür.", "Bağlantı veya bulut eşitlemeli olmayan normal bir klasör seçin."),
+            ),
+            "restricted_storage_reparse": (
+                ("Link or cloud placeholder blocked", "The shared path passes through a link or junction, or the file content is not stored on the share.", "Open the workbook from its real shared folder after its content is available there."),
+                ("Bağlantı veya bulut yer tutucusu engellendi", "Paylaşım yolu bir bağlantı veya junction içeriyor ya da dosya içeriği paylaşımda bulunmuyor.", "İçerik paylaşımda hazır olduktan sonra kitabı gerçek paylaşım klasöründen açın."),
+            ),
+            "unsupported_storage": (
+                ("Unsupported network location", "Only ordinary Windows file shares (SMB) are supported. WebDAV, device and other remote locations are not.", "Open the workbook from a Windows shared folder or a local folder."),
+                ("Desteklenmeyen ağ konumu", "Yalnızca normal Windows dosya paylaşımları (SMB) desteklenir. WebDAV, aygıt ve diğer uzak konumlar desteklenmez.", "Kitabı bir Windows paylaşılan klasöründen veya yerel klasörden açın."),
+            ),
+            "network_unavailable": _NETWORK_UNAVAILABLE,
+            "network_output_exists": (
+                ("File already exists on the shared folder", "Exports to a shared folder never replace an existing file. Nothing was overwritten.", "Choose a new file name or an empty folder."),
+                ("Dosya paylaşılan klasörde zaten var", "Paylaşılan klasöre yapılan dışa aktarmalar mevcut dosyayı değiştirmez. Hiçbir dosyanın üzerine yazılmadı.", "Yeni bir dosya adı veya boş bir klasör seçin."),
+            ),
+            "output_uncertain": (
+                ("Export could not be confirmed", "The shared folder stopped responding or changed during publication. The output may be incomplete, and a temporary .excellens_stage file may remain.", "Check the destination folder before using any file from this export, then export again under a new name."),
+                ("Dışa aktarma doğrulanamadı", "Yayımlama sırasında paylaşılan klasör yanıt vermedi veya değişti. Çıktı eksik olabilir ve geçici bir .excellens_stage dosyası kalmış olabilir.", "Bu dışa aktarmadan bir dosya kullanmadan önce hedef klasörü kontrol edin, ardından yeni bir adla yeniden dışa aktarın."),
             ),
             "source_changed": (
                 ("Source workbook modified during session", "The source file changed on disk since it was opened. Cached previews and lineage were invalidated for integrity.", "Reopen the workbook to inspect the updated file safely."),

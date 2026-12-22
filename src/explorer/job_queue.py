@@ -81,7 +81,7 @@ class Admission:
 
     @staticmethod
     def _group_for(lane: str, op: str) -> Group:
-        if lane == "primary":
+        if lane == "primary" or op == "resolve_input":
             return "primary"
         if op == "load_sheet_page":
             return "interactive"

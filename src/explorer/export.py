@@ -19,6 +19,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from src.extractor import MAX_COL, MAX_ROW, WorkbookReader, coord, hidden, integer, q
 from src.models import AnalysisResult, Limits, Policy
 from src.security import AuditError, Package, local_path
+from src.storage import may_alias, network_output
 
 from .intelligence import check_source_unchanged
 from .models import CellInfo, RegionInfo, SheetSummary, WorkbookOverview
@@ -80,7 +81,7 @@ def _paths_collide(a: Path, b: Path) -> bool:
             return True
     except OSError:
         pass
-    return False
+    return may_alias(a, b)
 
 
 def _check_cancel(event: threading.Event | None) -> None:
@@ -423,6 +424,7 @@ def _iter_target_batches(
         yield batch
 
 
+@network_output(csv_folder=True)
 def export_selected_data(
     source_path: Path,
     overview: WorkbookOverview,
@@ -683,6 +685,7 @@ def _working_view_xlsx_value(cell: CellInfo) -> tuple[object, str | None]:
     return txt, "s"
 
 
+@network_output()
 def export_working_view(
     session: object,
     overview: WorkbookOverview,

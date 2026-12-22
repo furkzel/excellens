@@ -30,6 +30,7 @@ from src.formulas import (
     unquote_sheet,
 )
 from src.security import AuditError, relationship_part, resolve_target
+from src.storage import is_disconnected
 
 from .models import (
     CellInfo,
@@ -97,7 +98,7 @@ def check_source_unchanged(path: Path, overview: WorkbookOverview) -> None:
     try:
         st = path.stat()
     except OSError as exc:
-        raise AuditError("source_changed", 2) from exc
+        raise AuditError("network_unavailable" if is_disconnected(exc) else "source_changed", 2) from exc
     if st.st_mtime_ns != overview.source_mtime_ns or st.st_size != overview.source_size_snapshot:
         raise AuditError("source_changed", 2)
 
