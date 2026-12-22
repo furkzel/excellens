@@ -8,7 +8,9 @@ Compatibility maintenance for Windows shared folders. The native engine, its two
 - Save new exports to a shared folder. ExcelLens builds the complete output in local temporary storage, then publishes it under a new name. It never replaces an existing file on a share.
 - Locked, denied, missing, disconnected and changed workbooks are reported separately in English and Turkish.
 - Settings, caches, temporary databases and scratch files stay on local storage.
-- The application wheel now includes the full Rust library notices.
+- The application wheel now includes the full Rust library notices. The published excellens-native 4.0.2 wheels still omit that file.
+
+**Acceptance status:** tested on a simulated share. Mapped-drive and UNC acceptance on a real corporate share is pending owner validation. The native engine was exercised on CPython 3.13 only in this release.
 
 Not supported: WebDAV, SharePoint and OneDrive locations, links and cloud placeholders, replacing files on a share, and network paths in batch jobs or the legacy Tkinter interface. A Windows call that is waiting for a lost share cannot be interrupted. The window stays responsive, and cancellation completes when Windows returns.
 
@@ -18,7 +20,9 @@ Not supported: WebDAV, SharePoint and OneDrive locations, links and cloud placeh
 - Yeni dışa aktarmalar paylaşılan klasöre kaydedilebilir. ExcelLens çıktının tamamını yerel geçici alanda oluşturur, ardından yeni bir adla yayımlar. Paylaşımdaki mevcut bir dosyayı asla değiştirmez.
 - Kilitli, erişimi reddedilen, bulunamayan, bağlantısı kopan ve değişen kitaplar Türkçe ve İngilizce olarak ayrı ayrı bildirilir.
 - Ayarlar, önbellekler, geçici veritabanları ve ara dosyalar yerel depolamada kalır.
-- Uygulama wheel paketi artık Rust kitaplık bildirimlerinin tamamını içerir.
+- Uygulama wheel paketi artık Rust kitaplık bildirimlerinin tamamını içerir. Yayımlanmış excellens-native 4.0.2 paketlerinde bu dosya hâlâ eksiktir.
+
+**Kabul durumu:** simüle edilmiş bir paylaşımda test edildi. Gerçek bir kurumsal paylaşımda eşlenmiş sürücü ve UNC kabulü, ürün sahibinin doğrulamasını bekliyor. Bu sürümde yerel motor yalnızca CPython 3.13 ile çalıştırıldı.
 
 Desteklenmeyenler: WebDAV, SharePoint ve OneDrive konumları, bağlantılar ve bulut yer tutucuları, paylaşımdaki dosyaların değiştirilmesi, toplu işlerde veya eski Tkinter arayüzünde ağ yolları. Kopan bir paylaşımı bekleyen Windows çağrısı yarıda kesilemez. Pencere yanıt vermeyi sürdürür ve iptal, Windows döndüğünde tamamlanır.
 
