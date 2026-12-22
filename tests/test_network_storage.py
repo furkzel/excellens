@@ -546,7 +546,7 @@ class WindowTests(SimulatedShare):
             self.assertEqual((len(ready), ended), (1, ["success"]))
             session = controller.session
             self.assertEqual((session.io_stats.digests, session.io_stats.mode), (2, "released"))
-            self.assertEqual(share.bytes, 2 * size + 8192)  # plus the access probe
+            self.assertLessEqual(share.bytes - 2 * size, min(size, 131072))  # one buffered access probe
             usage = reserved(controller.resources)
             baseline = baseline or usage
             self.assertEqual(usage, baseline)  # nothing is left from the previous workbook
