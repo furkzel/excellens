@@ -526,6 +526,14 @@ def classify_runtime_error(exc: BaseException, lang: str = "en") -> ErrorReport:
                 ("Native safety budget exceeded", "A safety limit (memory, XML nodes, or record size) stopped native ingestion.", "Inspect a smaller workbook or adjust the resource profile before reopening."),
                 ("Yerel güvenlik bütçesi aşıldı", "Güvenlik sınırı (bellek, XML düğümü veya kayıt boyutu) yerel okumayı durdurdu.", "Daha küçük bir kitap inceleyin veya kaynak profilini yükseltip yeniden açın."),
             ),
+            "blueprint_privacy": (
+                ("Blueprint stopped by the privacy check", "The final check found text from the source workbook in the prepared package. Nothing was saved.", "Export again. If the message returns, report it without sending the workbook."),
+                ("Paket gizlilik denetiminde durduruldu", "Son denetim, hazırlanan pakette kaynak kitaptan bir metin buldu. Hiçbir dosya kaydedilmedi.", "Yeniden dışa aktarın. İleti tekrarlanırsa çalışma kitabını göndermeden bildirin."),
+            ),
+            "blueprint_related_limit": (
+                ("Too many related workbooks", "One blueprint can include at most eight related workbooks.", "Remove some of them and try again."),
+                ("Çok fazla ilişkili çalışma kitabı", "Bir pakete en fazla sekiz ilişkili çalışma kitabı eklenebilir.", "Bazılarını çıkarıp yeniden deneyin."),
+            ),
             "memory_limit": (
                 ("Memory budget exceeded", "A memory reservation did not fit the RAM budget or the free physical memory. Decoded cells need far more memory than the compressed file. Technical details list the amounts.", "Close this workbook and other memory-heavy programs, then reopen it. In Settings, use the automatic RAM budget, or a larger manual budget if this computer has enough free memory."),
                 ("Bellek bütçesi aşıldı", "Bir bellek ayırma isteği RAM bütçesine veya boş fiziksel belleğe sığmadı. Çözülen hücreler, sıkıştırılmış dosyadan çok daha fazla bellek gerektirir. Miktarlar teknik ayrıntılarda listelenir.", "Bu kitabı ve çok bellek kullanan diğer programları kapatıp yeniden açın. Ayarlar'da otomatik RAM bütçesini veya bilgisayarda yeterli boş bellek varsa daha yüksek bir elle bütçe kullanın."),

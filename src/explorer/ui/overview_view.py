@@ -287,6 +287,7 @@ class OverviewView(QWidget):
     sheet_requested = Signal(str)
     dependencies_requested = Signal()
     deep_scan_requested = Signal()
+    blueprint_requested = Signal()
     finding_activated = Signal(str, str)  # sheet_name, coord
 
     def __init__(self, lang: str = "en", parent: QWidget | None = None) -> None:
@@ -319,7 +320,11 @@ class OverviewView(QWidget):
         cov_lay.addWidget(self.cov_pill)
         cov_lay.addWidget(self.coverage_lbl, 1)
         cov_lay.addWidget(self.open_deps_btn)
+        self.blueprint_btn = QPushButton()
+        self.blueprint_btn.setEnabled(False)
+        self.blueprint_btn.clicked.connect(self.blueprint_requested.emit)
         cov_lay.addWidget(self.deep_scan_btn)
+        cov_lay.addWidget(self.blueprint_btn)
         root.addWidget(self.coverage_banner)
 
         # Row 1: Primary Health Card (left) + 2x3 Compact KPI Bento (right)
@@ -517,6 +522,7 @@ class OverviewView(QWidget):
         self.findings_view.set_theme(theme)
         self.open_deps_btn.setIcon(make_icon("layers", pal["ink"]))
         self.deep_scan_btn.setIcon(make_icon("search", pal["accent"]))
+        self.blueprint_btn.setIcon(make_icon("export", pal["accent"]))
         if self._overview is not None:
             self._update_health_card()
 
@@ -528,6 +534,8 @@ class OverviewView(QWidget):
         self.advisor_title.setText(tr(lang, "health_advisor_title"))
         self.adv_more_btn.setText(tr(lang, "health_details_btn"))
         self.deep_scan_btn.setText(tr(lang, "deep_scan_btn"))
+        self.blueprint_btn.setText(tr(lang, "bp_action"))
+        self.blueprint_btn.setToolTip(tr(lang, "bp_intro"))
         self.open_deps_btn.setText(tr(lang, "ov_open_deps"))
         self.comp_title.setText(tr(lang, "ov_comp_title"))
         self.btn_comp_size.setText(tr(lang, "ov_comp_size"))

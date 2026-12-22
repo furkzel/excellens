@@ -104,6 +104,7 @@ class ExtractDialog(QDialog):
         self._overview = overview
         self._lang = lang
         self.selected_targets: list[ExtractionTarget] = []
+        self.blueprint_requested = False
         self.selected_format: str = "csv"
         self.selected_destination: Path | None = None
         self.allow_overwrite: bool = False
@@ -168,6 +169,10 @@ class ExtractDialog(QDialog):
         lay.addWidget(self.confirm_chk)
 
         btn_row = QHBoxLayout()
+        self.blueprint_btn = QPushButton(tr(lang, "bp_action") + "…")
+        self.blueprint_btn.setToolTip(tr(lang, "bp_intro"))
+        self.blueprint_btn.clicked.connect(self._on_blueprint)
+        btn_row.addWidget(self.blueprint_btn)
         btn_row.addStretch(1)
         cancel_btn = QPushButton(tr(lang, "cancel"))
         cancel_btn.clicked.connect(self.reject)
@@ -178,6 +183,10 @@ class ExtractDialog(QDialog):
         btn_row.addWidget(cancel_btn)
         btn_row.addWidget(self.run_btn)
         lay.addLayout(btn_row)
+
+    def _on_blueprint(self) -> None:
+        self.blueprint_requested = True
+        self.reject()
 
     def _update_btn(self, checked: bool) -> None:
         self.run_btn.setEnabled(checked)

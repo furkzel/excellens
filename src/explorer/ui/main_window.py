@@ -81,12 +81,14 @@ from ..models import (
     WorkbookOverview,
 )
 from ..reader import DEFAULT_PAGE_SIZE
+from ..reconstruction import BlueprintResult, export_blueprint
 from ..transforms import transform_plan_from_working_view
 from ..working_view import WorkingViewPageResult, WorkingViewState
 from ..worker import ExplorerController, WorkbookReadyBundle
 from .data_studio_view import DataStudioView
 from .dependencies_view import DependenciesView
 from .drop_zone import DropZoneWidget
+from .blueprint_dialog import BlueprintDialog, show_blueprint_result
 from .extract_dialog import ExportViewDialog, ExtractDialog
 from .icons import make_icon
 from .loading_view import LoadingScreenWidget
@@ -324,6 +326,7 @@ class MainWindow(QMainWindow):
         self.overview_view = OverviewView(self._lang)
         self.overview_view.dependencies_requested.connect(lambda: self.tabs.setCurrentIndex(3))
         self.overview_view.deep_scan_requested.connect(self._on_deep_scan_workbook)
+        self.overview_view.blueprint_requested.connect(self._open_blueprint_dialog)
         self.overview_view.finding_activated.connect(self._on_finding_activated)
 
         # 1. Explorer
@@ -1027,6 +1030,7 @@ class MainWindow(QMainWindow):
         can_export = ready and "export" not in lanes and bool(self._overview.visible_sheets)
         self.extract_btn.setEnabled(can_export)
         studio.extract_btn.setEnabled(can_export)
+        self.overview_view.blueprint_btn.setEnabled(can_export)
         studio.exp_run_btn.setEnabled(can_export and "transform_preview" not in operations)
         self.worksheet_view.export_view_btn.setEnabled(can_export and "page" not in lanes)
         self.overview_view.deep_scan_btn.setEnabled(ready and "primary" not in lanes and "analytics" not in lanes)
@@ -1578,6 +1582,10 @@ class MainWindow(QMainWindow):
         self.controller.run_intelligent_export(_export_fn, self._lang)
 
     def _on_export_result_ready(self, res: object) -> None:
+        if isinstance(res, BlueprintResult):
+            self.status_lbl.setText(tr(self._lang, "stage_ready"))
+            show_blueprint_result(self, self._lang, res)
+            return
         if isinstance(res, ExportResult):
             self.data_studio_view.set_export_result(res)
             self.status_lbl.setText(tr(self._lang, "stage_ready"))
@@ -2040,6 +2048,28 @@ class MainWindow(QMainWindow):
                 allow_overwrite=dlg.allow_overwrite,
                 escape_csv_formulas=dlg.escape_csv_formulas,
             )
+        elif dlg.blueprint_requested:
+            self._open_blueprint_dialog()
+
+    def _open_blueprint_dialog(self) -> None:
+        session, overview = self.controller.session, self._overview
+        if overview is None or session is None or session.closed:
+            return
+        dlg = BlueprintDialog(overview.source_path, self._lang, self)
+        if dlg.exec() != BlueprintDialog.DialogCode.Accepted or dlg.selected_destination is None:
+            return
+        if self.controller.session is not session:
+            return
+        lang, destination, related = self._lang, dlg.selected_destination, tuple(dlg.related)
+
+        def run(cancel_event, progress):
+            return export_blueprint(
+                session, overview, destination, related=related, cancel_event=cancel_event,
+                progress_cb=lambda stage, seconds: progress(
+                    tr(lang, "bp_progress", stage=tr(lang, stage), seconds=int(seconds))),
+            )
+
+        self.controller.run_intelligent_export(run, lang)
 
     def _on_extract_progress(self, msg: str) -> None:
         self.status_lbl.setText(msg)

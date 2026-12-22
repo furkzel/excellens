@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    One-command offline installer and launcher for ExcelLens v4.0.4 (Native Rust Engine).
+    One-command offline installer and launcher for ExcelLens v4.1.0 (Native Rust Engine).
 .DESCRIPTION
     Automatically locates a supported 64-bit CPython interpreter (3.13 or 3.15),
     creates or reuses an isolated .venv, verifies wheelhouse integrity and ABI
@@ -22,7 +22,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-$AppVersion = "4.0.4"
+$AppVersion = "4.1.0"
 $NativeVersion = "4.0.2"
 
 function Write-Step([string]$Message) {

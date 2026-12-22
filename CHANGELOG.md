@@ -1,3 +1,27 @@
+# ExcelLens 4.1.0
+
+Adds the Reconstruction Blueprint. Includes all shared-folder fixes of 4.0.4. The native engine, its two wheels and every dependency pin are unchanged.
+
+## English
+
+- **Reconstruction Blueprint** on the Overview page and in the Extract Data dialog saves one ZIP that describes how a workbook is built, so that a synthetic version can be rebuilt.
+- The package covers cell states and layout, formula patterns with their ranges and exceptions, dependencies, tables, validation ranges, charts and pivots, and key relationships with expected match counts.
+- Original values, names, headers, paths, macro code, query code and connection details are left out. Keys become random group identifiers that stay equal across the included workbooks. A final check stops the export if it finds source text.
+- Up to eight related workbooks can be added. A link counts as confirmed only if its stored path matches the selected file. Linked workbooks that were not added are described as stubs.
+- Everything runs offline and on demand. Existing files are never replaced, and Cancel leaves no partial package.
+
+**Limits:** privacy filtering cannot guarantee anonymity. Row heights, filters, conditional formatting rules, macro code, Power Query code and data model measures are not described. Hidden and protected sheets are not read. The package lists its own gaps in `validation/coverage.json`.
+
+## Türkçe
+
+- Genel Bakış sayfasındaki ve Veri Çıkar penceresindeki **Yeniden Üretim Paketi**, bir çalışma kitabının nasıl kurulduğunu anlatan tek bir ZIP kaydeder. Böylece sentetik bir sürümü yeniden kurulabilir.
+- Paket; hücre durumlarını ve yerleşimi, aralıkları ve istisnalarıyla formül kalıplarını, bağımlılıkları, tabloları, doğrulama aralıklarını, grafikleri, pivotları ve beklenen eşleşme sayılarıyla anahtar ilişkilerini kapsar.
+- Özgün değerler, adlar, başlıklar, yollar, makro kodu, sorgu kodu ve bağlantı bilgileri pakete alınmaz. Anahtarlar, eklenen kitaplar arasında eşitliğini koruyan rastgele grup kimliklerine dönüşür. Son denetim kaynak metin bulursa dışa aktarmayı durdurur.
+- En fazla sekiz ilişkili çalışma kitabı eklenebilir. Bir bağlantı yalnızca kayıtlı yolu seçilen dosyayla eşleşirse doğrulanmış sayılır. Eklenmeyen bağlantılı kitaplar taslak olarak tanımlanır.
+- Tüm işlem çevrimdışı ve yalnızca istendiğinde çalışır. Mevcut dosyaların üzerine yazılmaz, iptal edildiğinde yarım paket kalmaz.
+
+**Sınırlar:** gizlilik süzgeci anonimliği garanti edemez. Satır yükseklikleri, filtreler, koşullu biçimlendirme kuralları, makro kodu, Power Query kodu ve veri modeli ölçüleri tanımlanmaz. Gizli ve korumalı sayfalar okunmaz. Paket kendi eksiklerini `validation/coverage.json` dosyasında listeler.
+
 # ExcelLens 4.0.4
 
 Shared-folder hotfix. The native engine, its two wheels and every dependency pin are unchanged.

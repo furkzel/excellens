@@ -8,13 +8,13 @@ ExcelLens is a local, read-only desktop application for understanding unfamiliar
 
 ![Overview of a sample workbook in ExcelLens 4.0.2](docs/screenshots/v402_overview.png)
 
-## Install 4.0.4
+## Install 4.1.0
 
 Use PowerShell in a fresh folder with standard 64-bit Windows CPython 3.13 or 3.15 (GIL enabled). Check `python --version` first.
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install excellens==4.0.4
+.\.venv\Scripts\python.exe -m pip install excellens==4.1.0
 .\.venv\Scripts\excellens-gui.exe
 ```
 
@@ -33,6 +33,12 @@ Open workbooks from authorized Windows file shares by mapped drive or UNC path. 
 - **[Data Studio](docs/screenshots/v402_studio.png)** Profile columns, inspect missing values and extract supported selections.
 
 All five views show the same synthetic underwriting workbook in 4.0.2 with native processing enabled. The Python desktop uses a Rust engine. Restricted content, unsupported formulas and resource limits can leave results incomplete. Review coverage before drawing conclusions. Inspection provides no audit assurance.
+
+## Reconstruction Blueprint
+
+**Reconstruction Blueprint** on the Overview page, or in the Extract Data dialog, saves one ZIP that describes how the open workbook is built: cell layout, formula patterns, dependencies and key relationships. A developer or an AI assistant can use it to build a synthetic version. You can add up to eight related workbooks.
+
+The package leaves out original values, names, headers, paths, macro code, query code and connection details. It is created offline. Privacy filtering cannot guarantee anonymity, so review the package before sharing it. `validation/coverage.json` in the package lists what is missing.
 
 ## Documentation
 
