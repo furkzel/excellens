@@ -17,7 +17,7 @@ import uuid
 from src.extractor import MAX_COL, MAX_ROW, WorkbookReader, coord, hidden, integer, local, q, rectangle
 from src.models import AnalysisResult, Limits, Policy
 from src.security import AuditError, DefusedXMLParser, DefusedXmlException, Package, digest
-from src.storage import explain, is_disconnected, is_network
+from src.storage import SourceStats, SourceStream, explain, is_disconnected, is_network
 
 from .models import (
     CellInfo,
@@ -317,7 +317,10 @@ class WorkbookSession:
         priority_sheet: str | None = None,
         native_enabled: bool = True,
         progress_cb: Callable[[str, int, int, str], None] | None = None,
+        defer_final_digest: bool = False,
     ) -> None:
+        """defer_final_digest is for a caller that keeps a network session private and calls
+        verify_digest itself before it publishes anything from the session."""
         self.path = path
         self.priority_sheet = priority_sheet
         self.adaptive = adaptive
@@ -337,13 +340,19 @@ class WorkbookSession:
         from .singleflight import SingleFlight
         self._flights = SingleFlight()
         from .resources import automatic_limits
-        self.limits = limits or automatic_limits(path, resource_manager.config.resource_profile if resource_manager else "automatic")
+        self.remote = is_network(path)
+        self.io_stats = SourceStats()
+        self._private = self.remote and defer_final_digest
+        self._source_stream: SourceStream | None = None
+        self._opening_stat = path.stat() if self.remote and auto_open else None
+        self.limits = limits or automatic_limits(
+            path, resource_manager.config.resource_profile if resource_manager else "automatic",
+            self._opening_stat.st_size if self._opening_stat else None)
         self._working_cache = None
         self._plan_cache = None
         self.working_hits = self.working_builds = 0
         self._working_lock = threading.Lock()
         self._source_invalid = False
-        self.remote = is_network(path)
         self.lang = lang
         self.resources = resource_manager or ResourceManager()
         self.session_gen = session_gen
@@ -356,6 +365,7 @@ class WorkbookSession:
         self._active_borrows = 0
         self._closing = False
         self._disposed = False
+        self._dispose_done = threading.Event()
         self._stack = ExitStack()
         self._interactive_stack: ExitStack | None = None
         self._stream = None
@@ -371,13 +381,20 @@ class WorkbookSession:
         self.strings_loaded = False
         self.closed = False
         self._last_stat_check_ts = 0.0
+        self.resources.register_session(self)
         if auto_open:
             try:
                 self._open(cancel_event=cancel_event)
             except BaseException:
-                if self.snapshot is not None:
-                    self.snapshot.close()
-                self._stack.close()
+                self.closed = self._closing = True
+                try:
+                    if self.snapshot is not None:
+                        self.snapshot.close()
+                    self._stack.close()
+                finally:
+                    self._disposed = True
+                    self.resources.retire_session(self)
+                    self._dispose_done.set()
                 raise
 
     def _emit_progress(self, stage: str, current: int, total: int, detail: str = "") -> None:
@@ -393,17 +410,38 @@ class WorkbookSession:
 
     def _open(self, cancel_event: threading.Event | None = None) -> None:
         self._check_cancel(cancel_event)
-        self._emit_progress("verify", 0, 2, self.path.name)
-        st = self.path.stat()
-        stream = self._stack.enter_context(self.path.open("rb"))
+        began = time.monotonic()
+
+        def mark(stage: str) -> None:
+            nonlocal began
+            now = time.monotonic()
+            self.io_stats.stages[stage] = now - began
+            began = now
+
+        self._emit_progress("open", 0, 1, self.path.name)
+        st = self._opening_stat or self.path.stat()
+        stream = self._stack.enter_context(self.path.open("rb", buffering=0) if self.remote else self.path.open("rb"))
         self._source_id = os.fstat(stream.fileno())
         if not os.path.samestat(st, self._source_id):
             raise AuditError("source_changed", 2)
-        self._stream = stream
         self._check_cancel(cancel_event)
-        self.source_digest = digest(stream, self.limits.archive_bytes, lambda: self._check_cancel(cancel_event))
+        mark("open")
+        report = self._byte_progress("read")
+        report(0, st.st_size)
+        if self.remote:
+            raw = stream
+            stream = self._remote_stream(raw, self._source_id, self._stack)
+            self._source_stream = stream
+            self.source_digest = stream.load(lambda: self._check_cancel(cancel_event), report)
+            self._same_version(self._source_id, os.fstat(raw.fileno()))
+        else:
+            self.source_digest = digest(stream, self.limits.archive_bytes, lambda: self._check_cancel(cancel_event),
+                                        lambda done: report(done, st.st_size))
+        self._stream = stream
         sha_prefix = self.source_digest[:6].hex()
         self._check_cancel(cancel_event)
+        mark("read")
+        self._emit_progress("zip", 0, 1, self.path.name)
         package = self._stack.enter_context(Package(stream, self.limits))
         self.package = package
         package.check = lambda: self._check_cancel(cancel_event)
@@ -414,8 +452,7 @@ class WorkbookSession:
         package.metadata_ready = self._metadata_ready
         if self.adaptive:
             package.priority_sheet = self.priority_sheet
-        self._emit_progress("verify", 2, 2, self.path.name)
-
+        mark("zip")
         self._emit_progress("authorize", 0, 2, self.path.name)
         cap = probe_native_engine(native_enabled=self._native_enabled)
         self.capability_status = cap
@@ -437,6 +474,7 @@ class WorkbookSession:
             reader.load_metadata(defer_names=True)
             package.metadata_ready = self._metadata_ready = None
             self.reader = reader
+            mark("metadata")
             self._emit_progress("authorize", 2, 2, self.path.name)
             self._emit_progress("scan", 0, 1, self.path.name)
             self.snapshot = build_native_snapshot(
@@ -480,12 +518,45 @@ class WorkbookSession:
                 self.snapshot_revision = self.snapshot.revision
 
         self._check_cancel(cancel_event)
-        self.verify_digest(cancel_event)
+        mark("scan")
+        if not self._private:
+            self.verify_digest(cancel_event)
         self.style_map = _parse_style_descriptors(reader, self.resources)
 
         self.overview = self._summarize(reader, st, sha_prefix, cancel_event)
         self.resources.ensure_xray_capacity(len(self.overview.sheets))
         self.verify_source_unchanged()
+        mark("inventory")
+
+    def _remote_stream(self, raw, st, stack: ExitStack) -> SourceStream:
+        if st.st_size > self.limits.archive_bytes:
+            raise AuditError("archive_limit")
+        stream = SourceStream(raw, st.st_size, self.resources, self.io_stats)
+        stack.callback(stream.close)
+        return stream
+
+    @staticmethod
+    def _same_version(before, after) -> None:
+        if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
+            raise AuditError("source_changed", 2)
+
+    def _byte_progress(self, stage: str) -> Callable[[int, int], None]:
+        """Report consumed bytes at most ten times per second."""
+        last = 0.0
+
+        def report(done: int, total: int) -> None:
+            nonlocal last
+            now = time.monotonic()
+            if done in (0, total) or now - last >= 0.1:
+                last = now
+                self._emit_progress(stage, done, total, self.path.name)
+
+        return report
+
+    def release_source_buffer(self) -> None:
+        """Free the retained compressed bytes. Later readers use the original file."""
+        if self._source_stream is not None:
+            self._source_stream.release_backing()
 
     def _summarize(self, reader, st, sha_prefix, cancel_event):
         from src.v2.inventory import build_workbook_inventory
@@ -670,9 +741,12 @@ class WorkbookSession:
             return existing
         stack = ExitStack()
         try:
-            stream = stack.enter_context(self.path.open("rb"))
-            if not os.path.samestat(self._source_id, os.fstat(stream.fileno())):
+            stream = stack.enter_context(self.path.open("rb", buffering=0) if self.remote else self.path.open("rb"))
+            opened = os.fstat(stream.fileno())
+            if not os.path.samestat(self._source_id, opened):
                 raise AuditError("source_changed", 2)
+            if self.remote:
+                stream = self._remote_stream(stream, opened, stack)
             pkg = stack.enter_context(Package(stream, self.limits))
             # The two foreground lanes share the former foreground budget.
             def check_budget():
@@ -711,7 +785,7 @@ class WorkbookSession:
             else:
                 self._interactive_stack, self._interactive_reader = stack, ir
             return ir
-        except Exception:
+        except BaseException:
             stack.close()
             raise
 
@@ -749,13 +823,28 @@ class WorkbookSession:
             raise explain(exc, self.path)
 
     def _verify_digest(self, cancel_event):
-        with self.path.open("rb") as stream:
+        """Read the live original again. The retained buffer is never used here."""
+        began = previous = time.monotonic()
+        counted = 0
+        report = self._byte_progress("final")
+
+        def progress(done):
+            nonlocal previous, counted
+            self.io_stats.add(done - counted, previous)
+            previous, counted = time.monotonic(), done
+            report(done, max(done, self._source_id.st_size))
+
+        with (self.path.open("rb", buffering=0) if self.remote else self.path.open("rb")) as stream:
             if (not os.path.samestat(self._source_id, os.fstat(stream.fileno()))
-                    or digest(stream, self.limits.archive_bytes, lambda: self._check_cancel(cancel_event)) != self.source_digest):
+                    or digest(stream, self.limits.archive_bytes, lambda: self._check_cancel(cancel_event),
+                              progress) != self.source_digest):
                 self._source_invalid = True
                 if self.snapshot is not None:
                     self.snapshot.invalidate()
                 raise AuditError("source_changed", 2)
+        self.io_stats.digests += 1
+        self.io_stats.stages["final_digest"] = time.monotonic() - began
+        self._private = False
 
     def remember_relations(self, key, report):
         """Session lifetime, charged to the existing aggregate snapshot budget."""
@@ -771,6 +860,8 @@ class WorkbookSession:
         now = time.monotonic()
         if self._source_invalid:
             raise AuditError("source_changed", 2)
+        if self._private and not force and now - self._last_stat_check_ts < 1.0:
+            return  # Nothing is published before verify_digest, so adjacent checks share one query.
         try:
             st = self.path.stat()
         except OSError as exc:
@@ -1689,9 +1780,19 @@ class WorkbookSession:
             if self._disposed:
                 return
             self._disposed = True
+        try:
+            self._release_owned()
+        finally:
+            self.resources.retire_session(self)
+            self._dispose_done.set()
+
+    def _release_owned(self) -> None:
         with self._analysis_lock:
             if self._analysis_stack is not None:
-                self._analysis_stack.close()
+                try:
+                    self._analysis_stack.close()
+                except Exception:
+                    pass  # A handle on a lost share may fail to close. Continue with the reservations.
                 self._analysis_stack = self._analysis_reader = None
         with self._interactive_lock:
             if self._interactive_stack is not None:
@@ -1711,12 +1812,11 @@ class WorkbookSession:
             if self.snapshot is not None:
                 self.snapshot.close()
                 self.snapshot = None
-            self.resources.clear_workbook_caches()
             try:
                 self._stack.close()
             except Exception:
                 pass
-            self._stream = None
+            self._stream = self._source_stream = None
             self.package = None
             self.reader = None
 

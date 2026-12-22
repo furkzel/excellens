@@ -617,6 +617,7 @@ class CheckedStreams:
         self.total = sum(package.members[p].file_size for p in parts)
         self.shared = shared
         self.done = self.reported = 0
+        self.failure = None  # The engine reports a failed provider only as a generic error.
 
     def __call__(self, part):
         if not self.shared or part != self.shared:
@@ -624,6 +625,14 @@ class CheckedStreams:
         return self.chunks(part, "sharedStrings")
 
     def chunks(self, part, label):
+        try:
+            yield from self._chunks(part, label)
+        except (OSError, AuditError) as exc:
+            if self.failure is None:
+                self.failure = exc
+            raise
+
+    def _chunks(self, part, label):
         with self.lock:
             context = self.package.open(part)
             stream = context.__enter__()
@@ -832,12 +841,17 @@ def build_native_snapshot(
     except Exception as exc:
         if native_sess is not None:
             native_sess.close()
+        if isinstance(streams.failure, OSError) or getattr(streams.failure, "code", "") == "source_changed":
+            raise streams.failure from None
         if isinstance(exc, AuditError):
             raise
-        raise map_native_error(exc) from exc
+        mapped = map_native_error(exc)
+        if mapped.code == "memory_limit":
+            mapped.details = resources.last_refusal
+        raise mapped from exc
     finally:
         # Publication exhausts the provider. Never retain the package, callback or UI via Rust.
-        streams.callback = streams.package = None
+        streams.callback = streams.package = streams.failure = None
 
 
 def build_python_snapshot(

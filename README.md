@@ -8,13 +8,13 @@ ExcelLens is a local, read-only desktop application for understanding unfamiliar
 
 ![Overview of a sample workbook in ExcelLens 4.0.2](docs/screenshots/v402_overview.png)
 
-## Install 4.0.3
+## Install 4.0.4
 
 Use PowerShell in a fresh folder with standard 64-bit Windows CPython 3.13 or 3.15 (GIL enabled). Check `python --version` first.
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install excellens==4.0.3
+.\.venv\Scripts\python.exe -m pip install excellens==4.0.4
 .\.venv\Scripts\excellens-gui.exe
 ```
 

@@ -1,3 +1,27 @@
+# ExcelLens 4.0.4
+
+Shared-folder hotfix. The native engine, its two wheels and every dependency pin are unchanged.
+
+## English
+
+- Opening a workbook from a shared folder reads the file fewer times: one sequential pass that also calculates SHA-256, and one fresh check of the live file before the workspaces open. Version 4.0.3 made three full passes and many small reads.
+- The first pass keeps the compressed file in memory only when the RAM budget has ample room. The buffer is dropped when other work needs the memory, and always before the workspaces open. Otherwise ExcelLens reads the share in cached 256 KiB blocks. It never copies the workbook to disk.
+- The loading screen shows the current step and the MiB read, and says when the shared folder has stopped answering.
+- A new workbook waits, for a limited time, until the previous one has returned its memory. The automatic RAM budget no longer shrinks because of memory that ExcelLens itself already uses.
+- Memory errors now list the failed operation, the budget, and used and free memory. A connection lost during the scan is reported as a network problem.
+
+**Acceptance status:** tested on a simulated share. Speed and acceptance on a real corporate share are pending owner validation. Opening from a share still depends on network and server speed.
+
+## Türkçe
+
+- Paylaşılan klasörden açılan kitap daha az kez okunur: SHA-256 değerini de hesaplayan bir sıralı okuma ve çalışma alanları açılmadan önce canlı dosyanın bir kez yeniden doğrulanması. 4.0.3 sürümü üç tam okuma ve çok sayıda küçük okuma yapıyordu.
+- İlk okuma, sıkıştırılmış dosyayı yalnızca RAM bütçesinde yeterince yer varsa bellekte tutar. Başka bir iş belleğe gereksinim duyduğunda ve her durumda çalışma alanları açılmadan önce bu alan boşaltılır. Yer yoksa paylaşım, önbelleğe alınan 256 KiB bloklar hâlinde okunur. Kitap hiçbir zaman diske kopyalanmaz.
+- Yükleme ekranı geçerli adımı ve okunan MiB miktarını gösterir, paylaşılan klasör yanıt vermediğinde bunu belirtir.
+- Yeni kitap, önceki kitabın belleğini geri vermesini sınırlı bir süre bekler. Otomatik RAM bütçesi, ExcelLens'in zaten kullandığı bellek yüzünden artık küçülmez.
+- Bellek hataları başarısız işlemi, bütçeyi, kullanılan ve boş belleği listeler. Tarama sırasında kopan bağlantı ağ sorunu olarak bildirilir.
+
+**Kabul durumu:** simüle edilmiş bir paylaşımda test edildi. Gerçek bir kurumsal paylaşımdaki hız ve kabul, ürün sahibinin doğrulamasını bekliyor. Paylaşımdan açma süresi hâlâ ağ ve sunucu hızına bağlıdır.
+
 # ExcelLens 4.0.3
 
 Compatibility maintenance for Windows shared folders. The native engine, its two wheels and every dependency pin are unchanged. This release makes no new engine or performance claim.

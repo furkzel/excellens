@@ -884,6 +884,7 @@ class MainWindow(QMainWindow):
             self.loading_view.begin("")
             self.main_stack.setCurrentWidget(self.loading_page)
             self._on_stage_changed("loading_stage_verify")
+            self.loading_view.update_progress({"detail": tr(self._lang, "loading_io_access"), "io": True})
             self.controller.resolve_input(raw_source, self._lang)
             return
         path, err = resolve_workbook_path(raw_source, lang=self._lang)
@@ -910,14 +911,16 @@ class MainWindow(QMainWindow):
             if err is not None:
                 self._present_error(err)
             return
-        self._begin_open(path, file_sz, self._priority_sheet)
+        self._begin_open(path, file_sz, self._priority_sheet, resume=True)
 
-    def _begin_open(self, path: Path, file_sz: int | None, priority_sheet: str | None) -> None:
+    def _begin_open(
+        self, path: Path, file_sz: int | None, priority_sheet: str | None, *, resume: bool = False,
+    ) -> None:
         self.drop_zone.clear_error()
         self._opening = True
         self.open_btn.setEnabled(False)
         self._clear_workspace_state()
-        self.loading_view.begin(path.name, file_sz)
+        self.loading_view.begin(path.name, file_sz, resume=resume)
         self.main_stack.setCurrentWidget(self.loading_page)
         self.workbook_lbl.setText(path.name)
         self.workbook_lbl.setToolTip(path.name)

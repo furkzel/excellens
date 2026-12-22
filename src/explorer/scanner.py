@@ -474,8 +474,8 @@ def scan_sheet_mechanical(
                     if seq % 512 == 0:
                         if report_cells:
                             report_cells(sheet_snap.cell_count - facts["formula_count"] + seq)
-                        if not session.resources.available_bytes():
-                            raise AuditError("memory_limit", 3)
+                        if not session.resources.ensure_available(1):
+                            raise session.resources.refusal("analysis", 1)
                     yield sc.row, ((sc.col, sc.style_id, sc.kind, sc.value, sc.raw_numeric,
                                     sc.formula, sc.formula_kind, sc.shared_index, sc.formula_range,
                                     sc.has_cached_value),)

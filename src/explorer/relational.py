@@ -435,7 +435,7 @@ def discover_relations(
             progress("Profiling", idx)
         retained += len(ds.rows) * len(ds.headers) * 192
         if retained > remaining:
-            raise AuditError("memory_limit")
+            raise session.resources.refusal("relations", retained)
         prof = profile_dataset(ds, role_overrides=session.semantic_role_overrides, cancel_event=cancel_event)
         col_types = {i: cp.dominant_type for i, cp in enumerate(prof.columns)}
         col_roles = {i: cp.semantic_role for i, cp in enumerate(prof.columns)}

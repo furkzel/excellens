@@ -527,8 +527,8 @@ def classify_runtime_error(exc: BaseException, lang: str = "en") -> ErrorReport:
                 ("Yerel güvenlik bütçesi aşıldı", "Güvenlik sınırı (bellek, XML düğümü veya kayıt boyutu) yerel okumayı durdurdu.", "Daha küçük bir kitap inceleyin veya kaynak profilini yükseltip yeniden açın."),
             ),
             "memory_limit": (
-                ("Memory budget exceeded", "Workbook ingestion or relational caching exceeded the configured RAM budget.", "Increase the RAM Cache Budget in Settings or close other workbooks before retrying."),
-                ("Bellek bütçesi aşıldı", "Çalışma kitabı okuma veya ilişkisel önbellek yapılandırılan RAM bütçesini aştı.", "Ayarlar'dan RAM Önbellek Bütçesini artırın veya yeniden deneyin."),
+                ("Memory budget exceeded", "A memory reservation did not fit the RAM budget or the free physical memory. Decoded cells need far more memory than the compressed file. Technical details list the amounts.", "Close this workbook and other memory-heavy programs, then reopen it. In Settings, use the automatic RAM budget, or a larger manual budget if this computer has enough free memory."),
+                ("Bellek bütçesi aşıldı", "Bir bellek ayırma isteği RAM bütçesine veya boş fiziksel belleğe sığmadı. Çözülen hücreler, sıkıştırılmış dosyadan çok daha fazla bellek gerektirir. Miktarlar teknik ayrıntılarda listelenir.", "Bu kitabı ve çok bellek kullanan diğer programları kapatıp yeniden açın. Ayarlar'da otomatik RAM bütçesini veya bilgisayarda yeterli boş bellek varsa daha yüksek bir elle bütçe kullanın."),
             ),
             "xml_root": (
                 ("Unexpected OpenXML root element", "An internal XML worksheet or table part had an invalid root element.", "Verify or repair the workbook in Microsoft Excel before reopening."),
@@ -545,7 +545,8 @@ def classify_runtime_error(exc: BaseException, lang: str = "en") -> ErrorReport:
         }
         if exc.code in mapping:
             en_msg, tr_msg = mapping[exc.code]
-            return _make_error(exc.code, lang, en_msg, tr_msg, details=f"audit_error={exc.code}")
+            return _make_error(exc.code, lang, en_msg, tr_msg, details="; ".join(
+                (f"audit_error={exc.code}", *(exc.details if exc.code == "memory_limit" else ()))))
         return _make_error(
             exc.code,
             lang,

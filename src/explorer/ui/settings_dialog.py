@@ -184,6 +184,7 @@ class SettingsDialog(QDialog):
             f"Analysis Coverage      : {snap.get('coverage_summary', 'n/a')}",
             "",
             f"Aggregate RAM          : {snap.get('estimated_ram_mb', 0.0)} MiB / {snap.get('ram_budget_mb', 0)} MiB budget",
+            f"Source I/O             : {snap.get('source_io') or 'n/a'}",
             f"Measured Process RSS   : {rss_txt} (OS working set)",
             f"Page Cache             : {pc.get('entries', 0)} entries · hits={pc.get('hits', 0)} · misses={pc.get('misses', 0)} · evictions={pc.get('evictions', 0)}",
             f"Observation Cache      : {oc.get('entries', 0)} entries · hits={oc.get('hits', 0)} · misses={oc.get('misses', 0)}",

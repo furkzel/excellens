@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 from contextlib import contextmanager
+import gc
 import threading
 import time
 from typing import Any, Callable
@@ -13,6 +14,7 @@ from PySide6.QtCore import QObject, QThread, Signal, Slot
 from .diagnostics import classify_runtime_error, resolve_workbook_path
 from .discovery import search_reverse_dependents
 from .export import ExtractionTarget, export_selected_data, export_working_view
+from .i18n import tr
 from .models import (
     LineageGraph,
     RegionInfo,
@@ -26,10 +28,11 @@ from .native_adapter import probe_native_engine
 from .resources import ResourceConfig, ResourceManager
 from .scanner import discover_workbook_session
 from .search import search_workbook
-from src.storage import explain
+from src.storage import explain, is_network
 from .session import DEFAULT_PAGE_SIZE, WorkbookSession
 from .working_view import WorkingViewState, collect_distinct_values, evaluate_working_view
 
+_PREVIOUS_WAIT_S = 30.0
 _LANES = ("primary", "page", "preview", "distinct", "search", "analytics", "relations", "validation", "sql", "export", "source")
 
 
@@ -157,6 +160,7 @@ class ExplorerController(QObject):
         self.resources = ResourceManager()
         self.session: WorkbookSession | None = None
         self._opening_job = None
+        self._resolving_job = None
         self.relation_owner = self._relation_inputs = None
         self._session_gen = 0
         self._job_seq = 0
@@ -218,6 +222,7 @@ class ExplorerController(QObject):
             "cancelled_count": self._cancelled_count,
             "off_gui_verified": self._off_gui_verified,
             "coverage_summary": coverage_summary,
+            "source_io": self.session.io_stats.snapshot() if self.session is not None else {},
             **stats,
         }
 
@@ -246,6 +251,7 @@ class ExplorerController(QObject):
             self._cancelled_count += len(self._active_jobs)
         for _, _, ev, _, _ in list(self._active_jobs.values()):
             ev.set()
+        self._resolving_job = None
         self._drop_cancelled()
         self._finish_open("cancelled")
         self._current_stage = "stage_cancelled"
@@ -291,8 +297,15 @@ class ExplorerController(QObject):
                 self._pending.remove(jid)
                 self._admission.discard(jid)
                 del self._active_jobs[jid]
+                self._abandon_resolve(jid)
                 task.deleteLater()
                 thread.deleteLater()
+
+    def _abandon_resolve(self, jid):
+        """A superseded or silent probe still ends the loading screen exactly once."""
+        if self._resolving_job == jid:
+            self._resolving_job = None
+            self.input_resolved.emit(None, None, None)
 
     def _admit(self):
         self._drop_cancelled()
@@ -419,12 +432,22 @@ class ExplorerController(QObject):
             if not task.cancel_event.is_set():
                 task.input_resolved.emit(task.session_gen, task.job_id, path, size, err)
 
-        self._spawn(lang, "source", "resolve_input", _run)
+        self._resolving_job = None
+        _, jid, _ = self._spawn(lang, "source", "resolve_input", _run)
+        self._resolving_job = jid
+        self._report_queued(jid, lang)
+
+    def _report_queued(self, jid: int, lang: str) -> None:
+        if jid in self._pending:
+            self.loading_progress.emit({
+                "stage_id": "verify", "stage_index": 0, "stage_total": 6, "percent": 0,
+                "detail": tr(lang, "loading_io_queued"),
+            })
 
     def verify_source_async(self, lang: str) -> None:
         """Check a network source without a blocking stat on the GUI thread."""
         sess = self.session
-        if sess is not None and not sess.closed:
+        if sess is not None and not sess.closed and self._resolving_job is None:
             self._spawn(lang, "source", "verify_source", lambda task: sess.verify_source_unchanged())
 
     def open_workbook(
@@ -435,8 +458,7 @@ class ExplorerController(QObject):
         *,
         native_enabled: bool = True,
     ) -> None:
-        self.close_session()
-        self.resources.refresh()
+        previous = self.close_session() is not None
         self._current_stage = "stage_opening"
         self.stage_changed.emit("stage_opening")
 
@@ -453,6 +475,7 @@ class ExplorerController(QObject):
             backend_reason: str = cap_preview.reason,
             sheet_done: int = 0,
             sheet_total: int = 0,
+            io: bool = False,
         ) -> None:
             if task.cancel_event.is_set():
                 return
@@ -469,23 +492,41 @@ class ExplorerController(QObject):
                     "backend_reason": backend_reason,
                     "sheet_done": sheet_done,
                     "sheet_total": sheet_total,
+                    "io": io and is_network(path),
                 },
             )
 
         def _run(task: _WorkerTask) -> None:
             sess: WorkbookSession | None = None
-            handed_off = False
+            handed_off = finalizing = False
             try:
                 task.stage_changed.emit(task.session_gen, task.job_id, "loading_stage_verify")
-                _emit_prog(task, "verify", 0, 4, path.name)
+                began = time.monotonic()
+                self._settle_previous(
+                    task, previous, lambda: _emit_prog(task, "verify", 0, 1, tr(lang, "loading_io_previous")))
+                settled = time.monotonic() - began
+                if task.cancel_event.is_set():
+                    return
 
                 last_scan_pct = -1
 
                 def _session_progress(st_id: str, cur: int, tot: int, det: str) -> None:
                     nonlocal last_scan_pct
                     frac = cur / max(1, tot)
-                    if st_id == "verify":
-                        _emit_prog(task, "verify", 0, 4 + int(frac * 6), det or path.name)
+                    sizes = {"done": f"{cur / 2**20:.1f}", "total": f"{tot / 2**20:.1f}"}
+                    if st_id == "open":
+                        _emit_prog(task, "verify", 0, 2, tr(lang, "loading_io_open"), io=True)
+                    elif st_id == "read":
+                        _emit_prog(task, "verify", 0, 2 + int(frac * 6), tr(lang, "loading_io_read", **sizes), io=True)
+                    elif st_id == "zip":
+                        _emit_prog(task, "verify", 0, 9, tr(lang, "loading_io_zip"), io=True)
+                    elif st_id == "final":
+                        text = tr(lang, "loading_io_final", **sizes)
+                        if finalizing:
+                            _emit_prog(task, "finalize", 5, 96 + int(frac * 3), text, io=True,
+                                       backend=sess.backend_name, backend_reason=sess.backend_reason)
+                        else:
+                            _emit_prog(task, "scan", 2, 48, text, io=True)
                     elif st_id == "authorize":
                         task.stage_changed.emit(task.session_gen, task.job_id, "loading_stage_authorize")
                         _emit_prog(task, "authorize", 1, 10 + int(frac * 10), det or path.name)
@@ -505,8 +546,7 @@ class ExplorerController(QObject):
                         _emit_prog(task, "scan", 2, pct, det, sheet_done=cur if not native else 0,
                                    sheet_total=tot if not native else 0)
                     elif st_id == "publish":
-                        label = "Kaynak doğrulanıyor" if lang == "tr" else "Verifying source"
-                        _emit_prog(task, "scan", 2, 48, f"{label} · {det}")
+                        _emit_prog(task, "scan", 2, 48, det)
 
                 sess = WorkbookSession(
                     path,
@@ -518,7 +558,10 @@ class ExplorerController(QObject):
                     progress_cb=_session_progress,
                     session_gen=task.session_gen,
                     cancel_event=task.cancel_event,
+                    defer_final_digest=True,
                 )
+                stages = sess.io_stats.stages
+                stages["previous_workbook"] = settled
                 overview = sess.overview
                 if overview is None or task.cancel_event.is_set():
                     return
@@ -551,6 +594,9 @@ class ExplorerController(QObject):
                     cell_progress=_analyze_progress,
                     isolated=False,
                 )
+                stages["analysis"] = time.monotonic() - began - sum(stages.values())
+                # The snapshot now serves every reader, so return the source buffer to the budget.
+                sess.release_source_buffer()
                 if task.cancel_event.is_set():
                     return
 
@@ -698,8 +744,11 @@ class ExplorerController(QObject):
                     backend=sess.backend_name,
                     backend_reason=sess.backend_reason,
                 )
-                sess.verify_source_unchanged()
+                stages["first_views"] = time.monotonic() - began - sum(stages.values())
+                finalizing = True
+                sess.verify_source_unchanged(force=True)
                 sess.verify_digest(task.cancel_event)
+                sess.verify_source_unchanged(force=True)
                 gaps = []
                 if first_accessible and initial_profile is None:
                     gaps.append("Initial profile unavailable.")
@@ -754,10 +803,26 @@ class ExplorerController(QObject):
                     sess.request_close()
 
         try:
-            self._spawn(lang, "primary", "open_and_discover", _run)
+            _, jid, _ = self._spawn(lang, "primary", "open_and_discover", _run)
+            self._report_queued(jid, lang)
         except Exception as exc:
             self._finish_open("error")
             self.error_occurred.emit(classify_runtime_error(exc, lang))
+
+    def _settle_previous(self, task, previous, notify) -> None:
+        """Let a closing workbook return its memory before this one resolves its budget.
+
+        The wait is bounded. A workbook that is still closing stays counted in the budget.
+        """
+        deadline = time.monotonic() + _PREVIOUS_WAIT_S
+        if self.resources.closing_sessions():
+            notify()
+        while self.resources.closing_sessions() and time.monotonic() < deadline:
+            if task.cancel_event.wait(0.01):
+                return
+        if previous:
+            gc.collect()
+        self.resources.refresh()
 
     def validate_pending(self, lang, name):
         session = self.session
@@ -1340,7 +1405,8 @@ class ExplorerController(QObject):
 
     @Slot(int, int, object, object, object)
     def _on_input_resolved(self, gen: int, jid: int, path: object, size: object, err: object) -> None:
-        if self._is_valid_job(gen, jid, "source"):
+        if self._is_valid_job(gen, jid, "source") and self._resolving_job == jid:
+            self._resolving_job = None
             self.input_resolved.emit(path, size, err)
 
     @Slot(int, int, object)
@@ -1520,6 +1586,7 @@ class ExplorerController(QObject):
                 self._finish_open("error")
                 self.error_occurred.emit(classify_runtime_error(
                     RuntimeError("open_incomplete"), ended[1].lang if ended else "en"))
+        self._abandon_resolve(jid)
         self._admission.discard(jid)
         self._admit()
         if ended and ended[3] == "relations":

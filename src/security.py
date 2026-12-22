@@ -29,7 +29,7 @@ class AuditError(Exception):
         super().__init__(code)
 
 
-def digest(stream, limit, check=None):
+def digest(stream, limit, check=None, progress=None):
     stream.seek(0)
     checksum = sha256()
     count = 0
@@ -39,6 +39,7 @@ def digest(stream, limit, check=None):
         if count > limit:
             raise AuditError("archive_limit")
         checksum.update(block)
+        if progress: progress(count)
     stream.seek(0)
     return checksum.digest()
 

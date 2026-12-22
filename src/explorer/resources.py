@@ -14,6 +14,7 @@ import sys
 import threading
 from typing import Any, Callable, TypeVar
 import uuid
+import weakref
 
 from src.security import AuditError, local_path
 
@@ -54,7 +55,9 @@ class _Automatic(int):
 
 
 def _automatic_ram():
-    return _Automatic(ram_tier(*physical_memory_mb()))
+    # The budget covers this whole process, so memory that it already holds is not a loss of headroom.
+    total, available = physical_memory_mb()
+    return _Automatic(ram_tier(total, available + int(get_process_rss_mb() or 0)))
 
 
 def _disk_capacity(root):
@@ -447,14 +450,86 @@ class ResourceManager:
         self._lock = threading.RLock()
         self._intern_pool: dict[str, str] = {}
         self._native_reserved_bytes = self._snapshot_bytes = self._workers = 0
+        self._transport_bytes = 0
+        self._reclaimers: list[Callable[[], int]] = []
+        self._sessions = weakref.WeakSet()
+        self.last_refusal: tuple[str, ...] = ()
         self._min_xray_entries = 32
         self._temp_store: TempSessionStore | None = None
         self.cleanup_warnings: list[str] = []
         self._init_temp_store()
         self._resize_caches()
 
+    @property
+    def lock(self):
+        return self._lock
+
+    def register_session(self, session) -> None:
+        with self._lock:
+            self._sessions.add(session)
+
+    def retire_session(self, session) -> None:
+        """A closed session clears shared caches only when no other session is using them."""
+        with self._lock:
+            self._sessions.discard(session)
+            if not self._sessions:
+                self.clear_workbook_caches()
+
+    def closing_sessions(self) -> int:
+        with self._lock:
+            return sum(1 for session in self._sessions if session.closed)
+
+    def reserve_transport(self, size: int) -> bool:
+        """Reserve an optional source buffer only if three quarters of the headroom stay free."""
+        with self._lock:
+            if size > self.available_bytes() // 4:
+                return False
+            self._transport_bytes += size
+            self._resize_caches()
+            return True
+
+    def add_reclaimer(self, release: Callable[[], int]) -> None:
+        with self._lock:
+            self._reclaimers.append(release)
+
+    def remove_reclaimer(self, release: Callable[[], int]) -> None:
+        with self._lock:
+            if release in self._reclaimers:
+                self._reclaimers.remove(release)
+
+    def reclaim(self) -> int:
+        """Drop optional source buffers. Their readers continue from the original file."""
+        with self._lock:
+            return sum(release() for release in tuple(self._reclaimers))
+
+    def ensure_available(self, amount: int) -> bool:
+        with self._lock:
+            if amount <= self.available_bytes():
+                return True
+            self.trim_if_needed()
+            if amount <= self.available_bytes():
+                return True
+            return bool(self.reclaim()) and amount <= self.available_bytes()
+
+    def refusal(self, operation: str, amount: int) -> AuditError:
+        """Describe a refused reservation with sizes only."""
+        with self._lock:
+            mode = "automatic" if self.config.automatic_ram else "manual"
+            self.last_refusal = (
+                f"operation={operation}", f"requested_mib={amount / _MIB:.1f}",
+                f"budget_mib={self.config.ram_budget_mb} ({mode})",
+                f"used_mib={self.estimated_ram_bytes() / _MIB:.0f}",
+                f"free_physical_mib={physical_memory_mb()[1]}",
+                f"native_mib={self._native_reserved_bytes / _MIB:.0f}",
+                f"snapshot_mib={self._snapshot_bytes / _MIB:.0f}",
+                f"source_buffer_mib={self._transport_bytes / _MIB:.0f}",
+                f"closing_workbooks={self.closing_sessions()}",
+            )
+            return AuditError("memory_limit", 3, self.last_refusal)
+
     def refresh(self):
-        self.reconfigure(self.config)
+        with self._lock:
+            self.reconfigure(self.config)
 
     def _headroom(self):
         # Worker scratch and UI event queues may allocate before the next RSS sample.
@@ -469,7 +544,7 @@ class ResourceManager:
     def _resize_caches(self):
         limit = self.config.ram_budget_mb * _MIB
         remaining = max(0, limit - self._headroom() - self._baseline
-                        - self._native_reserved_bytes - self._snapshot_bytes)
+                        - self._native_reserved_bytes - self._snapshot_bytes - self._transport_bytes)
         remaining = min(remaining, limit // 3)
         self.page_cache.reconfigure(self.config.page_cache_max_entries, int(remaining * .45))
         self.observation_cache.reconfigure(48, int(remaining * .25))
@@ -482,17 +557,17 @@ class ResourceManager:
             if kind == "workers":
                 if delta > 0 and self._workers + delta > 2:
                     raise AuditError("worker_limit", 3)
-                if delta > 0 and delta * 4 * _MIB > self.available_bytes():
-                    raise AuditError("memory_limit", 3)
+                if delta > 0 and not self.ensure_available(delta * 4 * _MIB):
+                    raise self.refusal("scan_worker", delta * 4 * _MIB)
                 self._workers += delta
                 self._resize_caches()
                 return
-            if delta > 0 and delta > self.available_bytes():
-                self.trim_if_needed()
-                if delta > self.available_bytes():
-                    raise AuditError("memory_limit", 3)
+            if delta > 0 and not self.ensure_available(delta):
+                raise self.refusal({"memory": "native_engine"}.get(kind, kind), delta)
             if kind == "snapshot":
                 self._snapshot_bytes += delta
+            elif kind == "transport":
+                self._transport_bytes += delta
             else:
                 self._native_reserved_bytes += delta
             self._resize_caches()
@@ -547,7 +622,7 @@ class ResourceManager:
 
     def estimated_ram_bytes(self) -> int:
         with self._lock:
-            tracked = (self._baseline + self._native_reserved_bytes + self._snapshot_bytes
+            tracked = (self._baseline + self._native_reserved_bytes + self._snapshot_bytes + self._transport_bytes
                        + sum(cache.stats()["bytes"] for cache in
                              (self.page_cache, self.observation_cache, self.xray_cache, self.ast_cache)))
             # RSS includes the resident portion of reservations plus Qt, Python and allocator overhead.
@@ -587,6 +662,7 @@ class ResourceManager:
             "native_reserved_mb": native_mb,
             "ui_worker_headroom_mb": self._headroom() // _MIB,
             "disk_quota_mb": self._temp_store._quota_bytes // _MIB if self._temp_store else 0,
+            "source_buffer_mb": round(self._transport_bytes / _MIB, 2),
             "snapshot_estimate_mb": round(self._snapshot_bytes / 1024**2, 2),
             "measured_rss_mb": get_process_rss_mb(),
             "page_cache": self.page_cache.stats(),
@@ -615,7 +691,7 @@ def default_session_root() -> Path:
     return _validate_temp_root(root)
 
 
-def automatic_limits(path, profile="automatic"):
+def automatic_limits(path, profile="automatic", size=None):
     """Finite parser budgets. Expanded size is not a memory reservation."""
     from dataclasses import replace
     from src.models import Limits
@@ -626,6 +702,6 @@ def automatic_limits(path, profile="automatic"):
         status[0] = ctypes.sizeof(status)
         if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
             available = status[2] >> 20
-    large = (profile == "high" or path.stat().st_size >= 32 * 1024**2) and available >= 1024 and profile != "eco"
+    large = (profile == "high" or (path.stat().st_size if size is None else size) >= 32 * 1024**2) and available >= 1024 and profile != "eco"
     return replace(Limits.for_profile("large" if large else "standard"),
                    strings_bytes=min(768, max(16, available // 8)) << 20)

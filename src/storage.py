@@ -5,6 +5,7 @@ selected source workbook or a new export may live on an authorized Windows SMB s
 """
 from __future__ import annotations
 
+from collections import OrderedDict
 from collections.abc import Callable, Iterable
 from contextlib import contextmanager
 import ctypes
@@ -15,6 +16,7 @@ import os
 from pathlib import Path
 import stat
 import tempfile
+import time
 from uuid import uuid4
 
 from src.security import AuditError, local_path
@@ -49,6 +51,161 @@ def io_code(exc: OSError, default: str) -> str:
     if winerror in _DENIED or isinstance(exc, PermissionError):
         return "access_denied"
     return default
+
+
+class SourceStats:
+    """Counters for one network source. They never hold a path or workbook content."""
+
+    def __init__(self) -> None:
+        self.calls = self.bytes = self.digests = 0
+        self.seconds = 0.0
+        self.mode = "direct"
+        self.stages: dict[str, float] = {}
+
+    def add(self, size: int, started: float) -> None:
+        self.calls += 1
+        self.bytes += size
+        self.seconds += time.monotonic() - started
+
+    def snapshot(self) -> dict[str, object]:
+        return {
+            "source_mode": self.mode, "source_read_calls": self.calls, "source_read_bytes": self.bytes,
+            "source_wait_s": round(self.seconds, 2), "source_digests": self.digests,
+            "stage_s": {name: round(value, 2) for name, value in self.stages.items()},
+        }
+
+
+class SourceStream:
+    """Seekable read-only view of one open network workbook.
+
+    load() hashes the file in one sequential pass. When the RAM budget has room, that pass also
+    keeps the compressed bytes, so later ZIP access reads exactly what was hashed. Otherwise, or
+    after the buffer was reclaimed, reads go to the original handle in cached 256 KiB blocks.
+    Callers serialize seek and read, as ZipFile does. Reclaiming is safe from any thread.
+    """
+
+    WINDOW = 256 * 1024
+    SLOTS = 8  # two parts are decompressed in turn, plus the central directory
+
+    def __init__(self, raw, size: int, resources, stats: SourceStats) -> None:
+        self._raw = raw
+        self._size = size
+        self._resources = resources
+        self._stats = stats
+        self._blocks: OrderedDict[int, bytes] = OrderedDict()
+        self._data: bytearray | None = None
+        self._position = 0
+        self._window = 0
+        resources.adjust_usage("transport", self.WINDOW * self.SLOTS)
+        self._window = self.WINDOW * self.SLOTS
+
+    def load(self, check: Callable[[], None], progress: Callable[[int, int], None]) -> bytes:
+        size = self._size
+        data = None
+        if size and self._resources.reserve_transport(size):
+            try:
+                data = bytearray(size)
+            except MemoryError:
+                self._resources.adjust_usage("transport", -size)
+        checksum = sha256()
+        done = 0
+        try:
+            # The scratch block fits the window reservation, which is still unused here.
+            with memoryview(data if data is not None else bytearray(min(_BLOCK, size))) as view:
+                self._raw.seek(0)
+                while done < size:
+                    check()
+                    amount = min(_BLOCK, size - done)
+                    start = done if data is not None else 0
+                    with view[start:start + amount] as block:
+                        began = time.monotonic()
+                        count = self._raw.readinto(block)
+                        self._stats.add(count or 0, began)
+                        if not count:
+                            raise AuditError("source_changed", 2)
+                        checksum.update(block[:count])
+                    done += count
+                    progress(done, size)
+        except BaseException:
+            if data is not None:
+                self._resources.adjust_usage("transport", -size)
+            raise
+        self._stats.digests += 1
+        if data is not None:
+            self._data = data
+            self._stats.mode = "memory"
+            self._resources.add_reclaimer(self.release_backing)
+        return checksum.digest()
+
+    def release_backing(self) -> int:
+        """Drop the retained compressed bytes once. Later reads use the original handle."""
+        with self._resources.lock:
+            data, self._data = self._data, None
+            if data is None:
+                return 0
+            self._stats.mode = "released"
+            self._resources.remove_reclaimer(self.release_backing)
+            self._resources.adjust_usage("transport", -len(data))
+            return len(data)
+
+    def close(self) -> None:
+        self.release_backing()
+        self._blocks.clear()
+        with self._resources.lock:
+            window, self._window = self._window, 0
+            if window:
+                self._resources.adjust_usage("transport", -window)
+
+    def seekable(self) -> bool:
+        return True
+
+    def tell(self) -> int:
+        return self._position
+
+    def seek(self, offset: int, whence: int = 0) -> int:
+        position = offset + (0, self._position, self._size)[whence]
+        if position < 0:
+            raise ValueError("negative seek position")
+        self._position = position
+        return position
+
+    def read(self, amount: int | None = -1) -> bytes:
+        start = min(self._position, self._size)
+        end = self._size if amount is None or amount < 0 else min(self._size, start + amount)
+        self._position = max(self._position, end)
+        data = self._data
+        if data is not None:
+            with memoryview(data) as view:
+                return bytes(view[start:end])
+        parts = []
+        while start < end:
+            index = start // self.WINDOW
+            block = self._block(index)
+            part = block[start - index * self.WINDOW:end - index * self.WINDOW]
+            parts.append(part)
+            start += len(part)
+        return b"".join(parts)
+
+    def _block(self, index: int) -> bytes:
+        block = self._blocks.get(index)
+        if block is not None:
+            self._blocks.move_to_end(index)
+            return block
+        if len(self._blocks) >= self.SLOTS:
+            self._blocks.popitem(last=False)
+        start = index * self.WINDOW
+        block = b""
+        wanted = min(self.WINDOW, self._size - start)
+        self._raw.seek(start)
+        while len(block) < wanted:
+            began = time.monotonic()
+            more = self._raw.read(wanted - len(block))
+            self._stats.add(len(more or b""), began)
+            if not more:
+                raise AuditError("source_changed", 2)
+            block += more
+        self._blocks[index] = block
+        return block
 
 
 def _plain(path: Path) -> str:

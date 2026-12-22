@@ -51,6 +51,8 @@ class LoadingScreenWidget(QWidget):
         self._sheet_total = 0
         self._cancelling = False
         self._started_ts = 0.0
+        self._io = False
+        self._last_progress_ts = 0.0
 
         self._elapsed_timer = QTimer(self)
         self._elapsed_timer.setInterval(200)
@@ -245,7 +247,9 @@ class LoadingScreenWidget(QWidget):
         *,
         backend: str = "python",
         backend_reason: str = "",
+        resume: bool = False,
     ) -> None:
+        """resume keeps the elapsed time of the shared-folder check that preceded this open."""
         self._file_name = file_name
         self._file_size_bytes = file_size_bytes
         self._backend = backend
@@ -257,7 +261,10 @@ class LoadingScreenWidget(QWidget):
         self._sheet_done = 0
         self._sheet_total = 0
         self._cancelling = False
-        self._started_ts = time.monotonic()
+        self._io = False
+        self._last_progress_ts = time.monotonic()
+        if not resume:
+            self._started_ts = self._last_progress_ts
 
         self.cancel_btn.setEnabled(True)
         self.cancel_btn.setText(tr(self._lang, "cancel"))
@@ -274,8 +281,11 @@ class LoadingScreenWidget(QWidget):
         self.cancel_btn.setEnabled(False)
         self.cancel_btn.setText(tr(self._lang, "loading_cancelling"))
         self.active_stage_lbl.setText(tr(self._lang, "loading_cancelling"))
-        self._detail_text = tr(self._lang, "loading_cancelling_detail")
+        self._detail_text = self._cancelling_text()
         self._fit.start(0)
+
+    def _cancelling_text(self) -> str:
+        return tr(self._lang, "loading_cancelling_io" if self._io else "loading_cancelling_detail")
 
     def update_progress(self, payload: dict[str, Any]) -> None:
         if self._cancelling or not isinstance(payload, dict):
@@ -284,6 +294,8 @@ class LoadingScreenWidget(QWidget):
         self._stage_index = int(payload.get("stage_index", self._stage_index))
         self._percent = max(0, min(100, int(payload.get("percent", self._percent))))
         self._detail = str(payload.get("detail") or "")
+        self._io = bool(payload.get("io"))
+        self._last_progress_ts = time.monotonic()
         self._backend = str(payload.get("backend") or self._backend)
         self._backend_reason = str(payload.get("backend_reason") or self._backend_reason)
         self._sheet_done = int(payload.get("sheet_done", 0))
@@ -308,6 +320,10 @@ class LoadingScreenWidget(QWidget):
             return
         secs = max(0.0, time.monotonic() - self._started_ts)
         self.elapsed_lbl.setText(tr(self._lang, "loading_elapsed", secs=f"{secs:.1f}"))
+        silent = time.monotonic() - self._last_progress_ts
+        if self._io and not self._cancelling and silent >= 2.0:
+            self._detail_text = tr(self._lang, "loading_io_waiting", detail=self._detail, secs=f"{silent:.0f}")
+            self._elide()
 
     def _refresh_display(self) -> None:
         if self._file_size_bytes is not None:
@@ -327,7 +343,7 @@ class LoadingScreenWidget(QWidget):
         self.pct_lbl.setText(f"{self._percent}%")
         if self._cancelling:
             self.active_stage_lbl.setText(tr(self._lang, "loading_cancelling"))
-            self._detail_text = tr(self._lang, "loading_cancelling_detail")
+            self._detail_text = self._cancelling_text()
         else:
             self.active_stage_lbl.setText(tr(self._lang, f"loading_stage_{self._stage_id}"))
             if self._sheet_total > 0 and self._stage_id in ("scan", "analyze"):
